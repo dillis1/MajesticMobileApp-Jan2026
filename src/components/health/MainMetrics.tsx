@@ -1,5 +1,5 @@
 import React from 'react';
-import { View, Text, StyleSheet, ScrollView } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity } from 'react-native';
 import { HEALTH_COLORS } from '../../constants/healthConstants';
 import CircularMetric from './CircularMetric';
 
@@ -8,9 +8,14 @@ interface MainMetricsProps {
   strain: number;
   sleep: number;
   readiness: number;
+  stressScore?: number;
+  onStressPress?: () => void;
+  onReadinessPress?: () => void;
+  onSleepPress?: () => void;
+  isReadinessDataLoaded?: boolean;
 }
 
-const MainMetrics: React.FC<MainMetricsProps> = ({ recovery, strain, sleep, readiness }) => {
+const MainMetrics: React.FC<MainMetricsProps> = ({ recovery, strain, sleep, readiness, stressScore, onStressPress, onReadinessPress, onSleepPress, isReadinessDataLoaded = false }) => {
   const getRecoveryColor = (value: number) => {
     if (value >= 70) return HEALTH_COLORS.recovery.high;
     if (value >= 40) return HEALTH_COLORS.recovery.medium;
@@ -49,6 +54,20 @@ const MainMetrics: React.FC<MainMetricsProps> = ({ recovery, strain, sleep, read
     return 'Poor';
   };
 
+  const getStressColor = (value: number) => {
+    if (value >= 75) return '#FF3B30'; // Stressed
+    if (value >= 50) return '#FFB800'; // Engaged
+    if (value >= 25) return '#00D4FF'; // Calm
+    return '#00FF88'; // Recovered
+  };
+
+  const getStressStatus = (value: number) => {
+    if (value >= 75) return 'Stressed';
+    if (value >= 50) return 'Engaged';
+    if (value >= 25) return 'Calm';
+    return 'Recovered';
+  };
+
   return (
     <View style={styles.container}>
       <Text style={styles.sectionTitle}>Today's Metrics</Text>
@@ -59,7 +78,11 @@ const MainMetrics: React.FC<MainMetricsProps> = ({ recovery, strain, sleep, read
         contentContainerStyle={styles.scrollContent}
         style={styles.scrollView}
       >
-        <View style={styles.metricContainer}>
+        <TouchableOpacity 
+          style={styles.metricContainer}
+          onPress={onReadinessPress}
+          activeOpacity={0.7}
+        >
           <CircularMetric
             title="Readiness"
             value={readiness.toString()}
@@ -72,7 +95,7 @@ const MainMetrics: React.FC<MainMetricsProps> = ({ recovery, strain, sleep, read
           <Text style={[styles.statusText, { color: getReadinessColor(readiness) }]}>
             {getReadinessStatus(readiness)}
           </Text>
-        </View>
+        </TouchableOpacity>
 
         <View style={styles.metricContainer}>
           <CircularMetric
@@ -104,7 +127,11 @@ const MainMetrics: React.FC<MainMetricsProps> = ({ recovery, strain, sleep, read
           </Text>
         </View>
 
-        <View style={styles.metricContainer}>
+        <TouchableOpacity
+          style={styles.metricContainer}
+          onPress={onSleepPress}
+          activeOpacity={0.7}
+        >
           <CircularMetric
             title="Sleep"
             value={sleep.toFixed(1)}
@@ -117,7 +144,28 @@ const MainMetrics: React.FC<MainMetricsProps> = ({ recovery, strain, sleep, read
           <Text style={[styles.statusText, { color: HEALTH_COLORS.sleep }]}>
             {sleep >= 7 ? 'Good' : sleep >= 6 ? 'Fair' : 'Poor'}
           </Text>
-        </View>
+        </TouchableOpacity>
+
+        {stressScore !== undefined && (
+          <TouchableOpacity 
+            style={styles.metricContainer}
+            onPress={onStressPress}
+            activeOpacity={0.7}
+          >
+            <CircularMetric
+              title="Stress"
+              value={stressScore.toString()}
+              unit="%"
+              icon="🧠"
+              progress={stressScore}
+              color="stress"
+              size={160}
+            />
+            <Text style={[styles.statusText, { color: getStressColor(stressScore) }]}>
+              {getStressStatus(stressScore)}
+            </Text>
+          </TouchableOpacity>
+        )}
       </ScrollView>
     </View>
   );

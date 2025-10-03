@@ -6,34 +6,22 @@ import SecondaryMetrics from './SecondaryMetrics';
 
 interface MetricsGridProps {
   metrics: HealthMetrics | null;
+  onStressPress?: () => void;
+  onReadinessPress?: () => void;
+  onSleepPress?: () => void;
+  isReadinessDataLoaded?: boolean;
 }
 
-const MetricsGrid: React.FC<MetricsGridProps> = ({ metrics }) => {
-  // Generate sample data for demonstration
-  const getSampleData = (key: string): number => {
-    if (metrics?.[key as keyof HealthMetrics]) {
-      return metrics[key as keyof HealthMetrics] || 0;
-    }
-    
-    // Sample data for Whoop-style metrics
-    switch (key) {
-      case 'recovery': return Math.floor(Math.random() * 100);
-      case 'strain': return Math.floor(Math.random() * 21);
-      case 'sleep': return 7.5 + Math.random() * 2;
-      case 'heartRate': return 65 + Math.floor(Math.random() * 30);
-      case 'steps': return 8000 + Math.floor(Math.random() * 5000);
-      case 'calories': return 2000 + Math.floor(Math.random() * 500);
-      default: return 0;
-    }
-  };
-
-  const recovery = getSampleData('recovery');
-  const strain = getSampleData('strain');
-  const sleep = getSampleData('sleep');
-  const readiness = getSampleData('readiness');
-  const heartRate = getSampleData('heartRate');
-  const steps = getSampleData('steps');
-  const calories = getSampleData('calories');
+const MetricsGrid: React.FC<MetricsGridProps> = ({ metrics, onStressPress, onReadinessPress, onSleepPress, isReadinessDataLoaded = false }) => {
+  // Use real data from metrics, fallback to 0 if not available
+  const recovery = metrics?.recovery || 0;
+  const strain = metrics?.strain || 0;
+  const sleep = metrics?.sleep || 0;
+  const readiness = metrics?.readiness || 0;
+  const stressScore = metrics?.stressScore || 0;
+  const heartRate = metrics?.heartRate || 0;
+  const steps = metrics?.steps || 0;
+  const calories = metrics?.calories || 0;
 
   return (
     <View style={styles.container}>
@@ -42,6 +30,11 @@ const MetricsGrid: React.FC<MetricsGridProps> = ({ metrics }) => {
         strain={strain}
         sleep={sleep}
         readiness={readiness}
+        stressScore={stressScore}
+        onStressPress={onStressPress}
+        onReadinessPress={onReadinessPress}
+        onSleepPress={onSleepPress}
+        isReadinessDataLoaded={isReadinessDataLoaded}
       />
       <SecondaryMetrics
         heartRate={heartRate}

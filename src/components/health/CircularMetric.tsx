@@ -38,6 +38,12 @@ const CircularMetric: React.FC<CircularMetricProps> = ({
       if (progress >= 40) return HEALTH_COLORS.readiness.low;
       return HEALTH_COLORS.readiness.poor;
     }
+    if (colorType === 'stress') {
+      if (progress >= 75) return HEALTH_COLORS.stress.stressed;
+      if (progress >= 50) return HEALTH_COLORS.stress.engaged;
+      if (progress >= 25) return HEALTH_COLORS.stress.calm;
+      return HEALTH_COLORS.stress.recovered;
+    }
     return HEALTH_COLORS.sleep;
   };
 

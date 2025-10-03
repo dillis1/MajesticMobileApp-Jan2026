@@ -1,8 +1,11 @@
+import { StressData } from '../services/StressService';
+
 export interface HealthMetrics {
   recovery: number;
   strain: number;
   sleep: number;
   readiness: number;
+  stressScore: number;
   heartRate: number;
   steps: number;
   calories: number;
@@ -11,6 +14,29 @@ export interface HealthMetrics {
   height: number;
   bloodPressureSystolic: number;
   bloodPressureDiastolic: number;
+  // Readiness data types
+  heartRateVariability: number;
+  bodyTemperature: number;
+  sleepDuration: number;
+  sleepStages: any[];
+  sleepDebt: number;
+  activityLoad: number;
+  restingHeartRate: number;
+  // Sleep Analysis (HealthKit)
+  coreSleep?: number;
+  deepSleep?: number;
+  remSleep?: number;
+  awakeTime?: number;
+  timeInBed?: number;
+  sleepEfficiency?: number;
+  // Sleep Quality
+  sleepStartTime?: string;
+  sleepEndTime?: string;
+  awakenings?: number;
+  // Advanced Sleep Sensors (Device-Dependent)
+  bloodOxygen?: number;
+  wristTemperature?: number;
+  respirationRate?: number;
 }
 
 export interface MetricCardProps {
@@ -26,6 +52,10 @@ export interface MetricCardProps {
 export interface HealthDataState {
   metrics: HealthMetrics | null;
   readinessComponents: ReadinessComponents | null;
+  sleepScoreComponents: SleepScoreComponents | null;
+  stressScoreComponents: StressScoreComponents | null;
+  stressData: StressData | null;
+  readinessData: ReadinessData | null;
   loading: boolean;
   error: string | null;
 }
@@ -65,4 +95,135 @@ export interface ReadinessComponents {
   acuteActivity: number;
   tempPenalty: number;
   final: number;
+}
+
+// Sleep Score Types
+export interface SleepScoreData {
+  stages: {
+    asleepCore: number;
+    asleepDeep: number;
+    asleepREM: number;
+    inBed: number;
+  };
+  fragmentation: {
+    awakenings: number;
+    totalWakeTime: number;
+  };
+  timing: {
+    bedtime: string;
+    chronotype: string;
+  };
+  restoration: {
+    rhrMin: number;
+    sdnn: number;
+    rhrBaseline: number;
+    sdnnBaseline: number;
+  };
+  modifiers: SleepOptionalModifiers;
+  durationBaseline: number;
+  bedtimeHistory: string[];
+}
+
+// Sleep Stage Data
+export interface SleepStageData {
+  asleepCore: number;
+  asleepDeep: number;
+  asleepREM: number;
+  inBed: number;
+}
+
+// Sleep Fragmentation Data
+export interface SleepFragmentationData {
+  awakenings: number;
+  totalWakeTime: number;
+}
+
+// Sleep Timing Data
+export interface SleepTimingData {
+  bedtime: string;
+  chronotype: string;
+}
+
+// Sleep Restoration Data
+export interface SleepRestorationData {
+  rhrMin: number;
+  sdnn: number;
+  rhrBaseline: number;
+  sdnnBaseline: number;
+}
+
+// Sleep Optional Modifiers
+export interface SleepOptionalModifiers {
+  spo2?: number;
+  respiration?: number;
+  wristTemp?: number;
+  wristTempBaseline?: number;
+}
+
+export interface SleepScoreComponents {
+  duration: number;
+  efficiency: number;
+  restfulness: number;
+  stageBalance: number;
+  timing: number;
+  restoration: number;
+  modifiers?: number;
+  final: number;
+}
+
+// Stress Score Types
+export interface StressBaselines {
+  rhrBase: number; // 60-day rolling median of nightly minimum HR
+  sdnnBase: number; // 60-day rolling median of nightly SDNN
+  tempBase?: number; // Native baseline from Health (wrist delta)
+  baselineStatus: 'calculated' | 'estimated'; // Whether baselines are calculated or fallback
+  lastUpdated: string; // ISO timestamp of last baseline update
+}
+
+export interface StressCurrentData {
+  hrNow: number; // Current heart rate (bpm)
+  sdnn5min: number; // 5-minute SDNN average (ms)
+  tempNow?: number; // Current wrist temperature (°C delta)
+  motionIndex: number; // Motion index 0-1
+  isAwake: boolean; // Whether user is awake
+  isInactive: boolean; // Whether user is inactive (≤10 steps/min & low accel variance)
+  timestamp: string; // ISO timestamp
+}
+
+export interface StressRawComponents {
+  hrContribution: number;
+  hrvContribution: number;
+  tempContribution: number;
+  motionContribution: number;
+  stressRaw: number; // Raw stress before EMA smoothing
+}
+
+export interface StressScoreData {
+  baselines: StressBaselines;
+  current: StressCurrentData;
+  components: StressRawComponents;
+  stressScore: number; // Final stress score (0-100)
+  stressBand: StressBand;
+  lastValidScore?: number; // Last valid score for suppression scenarios
+  suppressionReason?: 'missing_baselines' | 'invalid_sdnn' | 'exercise_detected' | 'not_awake' | 'not_inactive';
+}
+
+export interface StressScoreComponents {
+  hrContribution: number;
+  hrvContribution: number;
+  tempContribution: number;
+  motionContribution: number;
+  stressRaw: number;
+  stressScore: number;
+  stressBand: StressBand;
+  suppressionReason?: 'missing_baselines' | 'invalid_sdnn' | 'exercise_detected' | 'not_awake' | 'not_inactive';
+}
+
+export type StressBand = 'Recovered' | 'Calm' | 'Engaged' | 'Stressed';
+
+export interface StressBandInfo {
+  band: StressBand;
+  range: [number, number];
+  meaning: string;
+  color: string;
 }

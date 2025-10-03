@@ -31,6 +31,14 @@ export const HEALTH_METRICS_CONFIG = {
     type: 'circular',
     color: 'readiness',
   },
+  stressScore: {
+    title: 'Stress',
+    unit: '%',
+    icon: '🧠',
+    decimals: 0,
+    type: 'circular',
+    color: 'stress',
+  },
   heartRate: {
     title: 'Heart Rate',
     unit: 'bpm',
@@ -60,12 +68,22 @@ export const HEALTH_METRICS_CONFIG = {
 export const HEALTH_PERMISSIONS = {
   permissions: {
     read: [
-      'Steps',
+      'StepCount',
       'DistanceWalkingRunning',
       'ActiveEnergyBurned',
       'HeartRate',
+      'HeartRateVariabilityRMSSD',
+      'HeartRateVariabilitySDNN',
+      'SleepAnalysis',
+      'BodyTemperature',
       'Weight',
       'Height',
+      'BloodPressureSystolic',
+      'BloodPressureDiastolic',
+      'RespiratoryRate',
+      'OxygenSaturation',
+      'RestingHeartRate',
+      'WalkingHeartRateAverage',
     ],
     write: [],
   },
@@ -103,6 +121,12 @@ export const HEALTH_COLORS = {
     medium: '#00D4FF', // Cyan
     low: '#FFB800', // Yellow
     poor: '#FF3B30', // Red
+  },
+  stress: {
+    recovered: '#00FF88', // Green
+    calm: '#00D4FF', // Cyan
+    engaged: '#FFB800', // Yellow
+    stressed: '#FF3B30', // Red
   },
   
   // Text colors

@@ -14,6 +14,10 @@ import HealthMetricsComponent from './src/components/HealthMetrics';
 import UploadTestResults from './src/components/UploadTestResults';
 
 function App() {
+  console.log('🚀🚀🚀 LATEST CODE VERSION 2.0 - App started! 🚀🚀🚀');
+  console.log('📱 Majestic Health App with real data, HRV permissions, and stress score UI');
+  console.log('🔧 Features: No sample data, proper error handling, historical baselines');
+  
   const isDarkMode = useColorScheme() === 'dark';
   const [showUploadModal, setShowUploadModal] = useState(false);
 
