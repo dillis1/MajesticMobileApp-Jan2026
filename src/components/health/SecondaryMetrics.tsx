@@ -1,6 +1,7 @@
-import React from 'react';
+import React, { memo } from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import { HEALTH_COLORS } from '../../constants/healthConstants';
+import { MetricCalculationService } from '../../services/MetricCalculationService';
 import MetricCard from './MetricCard';
 
 interface SecondaryMetricsProps {
@@ -9,13 +10,7 @@ interface SecondaryMetricsProps {
   calories: number;
 }
 
-const SecondaryMetrics: React.FC<SecondaryMetricsProps> = ({ heartRate, steps, calories }) => {
-  const formatNumber = (num: number): string => {
-    if (num >= 1000) {
-      return (num / 1000).toFixed(1) + 'k';
-    }
-    return num.toString();
-  };
+const SecondaryMetrics: React.FC<SecondaryMetricsProps> = memo(({ heartRate, steps, calories }) => {
 
   return (
     <View style={styles.container}>
@@ -33,7 +28,7 @@ const SecondaryMetrics: React.FC<SecondaryMetricsProps> = ({ heartRate, steps, c
         
         <MetricCard
           title="Steps"
-          value={formatNumber(steps)}
+          value={MetricCalculationService.formatLargeNumber(steps)}
           unit="steps"
           icon="👟"
           type="card"
@@ -42,7 +37,7 @@ const SecondaryMetrics: React.FC<SecondaryMetricsProps> = ({ heartRate, steps, c
         
         <MetricCard
           title="Calories"
-          value={formatNumber(calories)}
+          value={MetricCalculationService.formatLargeNumber(calories)}
           unit="kcal"
           icon="🔥"
           type="card"
@@ -51,7 +46,7 @@ const SecondaryMetrics: React.FC<SecondaryMetricsProps> = ({ heartRate, steps, c
       </View>
     </View>
   );
-};
+});
 
 const styles = StyleSheet.create({
   container: {

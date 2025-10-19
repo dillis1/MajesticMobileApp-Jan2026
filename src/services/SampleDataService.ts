@@ -1,7 +1,11 @@
 import { StressService } from './StressService';
 import { generateSampleReadinessData } from './ReadinessService';
 import { SleepScoreService } from './SleepScoreService';
-import { ReadinessData, SleepScoreData, SleepScoreComponents } from '../types/health';
+import { TrainingLoadService } from './TrainingLoadService';
+import { StabilityDataFetcher } from './StabilityDataFetcher';
+import { HealthStabilityService } from './HealthStabilityService';
+import { ReadinessData, SleepScoreData, SleepScoreComponents, StabilityData, StabilityScoreComponents } from '../types/health';
+import { TrainingLoadMetrics, UserProfile } from '../types/trainingLoad';
 
 interface SampleDataState {
   isLoaded: boolean;
@@ -15,6 +19,11 @@ interface SampleDataState {
   sleepScoreData: SleepScoreData | null;
   sleepScoreComponents: SleepScoreComponents | null;
   isSleepScoreLoaded: boolean;
+  trainingLoadData: TrainingLoadMetrics | null;
+  isTrainingLoadLoaded: boolean;
+  stabilityData: StabilityData | null;
+  stabilityComponents: StabilityScoreComponents | null;
+  isStabilityLoaded: boolean;
 }
 
 class SampleDataService {
@@ -26,6 +35,11 @@ class SampleDataService {
     sleepScoreData: null,
     sleepScoreComponents: null,
     isSleepScoreLoaded: false,
+    trainingLoadData: null,
+    isTrainingLoadLoaded: false,
+    stabilityData: null,
+    stabilityComponents: null,
+    isStabilityLoaded: false,
   };
 
   // Get current sample data state
@@ -175,6 +189,159 @@ class SampleDataService {
       console.log('🔄 SampleDataService: Regenerating sleep score sample data');
       this.loadSleepScoreData(); // This will overwrite existing data
     }
+  }
+
+  // ===== TRAINING LOAD SAMPLE DATA METHODS =====
+
+  // Load training load sample data - this makes it available to the rest of the app
+  loadTrainingLoadData(): void {
+    console.log('📊 SampleDataService: Loading training load sample data for app-wide use');
+    this.state.isTrainingLoadLoaded = true;
+    
+    // Generate training load sample data
+    this.state.trainingLoadData = this.generateSampleTrainingLoadData();
+    
+    console.log('✅ SampleDataService: Training load sample data loaded:', this.state.trainingLoadData);
+  }
+
+  // Offload training load sample data - this removes it from app-wide use
+  offloadTrainingLoadData(): void {
+    console.log('📊 SampleDataService: Offloading training load sample data');
+    this.state.isTrainingLoadLoaded = false;
+    this.state.trainingLoadData = null;
+  }
+
+  // Check if training load sample data should be used instead of real data
+  shouldUseTrainingLoadSampleData(): boolean {
+    return this.state.isTrainingLoadLoaded;
+  }
+
+  // Get training load sample data if loaded
+  getTrainingLoadSampleData(): TrainingLoadMetrics | null {
+    return this.state.isTrainingLoadLoaded ? this.state.trainingLoadData : null;
+  }
+
+  // Get training load load state
+  getTrainingLoadState(): { isTrainingLoadLoaded: boolean; trainingLoadData: TrainingLoadMetrics | null } {
+    return {
+      isTrainingLoadLoaded: this.state.isTrainingLoadLoaded,
+      trainingLoadData: this.state.trainingLoadData
+    };
+  }
+
+  // Force regenerate training load sample data (useful for testing different values)
+  regenerateTrainingLoadSampleData(): void {
+    if (this.state.isTrainingLoadLoaded) {
+      console.log('🔄 SampleDataService: Regenerating training load sample data');
+      this.loadTrainingLoadData(); // This will overwrite existing data
+    }
+  }
+
+  // Generate realistic sample training load data
+  private generateSampleTrainingLoadData(): TrainingLoadMetrics {
+    // Generate realistic values based on typical training patterns
+    const baseAcuteLoad = 200 + Math.random() * 400; // 200-600
+    const baseChronicLoad = 300 + Math.random() * 300; // 300-600
+    const loadRatio = baseAcuteLoad / baseChronicLoad;
+
+    // Generate realistic load focus distribution
+    const lowAerobic = 40 + Math.random() * 25; // 40-65%
+    const highAerobic = 25 + Math.random() * 20; // 25-45%
+    const anaerobic = 10 + Math.random() * 15; // 10-25%
+
+    // Normalize to ensure they add up to ~100%
+    const total = lowAerobic + highAerobic + anaerobic;
+    const normalizedLowAerobic = (lowAerobic / total) * 100;
+    const normalizedHighAerobic = (highAerobic / total) * 100;
+    const normalizedAnaerobic = (anaerobic / total) * 100;
+
+    return {
+      acuteLoad: Math.round(baseAcuteLoad),
+      chronicLoad: Math.round(baseChronicLoad),
+      loadRatio: parseFloat(loadRatio.toFixed(2)),
+      loadFocus: {
+        lowAerobic: parseFloat(normalizedLowAerobic.toFixed(1)),
+        highAerobic: parseFloat(normalizedHighAerobic.toFixed(1)),
+        anaerobic: parseFloat(normalizedAnaerobic.toFixed(1)),
+      },
+      lastWorkoutEPOC: Math.round(50 + Math.random() * 100), // 50-150
+      lastWorkoutDate: this.generateRecentWorkoutDate(),
+      totalWorkouts7d: Math.floor(Math.random() * 4) + 2, // 2-5 workouts
+      totalWorkouts28d: Math.floor(Math.random() * 10) + 8, // 8-17 workouts
+    };
+  }
+
+  // Generate a recent workout date (within last 3 days)
+  private generateRecentWorkoutDate(): string {
+    const now = new Date();
+    const daysAgo = Math.floor(Math.random() * 3); // 0-2 days ago
+    const workoutDate = new Date(now.getTime() - daysAgo * 24 * 60 * 60 * 1000);
+    
+    // Add random time within the day
+    workoutDate.setHours(6 + Math.floor(Math.random() * 12), Math.floor(Math.random() * 60), 0, 0);
+    
+    return workoutDate.toISOString();
+  }
+
+  // Stability Data Methods
+  async loadStabilityData(): Promise<void> {
+    console.log('📊 SampleDataService: Loading stability sample data for app-wide use');
+    this.state.isStabilityLoaded = true;
+    
+    try {
+      // Generate stability sample data
+      const stabilityData = await StabilityDataFetcher.fetchStabilityData();
+      const stabilityComponents = HealthStabilityService.calculateStabilityScore(stabilityData);
+      
+      this.state.stabilityData = stabilityData;
+      this.state.stabilityComponents = stabilityComponents;
+      
+      console.log('✅ Stability sample data loaded successfully');
+    } catch (error) {
+      console.error('❌ Error loading stability sample data:', error);
+      this.state.isStabilityLoaded = false;
+    }
+  }
+
+  async regenerateStabilitySampleData(): Promise<void> {
+    if (!this.state.isStabilityLoaded) {
+      console.warn('⚠️ Cannot regenerate stability data - not loaded');
+      return;
+    }
+
+    console.log('🔄 SampleDataService: Regenerating stability sample data');
+    
+    try {
+      // Generate new stability sample data
+      const stabilityData = await StabilityDataFetcher.fetchStabilityData();
+      const stabilityComponents = HealthStabilityService.calculateStabilityScore(stabilityData);
+      
+      this.state.stabilityData = stabilityData;
+      this.state.stabilityComponents = stabilityComponents;
+      
+      console.log('✅ Stability sample data regenerated successfully');
+    } catch (error) {
+      console.error('❌ Error regenerating stability sample data:', error);
+    }
+  }
+
+  offloadStabilityData(): void {
+    console.log('📊 SampleDataService: Offloading stability sample data');
+    this.state.isStabilityLoaded = false;
+    this.state.stabilityData = null;
+    this.state.stabilityComponents = null;
+  }
+
+  getStabilityState(): { 
+    isStabilityLoaded: boolean; 
+    stabilityData: StabilityData | null; 
+    stabilityComponents: StabilityScoreComponents | null; 
+  } {
+    return {
+      isStabilityLoaded: this.state.isStabilityLoaded,
+      stabilityData: this.state.stabilityData,
+      stabilityComponents: this.state.stabilityComponents,
+    };
   }
 }
 

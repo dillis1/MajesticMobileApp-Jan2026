@@ -89,7 +89,7 @@ describe('HealthKitBridge', () => {
 
   describe('initialize', () => {
     it('should initialize HealthKit successfully', async () => {
-      const mockCallback = jest.fn((callback) => callback(null));
+      const mockCallback = jest.fn((permissions, callback) => callback(null));
       require('react-native').NativeModules.AppleHealthKit.initHealthKit = mockCallback;
 
       const permissions = {
@@ -105,7 +105,7 @@ describe('HealthKitBridge', () => {
     });
 
     it('should return false when initialization fails', async () => {
-      const mockCallback = jest.fn((callback) => callback('Permission denied'));
+      const mockCallback = jest.fn((permissions, callback) => callback('Permission denied'));
       require('react-native').NativeModules.AppleHealthKit.initHealthKit = mockCallback;
 
       const permissions = {

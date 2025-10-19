@@ -205,19 +205,29 @@ export const useHealthDataClean = () => {
         return false;
       }
 
-      // Initialize HealthKit with permissions
-      const initialized = await HealthKitService.initialize(HEALTH_PERMISSIONS);
-      if (!initialized) {
-        setPermissionState('denied');
-        setState(prev => ({ ...prev, error: 'Failed to initialize HealthKit permissions' }));
-        return false;
-      }
+      // Initialize HealthKit with permissions (may return error even if granted - this is normal!)
+      await HealthKitService.initialize(HEALTH_PERMISSIONS);
 
       // Wait for user to respond
       await new Promise<void>(resolve => setTimeout(resolve, 3000));
 
-      setPermissionState('granted');
-      return true;
+      // IMPORTANT: Verify permissions by actually fetching data
+      console.log('🔍 Verifying permissions by fetching data...');
+      const canFetchData = await HealthKitService.verifyPermissions();
+      
+      if (canFetchData) {
+        setPermissionState('granted');
+        console.log('✅ HealthKit permissions verified - can fetch data');
+        return true;
+      } else {
+        setPermissionState('denied');
+        setState(prev => ({ 
+          ...prev, 
+          error: 'HealthKit permissions required. Please grant access in Settings > Health > Data Access & Devices > Majestic' 
+        }));
+        console.log('❌ Cannot fetch data - permissions may be denied');
+        return false;
+      }
     } catch (error) {
       console.log('❌ Permission request error:', error);
       setPermissionState('denied');

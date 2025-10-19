@@ -10,6 +10,7 @@ import {
 } from '../types/health';
 import { HEALTH_PERMISSIONS } from '../constants/healthConstants';
 import { sampleDataService } from '../services/SampleDataService';
+import HealthKitDataMapper from '../utils/HealthKitDataMapper';
 
 export type PermissionState = 'checking' | 'granted' | 'denied' | 'not_requested';
 
@@ -124,19 +125,30 @@ export const useHealthData = () => {
       }
 
       console.log('🔐 Initializing HealthKit with permissions:', HEALTH_PERMISSIONS);
-      const initialized = await HealthKitService.initialize(HEALTH_PERMISSIONS);
-      console.log('🔐 HealthKit initialization result:', initialized);
-      if (!initialized) {
-        setPermissionState('denied');
-        setState(prev => ({ ...prev, error: 'Failed to initialize HealthKit permissions' }));
-        return false;
-      }
+      // Initialize (may return error even if permissions granted - this is normal!)
+      await HealthKitService.initialize(HEALTH_PERMISSIONS);
+      console.log('🔐 HealthKit initialization completed');
 
       console.log('⏳ Waiting for user to respond to permission prompt...');
       await new Promise<void>(resolve => setTimeout(resolve, 3000));
-      setPermissionState('granted');
-      console.log('✅ HealthKit permissions granted');
-      return true;
+
+      // IMPORTANT: Verify permissions by actually fetching data
+      console.log('🔍 Verifying permissions by fetching data...');
+      const canFetchData = await HealthKitService.verifyPermissions();
+      
+      if (canFetchData) {
+        setPermissionState('granted');
+        console.log('✅ HealthKit permissions verified - can fetch data');
+        return true;
+      } else {
+        setPermissionState('denied');
+        setState(prev => ({ 
+          ...prev, 
+          error: 'HealthKit permissions required. Please grant access in Settings > Health > Data Access & Devices > Majestic' 
+        }));
+        console.log('❌ Cannot fetch data - permissions may be denied');
+        return false;
+      }
     } catch (error) {
       console.log('❌ Permission request error:', error);
       setPermissionState('denied');

@@ -5,9 +5,11 @@ import { StressService } from '../services/StressService';
 import { sampleDataService } from '../services/SampleDataService';
 import { generateSampleReadinessData } from '../services/ReadinessService';
 import { SleepScoreData, SleepScoreComponents } from '../types/health';
+import { TrainingLoadMetrics } from '../types/trainingLoad';
 
 interface SampleDataScreenProps {
   onClose: () => void;
+  onTrainingLoadStateChange?: () => void;
 }
 
 interface HRVSampleData {
@@ -16,17 +18,24 @@ interface HRVSampleData {
   heartRate: number;
 }
 
-const SampleDataScreen: React.FC<SampleDataScreenProps> = ({ onClose }) => {
+const SampleDataScreen: React.FC<SampleDataScreenProps> = ({ onClose, onTrainingLoadStateChange }) => {
   const [isHRVExpanded, setIsHRVExpanded] = useState(false);
   const [isReadinessExpanded, setIsReadinessExpanded] = useState(false);
   const [isSleepScoreExpanded, setIsSleepScoreExpanded] = useState(false);
+  const [isTrainingLoadExpanded, setIsTrainingLoadExpanded] = useState(false);
+  const [isStabilityExpanded, setIsStabilityExpanded] = useState(false);
   const [isHRVLoaded, setIsHRVLoaded] = useState(false);
   const [isReadinessLoaded, setIsReadinessLoaded] = useState(false);
   const [isSleepScoreLoaded, setIsSleepScoreLoaded] = useState(false);
+  const [isTrainingLoadLoaded, setIsTrainingLoadLoaded] = useState(false);
+  const [isStabilityLoaded, setIsStabilityLoaded] = useState(false);
   const [hrvSampleData, setHrvSampleData] = useState<HRVSampleData | null>(null);
   const [readinessSampleData, setReadinessSampleData] = useState<any>(null);
   const [sleepScoreData, setSleepScoreData] = useState<SleepScoreData | null>(null);
   const [sleepScoreComponents, setSleepScoreComponents] = useState<SleepScoreComponents | null>(null);
+  const [trainingLoadData, setTrainingLoadData] = useState<TrainingLoadMetrics | null>(null);
+  const [stabilityData, setStabilityData] = useState<any>(null);
+  const [stabilityComponents, setStabilityComponents] = useState<any>(null);
 
   // Sync with the global sample data service
   useEffect(() => {
@@ -42,6 +51,16 @@ const SampleDataScreen: React.FC<SampleDataScreenProps> = ({ onClose }) => {
     setIsSleepScoreLoaded(sleepScoreState.isSleepScoreLoaded);
     setSleepScoreData(sleepScoreState.sleepScoreData);
     setSleepScoreComponents(sleepScoreState.sleepScoreComponents);
+    
+    const trainingLoadState = sampleDataService.getTrainingLoadState();
+    setIsTrainingLoadLoaded(trainingLoadState.isTrainingLoadLoaded);
+    setTrainingLoadData(trainingLoadState.trainingLoadData);
+    
+    // Initialize stability state from sample data service
+    const stabilityState = sampleDataService.getStabilityState();
+    setIsStabilityLoaded(stabilityState.isStabilityLoaded);
+    setStabilityData(stabilityState.stabilityData);
+    setStabilityComponents(stabilityState.stabilityComponents);
   }, []);
 
   const generateHRVSampleData = () => {
@@ -110,6 +129,73 @@ const SampleDataScreen: React.FC<SampleDataScreenProps> = ({ onClose }) => {
       const state = sampleDataService.getSleepScoreState();
       setSleepScoreData(state.sleepScoreData);
       setSleepScoreComponents(state.sleepScoreComponents);
+    }
+  };
+
+  const generateTrainingLoadSampleData = () => {
+    if (isTrainingLoadLoaded) {
+      // Regenerate sample data in the service
+      sampleDataService.regenerateTrainingLoadSampleData();
+      
+      // Update local state to reflect changes
+      const state = sampleDataService.getTrainingLoadState();
+      setTrainingLoadData(state.trainingLoadData);
+      
+      // Notify parent component of state change
+      onTrainingLoadStateChange?.();
+    }
+  };
+
+  const toggleTrainingLoadLoad = () => {
+    if (isTrainingLoadLoaded) {
+      // Offload sample data from app-wide use
+      sampleDataService.offloadTrainingLoadData();
+      setIsTrainingLoadLoaded(false);
+      setTrainingLoadData(null);
+    } else {
+      // Load sample data for app-wide use
+      sampleDataService.loadTrainingLoadData();
+      setIsTrainingLoadLoaded(true);
+      const state = sampleDataService.getTrainingLoadState();
+      setTrainingLoadData(state.trainingLoadData);
+    }
+    
+    // Notify parent component of state change
+    onTrainingLoadStateChange?.();
+  };
+
+  const generateStabilitySampleData = async () => {
+    if (isStabilityLoaded) {
+      try {
+        // Regenerate sample data in the service
+        await sampleDataService.regenerateStabilitySampleData();
+        
+        // Update local state to reflect changes
+        const state = sampleDataService.getStabilityState();
+        setStabilityData(state.stabilityData);
+        setStabilityComponents(state.stabilityComponents);
+        
+        console.log('✅ Stability sample data regenerated');
+      } catch (error) {
+        console.error('❌ Error generating stability sample data:', error);
+      }
+    }
+  };
+
+  const toggleStabilityLoad = async () => {
+    if (isStabilityLoaded) {
+      // Offload sample data from app-wide use
+      sampleDataService.offloadStabilityData();
+      setIsStabilityLoaded(false);
+      setStabilityData(null);
+      setStabilityComponents(null);
+    } else {
+      // Load sample data for app-wide use
+      await sampleDataService.loadStabilityData();
+      const state = sampleDataService.getStabilityState();
+      setIsStabilityLoaded(state.isStabilityLoaded);
+      setStabilityData(state.stabilityData);
+      setStabilityComponents(state.stabilityComponents);
     }
   };
 
@@ -514,6 +600,274 @@ const SampleDataScreen: React.FC<SampleDataScreenProps> = ({ onClose }) => {
                     isSleepScoreLoaded ? styles.toggleButtonTextLoaded : styles.toggleButtonTextUnloaded
                   ]}>
                     {isSleepScoreLoaded ? 'Offload Sample Data' : 'Load Sample Data'}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          )}
+
+          <TouchableOpacity 
+            style={styles.listItem}
+            onPress={() => setIsTrainingLoadExpanded(!isTrainingLoadExpanded)}
+            activeOpacity={0.7}
+          >
+            <View style={styles.listItemHeader}>
+              <Text style={styles.listItemText}>Training Load Data</Text>
+              <Text style={styles.expandIcon}>
+                {isTrainingLoadExpanded ? '▼' : '▶'}
+              </Text>
+            </View>
+          </TouchableOpacity>
+
+          {isTrainingLoadExpanded && (
+            <View style={styles.expandedContent}>
+              <View style={styles.sampleDataSection}>
+                <Text style={styles.subsectionTitle}>Training Load Sample Data</Text>
+                
+                {isTrainingLoadLoaded && trainingLoadData ? (
+                  <View style={styles.sampleDataDisplay}>
+                    {/* Training Load Metrics */}
+                    <Text style={[styles.sampleDataLabel, { fontWeight: '600', marginTop: 12, marginBottom: 8 }]}>Training Load Metrics</Text>
+                    <View style={styles.sampleDataRow}>
+                      <Text style={styles.sampleDataLabel}>Acute Load (7d):</Text>
+                      <Text style={styles.sampleDataValue}>{Math.round(trainingLoadData.acuteLoad)}</Text>
+                    </View>
+                    <View style={styles.sampleDataRow}>
+                      <Text style={styles.sampleDataLabel}>Chronic Load (28d):</Text>
+                      <Text style={styles.sampleDataValue}>{Math.round(trainingLoadData.chronicLoad)}</Text>
+                    </View>
+                    <View style={styles.sampleDataRow}>
+                      <Text style={styles.sampleDataLabel}>Load Ratio:</Text>
+                      <Text style={[
+                        styles.sampleDataValue,
+                        trainingLoadData.loadRatio < 0.7 ? styles.statusPoor :
+                        trainingLoadData.loadRatio <= 1.3 ? styles.statusGood :
+                        trainingLoadData.loadRatio <= 1.5 ? styles.statusFair : styles.statusPoor
+                      ]}>
+                        {trainingLoadData.loadRatio.toFixed(2)}
+                      </Text>
+                    </View>
+                    <View style={styles.sampleDataRow}>
+                      <Text style={styles.sampleDataLabel}>Status:</Text>
+                      <Text style={[
+                        styles.sampleDataValue,
+                        trainingLoadData.loadRatio < 0.7 ? styles.statusPoor :
+                        trainingLoadData.loadRatio <= 1.3 ? styles.statusGood :
+                        trainingLoadData.loadRatio <= 1.5 ? styles.statusFair : styles.statusPoor
+                      ]}>
+                        {trainingLoadData.loadRatio < 0.7 ? 'Under-Training' :
+                         trainingLoadData.loadRatio <= 1.3 ? 'Optimal' :
+                         trainingLoadData.loadRatio <= 1.5 ? 'Overreaching' : 'Overtraining'}
+                      </Text>
+                    </View>
+
+                    {/* Load Focus Distribution */}
+                    <Text style={[styles.sampleDataLabel, { fontWeight: '600', marginTop: 12, marginBottom: 8 }]}>Load Focus Distribution</Text>
+                    <View style={styles.sampleDataRow}>
+                      <Text style={styles.sampleDataLabel}>Low Aerobic:</Text>
+                      <Text style={styles.sampleDataValue}>{Math.round(trainingLoadData.loadFocus.lowAerobic)}%</Text>
+                    </View>
+                    <View style={styles.sampleDataRow}>
+                      <Text style={styles.sampleDataLabel}>High Aerobic:</Text>
+                      <Text style={styles.sampleDataValue}>{Math.round(trainingLoadData.loadFocus.highAerobic)}%</Text>
+                    </View>
+                    <View style={styles.sampleDataRow}>
+                      <Text style={styles.sampleDataLabel}>Anaerobic:</Text>
+                      <Text style={styles.sampleDataValue}>{Math.round(trainingLoadData.loadFocus.anaerobic)}%</Text>
+                    </View>
+
+                    {/* Workout Information */}
+                    <Text style={[styles.sampleDataLabel, { fontWeight: '600', marginTop: 12, marginBottom: 8 }]}>Recent Workout Information</Text>
+                    <View style={styles.sampleDataRow}>
+                      <Text style={styles.sampleDataLabel}>Last Workout EPOC:</Text>
+                      <Text style={styles.sampleDataValue}>{Math.round(trainingLoadData.lastWorkoutEPOC)}</Text>
+                    </View>
+                    <View style={styles.sampleDataRow}>
+                      <Text style={styles.sampleDataLabel}>Last Workout Date:</Text>
+                      <Text style={styles.sampleDataValue}>{new Date(trainingLoadData.lastWorkoutDate).toLocaleDateString()}</Text>
+                    </View>
+                    <View style={styles.sampleDataRow}>
+                      <Text style={styles.sampleDataLabel}>Workouts (7d):</Text>
+                      <Text style={styles.sampleDataValue}>{trainingLoadData.totalWorkouts7d}</Text>
+                    </View>
+                    <View style={styles.sampleDataRow}>
+                      <Text style={styles.sampleDataLabel}>Workouts (28d):</Text>
+                      <Text style={styles.sampleDataValue}>{trainingLoadData.totalWorkouts28d}</Text>
+                    </View>
+                  </View>
+                ) : (
+                  <View style={styles.noDataContainer}>
+                    <Text style={styles.noDataText}>
+                      {isTrainingLoadLoaded ? 'Sample data generated but not visible' : 'Sample data not loaded'}
+                    </Text>
+                    <Text style={styles.noDataSubtext}>
+                      {isTrainingLoadLoaded ? 'Sample data is loaded for app-wide use' : 'Load sample data to make it available to the app'}
+                    </Text>
+                  </View>
+                )}
+
+                <TouchableOpacity 
+                  style={[
+                    styles.generateButton,
+                    !isTrainingLoadLoaded && styles.generateButtonDisabled
+                  ]}
+                  onPress={generateTrainingLoadSampleData}
+                  activeOpacity={0.8}
+                  disabled={!isTrainingLoadLoaded}
+                >
+                  <Text style={[
+                    styles.generateButtonText,
+                    !isTrainingLoadLoaded && styles.generateButtonTextDisabled
+                  ]}>
+                    {isTrainingLoadLoaded && trainingLoadData ? 'Regenerate Sample Data' : 'Generate Sample Data'}
+                  </Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity 
+                  style={[
+                    styles.toggleButton,
+                    isTrainingLoadLoaded ? styles.toggleButtonLoaded : styles.toggleButtonUnloaded
+                  ]}
+                  onPress={toggleTrainingLoadLoad}
+                  activeOpacity={0.8}
+                >
+                  <Text style={[
+                    styles.toggleButtonText,
+                    isTrainingLoadLoaded ? styles.toggleButtonTextLoaded : styles.toggleButtonTextUnloaded
+                  ]}>
+                    {isTrainingLoadLoaded ? 'Offload Sample Data' : 'Load Sample Data'}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          )}
+
+          {/* Stability Section */}
+          <TouchableOpacity 
+            style={styles.listItem}
+            onPress={() => setIsStabilityExpanded(!isStabilityExpanded)}
+            activeOpacity={0.7}
+          >
+            <View style={styles.listItemHeader}>
+              <Text style={styles.listItemText}>Health Stability</Text>
+              <Text style={styles.expandIcon}>
+                {isStabilityExpanded ? '▼' : '▶'}
+              </Text>
+            </View>
+          </TouchableOpacity>
+
+          {isStabilityExpanded && (
+            <View style={styles.expandedContent}>
+              <View style={styles.sampleDataSection}>
+                <Text style={styles.subsectionTitle}>Stability Sample Data</Text>
+                
+                {isStabilityLoaded && stabilityData && stabilityComponents ? (
+                  <View style={styles.sampleDataDisplay}>
+                    <View style={styles.sampleDataRow}>
+                      <Text style={styles.sampleDataLabel}>Stability Score:</Text>
+                      <Text style={styles.sampleDataValue}>{stabilityComponents.stabilityScore}%</Text>
+                    </View>
+                    <View style={styles.sampleDataRow}>
+                      <Text style={styles.sampleDataLabel}>Stability Band:</Text>
+                      <Text style={[styles.sampleDataValue, { 
+                        color: stabilityComponents.stabilityBand === 'Stable' ? '#00FF88' :
+                               stabilityComponents.stabilityBand === 'Watchlist' ? '#FFB800' : '#FF3B30'
+                      }]}>
+                        {stabilityComponents.stabilityBand}
+                      </Text>
+                    </View>
+                    <View style={styles.sampleDataRow}>
+                      <Text style={styles.sampleDataLabel}>Status:</Text>
+                      <Text style={styles.sampleDataValue}>{stabilityComponents.status}</Text>
+                    </View>
+                    <View style={styles.sampleDataRow}>
+                      <Text style={styles.sampleDataLabel}>30-Day Nights:</Text>
+                      <Text style={styles.sampleDataValue}>{stabilityComponents.validNights30d}/30</Text>
+                    </View>
+                    <View style={styles.sampleDataRow}>
+                      <Text style={styles.sampleDataLabel}>90-Day Nights:</Text>
+                      <Text style={styles.sampleDataValue}>{stabilityComponents.validNights90d}/90</Text>
+                    </View>
+                    <View style={styles.sampleDataRow}>
+                      <Text style={styles.sampleDataLabel}>Missing Nights:</Text>
+                      <Text style={styles.sampleDataValue}>{stabilityComponents.missingNights}</Text>
+                    </View>
+                    <View style={styles.sampleDataRow}>
+                      <Text style={styles.sampleDataLabel}>Illness Nights:</Text>
+                      <Text style={styles.sampleDataValue}>{stabilityData.illnessNightsCount}</Text>
+                    </View>
+                    <View style={styles.sampleDataRow}>
+                      <Text style={styles.sampleDataLabel}>Sparse HRV:</Text>
+                      <Text style={[styles.sampleDataValue, { 
+                        color: stabilityData.hasSparseHRV ? '#FF3B30' : '#00FF88'
+                      }]}>
+                        {stabilityData.hasSparseHRV ? 'Yes' : 'No'}
+                      </Text>
+                    </View>
+                    <View style={styles.sampleDataRow}>
+                      <Text style={styles.sampleDataLabel}>Instability Index:</Text>
+                      <Text style={styles.sampleDataValue}>{stabilityComponents.instabilityIndex.toFixed(3)}</Text>
+                    </View>
+                    <View style={styles.sampleDataRow}>
+                      <Text style={styles.sampleDataLabel}>EWMA Instability:</Text>
+                      <Text style={styles.sampleDataValue}>{stabilityComponents.ewmaInstability.toFixed(3)}</Text>
+                    </View>
+                    <View style={styles.sampleDataRow}>
+                      <Text style={styles.sampleDataLabel}>30d Trend:</Text>
+                      <Text style={styles.sampleDataValue}>
+                        {stabilityComponents.trend30d > 0 ? '↗️ Improving' : 
+                         stabilityComponents.trend30d < 0 ? '↘️ Declining' : '➡️ Stable'}
+                      </Text>
+                    </View>
+                    <View style={styles.sampleDataRow}>
+                      <Text style={styles.sampleDataLabel}>90d Trend:</Text>
+                      <Text style={styles.sampleDataValue}>
+                        {stabilityComponents.trend90d > 0 ? '↗️ Improving' : 
+                         stabilityComponents.trend90d < 0 ? '↘️ Declining' : '➡️ Stable'}
+                      </Text>
+                    </View>
+                  </View>
+                ) : (
+                  <View style={styles.noDataContainer}>
+                    <Text style={styles.noDataText}>
+                      {isStabilityLoaded ? 'Sample data generated but not visible' : 'Sample data not loaded'}
+                    </Text>
+                    <Text style={styles.noDataSubtext}>
+                      {isStabilityLoaded ? 'Sample data is loaded for app-wide use' : 'Load sample data to make it available to the app'}
+                    </Text>
+                  </View>
+                )}
+                
+                <TouchableOpacity 
+                  style={[
+                    styles.generateButton,
+                    !isStabilityLoaded && styles.generateButtonDisabled
+                  ]}
+                  onPress={generateStabilitySampleData}
+                  activeOpacity={0.8}
+                  disabled={!isStabilityLoaded}
+                >
+                  <Text style={[
+                    styles.generateButtonText,
+                    !isStabilityLoaded && styles.generateButtonTextDisabled
+                  ]}>
+                    {isStabilityLoaded && stabilityData ? 'Regenerate Sample Data' : 'Generate Sample Data'}
+                  </Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity 
+                  style={[
+                    styles.toggleButton,
+                    isStabilityLoaded ? styles.toggleButtonLoaded : styles.toggleButtonUnloaded
+                  ]}
+                  onPress={toggleStabilityLoad}
+                  activeOpacity={0.8}
+                >
+                  <Text style={[
+                    styles.toggleButtonText,
+                    isStabilityLoaded ? styles.toggleButtonTextLoaded : styles.toggleButtonTextUnloaded
+                  ]}>
+                    {isStabilityLoaded ? 'Offload Sample Data' : 'Load Sample Data'}
                   </Text>
                 </TouchableOpacity>
               </View>

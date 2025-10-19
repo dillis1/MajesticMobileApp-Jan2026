@@ -1,10 +1,10 @@
-import React from 'react';
+import React, { memo } from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import { MetricCardProps } from '../../types/health';
 import { HEALTH_COLORS } from '../../constants/healthConstants';
 import CircularMetric from './CircularMetric';
 
-const MetricCard: React.FC<MetricCardProps> = ({ 
+const MetricCard: React.FC<MetricCardProps> = memo(({ 
   title, 
   value, 
   unit, 
@@ -34,7 +34,7 @@ const MetricCard: React.FC<MetricCardProps> = ({
       <Text style={styles.metricTitle}>{title}</Text>
     </View>
   );
-};
+});
 
 const styles = StyleSheet.create({
   metricCard: {

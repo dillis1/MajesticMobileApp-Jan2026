@@ -39,6 +39,14 @@ export const HEALTH_METRICS_CONFIG = {
     type: 'circular',
     color: 'stress',
   },
+  stabilityScore: {
+    title: 'Stability',
+    unit: '%',
+    icon: '📊',
+    decimals: 0,
+    type: 'circular',
+    color: 'stability',
+  },
   heartRate: {
     title: 'Heart Rate',
     unit: 'bpm',
@@ -76,6 +84,7 @@ export const HEALTH_PERMISSIONS = {
       'HeartRateVariabilitySDNN',
       'SleepAnalysis',
       'BodyTemperature',
+      'AppleSleepingWristTemperature',
       'Weight',
       'Height',
       'BloodPressureSystolic',
@@ -128,6 +137,11 @@ export const HEALTH_COLORS = {
     engaged: '#FFB800', // Yellow
     stressed: '#FF3B30', // Red
   },
+  stability: {
+    stable: '#00FF88', // Green
+    watchlist: '#FFB800', // Yellow
+    variable: '#FF3B30', // Red
+  },
   
   // Text colors
   text: {
@@ -143,4 +157,124 @@ export const HEALTH_COLORS = {
     progress: '#00D4FF',
     text: '#FFFFFF',
   },
+} as const;
+
+// Health Stability Monitor Configuration
+export const STABILITY_CONFIG = {
+  // Window sizes (days)
+  window30d: 30,
+  window90d: 90,
+  baselineWindow: 21, // Rolling 21d for personal baselines
+  
+  // Night filtering thresholds
+  minTimeInBed: 180, // 3 hours minimum
+  illnessRhrZThreshold: 2.0, // +2 z-score for RHR
+  illnessTempThreshold: 2.0, // +2σ for wrist temperature
+  illnessSeThreshold: 0.75, // 75% sleep efficiency threshold
+  outOfRangeThreshold: 1.5, // z-score threshold for out-of-range detection
+  
+  // Instability score weights (must sum to 1.0)
+  weights: {
+    hrvVariability: 0.22,
+    rhrVariability: 0.18,
+    seVariability: 0.14,
+    sleepTimingVariability: 0.14,
+    weekToWeekSwing: 0.10,
+    outOfRangeNights: 0.12,
+    multiSignalDisruptions: 0.10,
+  },
+  
+  // EWMA smoothing parameters
+  ewmaAlpha: 0.15, // Smoothing factor for instability index
+  
+  // Illness night weighting
+  illnessNightWeight: 0.25, // Weight for illness-suspect nights
+  
+  // Band thresholds
+  bandThresholds: {
+    stable: [80, 100],
+    watchlist: [60, 79],
+    variable: [0, 59],
+  },
+  
+  // Gating thresholds
+  gating: {
+    minNightsProvisional: 21, // Minimum nights for provisional score
+    minNightsStable: 30, // Minimum nights for stable score
+    maxMissingNights: 10, // Maximum missing nights before freezing
+  },
+  
+  // Variability thresholds for instability scores
+  variabilityThresholds: {
+    hrvMaxCV: 0.25, // "Very noisy" HRV coefficient of variation
+    rhrMaxRSD: 0.10, // Maximum relative standard deviation for RHR
+    seMaxCV: 0.15, // Maximum CV for sleep efficiency
+    stvMaxMinutes: 90, // Maximum sleep timing variability in minutes
+    orrMaxFraction: 0.30, // Maximum fraction of out-of-range nights
+    msdMaxFraction: 0.15, // Maximum fraction of multi-signal disruptions
+  },
+  
+  // Robust statistics constants
+  madToSdFactor: 1.4826, // Factor to convert MAD to SD for normal distribution
+  
+  // Data quality thresholds
+  dataQualityThresholds: {
+    excellent: 0.95, // >95% data availability
+    good: 0.85, // 85-95% data availability
+    fair: 0.70, // 70-85% data availability
+    poor: 0.70, // <70% data availability
+  },
+} as const;
+
+// Stability band information
+export const STABILITY_BANDS: Record<string, { range: [number, number]; meaning: string; color: string }> = {
+  stable: {
+    range: [80, 100],
+    meaning: 'Your physiology has been steady. Keep routines consistent.',
+    color: '#00FF88',
+  },
+  watchlist: {
+    range: [60, 79],
+    meaning: 'Some volatility is showing up. Focus on sleep timing and recovery.',
+    color: '#FFB800',
+  },
+  variable: {
+    range: [0, 59],
+    meaning: 'Your signals are more variable than usual. This can reflect stress, travel, or disrupted routines. Aim for consistency.',
+    color: '#FF3B30',
+  },
+} as const;
+
+// Stability status information
+export const STABILITY_STATUS_INFO = {
+  collecting_data: {
+    message: 'Collecting data...',
+    description: 'Need at least 21 nights of data for initial assessment.',
+    color: '#8E8E93',
+  },
+  provisional: {
+    message: 'Provisional Score',
+    description: 'Based on limited data. Score will stabilize with more nights.',
+    color: '#FFB800',
+  },
+  stable: {
+    message: 'Stable Score',
+    description: 'Based on sufficient data for reliable assessment.',
+    color: '#00FF88',
+  },
+  frozen_due_to_gap: {
+    message: 'Score Frozen',
+    description: 'Too many missing nights. Score frozen until data improves.',
+    color: '#FF3B30',
+  },
+} as const;
+
+// HealthKit identifiers for stability data
+export const STABILITY_HEALTHKIT_IDENTIFIERS = {
+  hrv: 'HKQuantityTypeIdentifierHeartRateVariabilitySDNN',
+  rhr: 'HKQuantityTypeIdentifierRestingHeartRate',
+  sleep: 'HKCategoryTypeIdentifierSleepAnalysis',
+  wristTemp: 'HKQuantityTypeIdentifierAppleSleepingWristTemperature',
+  bodyTemp: 'HKQuantityTypeIdentifierBodyTemperature',
+  heartRate: 'HKQuantityTypeIdentifierHeartRate',
 } as const;

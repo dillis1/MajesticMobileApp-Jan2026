@@ -1,0 +1,498 @@
+import React from 'react';
+import {
+  View,
+  Text,
+  StyleSheet,
+  ScrollView,
+  TouchableOpacity,
+  Modal,
+  Dimensions,
+} from 'react-native';
+import { HEALTH_COLORS } from '../constants/healthConstants';
+import { TrainingLoadMetrics } from '../types/trainingLoad';
+
+interface TrainingLoadScoreDetailsScreenProps {
+  trainingLoadMetrics: TrainingLoadMetrics;
+  visible: boolean;
+  onClose: () => void;
+}
+
+const { width } = Dimensions.get('window');
+
+const TrainingLoadScoreDetailsScreen: React.FC<TrainingLoadScoreDetailsScreenProps> = ({
+  trainingLoadMetrics,
+  visible,
+  onClose,
+}) => {
+  const { acuteLoad, chronicLoad, loadRatio, loadFocus, lastWorkoutEPOC, lastWorkoutDate, totalWorkouts7d, totalWorkouts28d } = trainingLoadMetrics;
+
+  // Recreate the calculation steps for display
+  const getTrainingLoadCalculationBreakdown = () => {
+    // Calculate how much each component contributes to the load ratio
+    const acuteContribution = acuteLoad;
+    const chronicContribution = chronicLoad;
+    const ratio = acuteLoad / chronicLoad;
+
+    return {
+      acuteLoad,
+      chronicLoad,
+      loadRatio: ratio,
+      loadFocus,
+    };
+  };
+
+  const calculation = getTrainingLoadCalculationBreakdown();
+
+  const getLoadRatioColor = (ratio: number) => {
+    if (ratio < 0.7) return '#FF3B30'; // Under-training
+    if (ratio <= 1.3) return '#00FF88'; // Optimal
+    if (ratio <= 1.5) return '#FFB800'; // Overreaching
+    return '#FF3B30'; // Overtraining
+  };
+
+  const getLoadRatioStatus = (ratio: number) => {
+    if (ratio < 0.7) return 'Under-Training';
+    if (ratio <= 1.3) return 'Optimal';
+    if (ratio <= 1.5) return 'Overreaching';
+    return 'Overtraining';
+  };
+
+  const getDataQualityBadge = () => {
+    // Training load is always real data if metrics exist
+    return (
+      <View style={styles.realDataBadge}>
+        <Text style={styles.realDataText}>REAL DATA</Text>
+      </View>
+    );
+  };
+
+  const formatValue = (value: number, decimals: number = 1) => {
+    return value.toFixed(decimals);
+  };
+
+  const formatDate = (dateString: string) => {
+    const date = new Date(dateString);
+    return date.toLocaleDateString('en-US', { 
+      month: 'short', 
+      day: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit'
+    });
+  };
+
+  const getComponentColor = (value: number, isPositive: boolean = false) => {
+    if (value === 0) return HEALTH_COLORS.text.secondary;
+    if (isPositive) {
+      return value > 0 ? '#00FF88' : '#FF3B30'; // Green for good, red for bad
+    }
+    return value > 0 ? '#00FF88' : '#FF3B30';
+  };
+
+  return (
+    <Modal
+      visible={visible}
+      animationType="slide"
+      presentationStyle="pageSheet"
+    >
+      <View style={styles.container}>
+        {/* Header */}
+        <View style={styles.header}>
+          <TouchableOpacity onPress={onClose} style={styles.closeButton}>
+            <Text style={styles.closeButtonText}>✕</Text>
+          </TouchableOpacity>
+          <Text style={styles.title}>Training Load Details</Text>
+          <View style={styles.placeholder} />
+        </View>
+
+        <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
+          {/* Current Score Display */}
+          <View style={styles.scoreSection}>
+            <View style={styles.scoreContainer}>
+              <Text style={styles.scoreValue}>{formatValue(loadRatio, 2)}</Text>
+              <Text style={styles.scoreUnit}>ratio</Text>
+            </View>
+            <Text style={[styles.scoreStatus, { color: getLoadRatioColor(loadRatio) }]}>
+              {getLoadRatioStatus(loadRatio)}
+            </Text>
+            {getDataQualityBadge()}
+          </View>
+
+          {/* Input Data */}
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>Training Load Metrics</Text>
+            <View style={styles.dataGrid}>
+              <View style={styles.dataItem}>
+                <Text style={styles.dataLabel}>Acute Load (7d)</Text>
+                <Text style={styles.dataValue}>{Math.round(acuteLoad)}</Text>
+              </View>
+              <View style={styles.dataItem}>
+                <Text style={styles.dataLabel}>Chronic Load (28d)</Text>
+                <Text style={styles.dataValue}>{Math.round(chronicLoad)}</Text>
+              </View>
+              <View style={styles.dataItem}>
+                <Text style={styles.dataLabel}>Last Workout EPOC</Text>
+                <Text style={styles.dataValue}>{Math.round(lastWorkoutEPOC)}</Text>
+              </View>
+              <View style={styles.dataItem}>
+                <Text style={styles.dataLabel}>Workouts (7d)</Text>
+                <Text style={styles.dataValue}>{totalWorkouts7d}</Text>
+              </View>
+              <View style={styles.dataItem}>
+                <Text style={styles.dataLabel}>Workouts (28d)</Text>
+                <Text style={styles.dataValue}>{totalWorkouts28d}</Text>
+              </View>
+              <View style={styles.dataItem}>
+                <Text style={styles.dataLabel}>Last Workout</Text>
+                <Text style={styles.dataValue}>{formatDate(lastWorkoutDate)}</Text>
+              </View>
+            </View>
+          </View>
+
+          {/* Load Focus Distribution */}
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>Load Focus Distribution</Text>
+            <View style={styles.dataGrid}>
+              <View style={styles.dataItem}>
+                <Text style={styles.dataLabel}>Low Aerobic</Text>
+                <Text style={styles.dataValue}>{Math.round(loadFocus.lowAerobic)}%</Text>
+              </View>
+              <View style={styles.dataItem}>
+                <Text style={styles.dataLabel}>High Aerobic</Text>
+                <Text style={styles.dataValue}>{Math.round(loadFocus.highAerobic)}%</Text>
+              </View>
+              <View style={styles.dataItem}>
+                <Text style={styles.dataLabel}>Anaerobic</Text>
+                <Text style={styles.dataValue}>{Math.round(loadFocus.anaerobic)}%</Text>
+              </View>
+            </View>
+          </View>
+
+          {/* Calculation Breakdown */}
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>Calculation Breakdown</Text>
+            
+            {/* Acute Load */}
+            <View style={styles.calculationItem}>
+              <View style={styles.calculationLeft}>
+                <Text style={styles.calculationLabel}>Acute Load (7 days)</Text>
+                <Text style={styles.calculationFormula}>
+                  Sum of EPOC from last 7 workouts
+                </Text>
+                <Text style={styles.calculationDetail}>
+                  Recent training intensity
+                </Text>
+              </View>
+              <Text style={[
+                styles.calculationValue,
+                { color: getComponentColor(acuteLoad, true) }
+              ]}>
+                {Math.round(acuteLoad)}
+              </Text>
+            </View>
+
+            {/* Chronic Load */}
+            <View style={styles.calculationItem}>
+              <View style={styles.calculationLeft}>
+                <Text style={styles.calculationLabel}>Chronic Load (28 days)</Text>
+                <Text style={styles.calculationFormula}>
+                  Exponentially weighted moving average
+                </Text>
+                <Text style={styles.calculationDetail}>
+                  Fitness baseline and capacity
+                </Text>
+              </View>
+              <Text style={[
+                styles.calculationValue,
+                { color: getComponentColor(chronicLoad, true) }
+              ]}>
+                {Math.round(chronicLoad)}
+              </Text>
+            </View>
+
+            {/* Load Ratio */}
+            <View style={[styles.calculationItem, styles.finalItem]}>
+              <View style={styles.calculationLeft}>
+                <Text style={styles.finalLabel}>Load Ratio</Text>
+                <Text style={styles.finalFormula}>
+                  Acute Load ÷ Chronic Load = {Math.round(acuteLoad)} ÷ {Math.round(chronicLoad)}
+                </Text>
+              </View>
+              <Text style={[
+                styles.finalValue,
+                { color: '#FFF' }
+              ]}>
+                {formatValue(loadRatio, 2)}
+              </Text>
+            </View>
+          </View>
+
+          {/* Methodology */}
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>Methodology</Text>
+            <View style={styles.methodologyContent}>
+              <Text style={styles.methodologyText}>
+                Training Load uses EPOC (Excess Post-exercise Oxygen Consumption) to quantify workout strain:
+              </Text>
+              <View style={styles.methodologyList}>
+                <Text style={styles.methodologyItem}>
+                  • <Text style={styles.methodologyBold}>Acute Load:</Text> Sum of EPOC from last 7 days of training
+                </Text>
+                <Text style={styles.methodologyItem}>
+                  • <Text style={styles.methodologyBold}>Chronic Load:</Text> 28-day exponentially weighted moving average
+                </Text>
+                <Text style={styles.methodologyItem}>
+                  • <Text style={styles.methodologyBold}>Load Ratio:</Text> Acute ÷ Chronic ratio indicates training balance
+                </Text>
+                <Text style={styles.methodologyItem}>
+                  • <Text style={styles.methodologyBold}>EPOC:</Text> Calculated using Banister TRIMP methodology with Apple Watch optimization
+                </Text>
+              </View>
+              <Text style={styles.methodologyNote}>
+                The Load Ratio helps balance training intensity to avoid overtraining while maintaining fitness gains.
+              </Text>
+            </View>
+          </View>
+
+          {/* Load Ratio Guidelines */}
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>Load Ratio Guidelines</Text>
+            <View style={styles.qualityContent}>
+              <Text style={styles.qualityText}>
+                Training load balance recommendations:
+              </Text>
+              <View style={styles.methodologyList}>
+                <Text style={styles.methodologyItem}>
+                  • <Text style={styles.methodologyBold}>&lt; 0.7:</Text> Under-training risk - consider increasing intensity
+                </Text>
+                <Text style={styles.methodologyItem}>
+                  • <Text style={styles.methodologyBold}>0.8 - 1.3:</Text> Optimal training zone - maintain current approach
+                </Text>
+                <Text style={styles.methodologyItem}>
+                  • <Text style={styles.methodologyBold}>1.4 - 1.5:</Text> Overreaching - monitor recovery closely
+                </Text>
+                <Text style={styles.methodologyItem}>
+                  • <Text style={styles.methodologyBold}>&gt; 1.5:</Text> Overtraining risk - reduce intensity and focus on recovery
+                </Text>
+              </View>
+            </View>
+          </View>
+        </ScrollView>
+      </View>
+    </Modal>
+  );
+};
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: HEALTH_COLORS.background,
+  },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 20,
+    paddingVertical: 16,
+    borderBottomWidth: 1,
+    borderBottomColor: HEALTH_COLORS.cardBorder,
+  },
+  closeButton: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: HEALTH_COLORS.cardBackground,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  closeButtonText: {
+    fontSize: 18,
+    color: HEALTH_COLORS.text.primary,
+    fontWeight: '600',
+  },
+  title: {
+    fontSize: 18,
+    fontWeight: '700',
+    color: HEALTH_COLORS.text.primary,
+  },
+  placeholder: {
+    width: 32,
+  },
+  content: {
+    flex: 1,
+  },
+  scoreSection: {
+    alignItems: 'center',
+    paddingVertical: 32,
+    paddingHorizontal: 20,
+  },
+  scoreContainer: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    marginBottom: 8,
+  },
+  scoreValue: {
+    fontSize: 48,
+    fontWeight: '800',
+    color: HEALTH_COLORS.text.primary,
+  },
+  scoreUnit: {
+    fontSize: 24,
+    fontWeight: '600',
+    color: HEALTH_COLORS.text.secondary,
+    marginLeft: 4,
+  },
+  scoreStatus: {
+    fontSize: 16,
+    fontWeight: '600',
+    marginBottom: 16,
+  },
+  realDataBadge: {
+    backgroundColor: '#00FF88',
+    paddingHorizontal: 12,
+    paddingVertical: 4,
+    borderRadius: 12,
+  },
+  realDataText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#000',
+  },
+  section: {
+    paddingHorizontal: 20,
+    paddingVertical: 16,
+  },
+  sectionTitle: {
+    fontSize: 20,
+    fontWeight: '700',
+    color: HEALTH_COLORS.text.primary,
+    marginBottom: 16,
+  },
+  dataGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+  },
+  dataItem: {
+    width: (width - 60) / 2,
+    backgroundColor: HEALTH_COLORS.cardBackground,
+    padding: 16,
+    borderRadius: 12,
+    marginBottom: 12,
+    alignItems: 'center',
+  },
+  dataLabel: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: HEALTH_COLORS.text.secondary,
+    marginBottom: 4,
+  },
+  dataValue: {
+    fontSize: 18,
+    fontWeight: '700',
+    color: HEALTH_COLORS.text.primary,
+  },
+  calculationItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: HEALTH_COLORS.cardBorder,
+  },
+  finalItem: {
+    backgroundColor: HEALTH_COLORS.primary,
+    marginHorizontal: -20,
+    paddingHorizontal: 20,
+    borderRadius: 0,
+    borderBottomWidth: 0,
+  },
+  calculationLeft: {
+    flex: 1,
+    paddingRight: 16,
+  },
+  calculationLabel: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: HEALTH_COLORS.text.primary,
+    marginBottom: 2,
+  },
+  calculationFormula: {
+    fontSize: 12,
+    fontFamily: 'monospace',
+    color: HEALTH_COLORS.text.secondary,
+    marginBottom: 2,
+  },
+  calculationDetail: {
+    fontSize: 11,
+    color: HEALTH_COLORS.text.secondary,
+    fontStyle: 'italic',
+  },
+  calculationValue: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: HEALTH_COLORS.text.primary,
+    minWidth: 60,
+    textAlign: 'right',
+  },
+  finalLabel: {
+    fontSize: 18,
+    fontWeight: '700',
+    color: '#FFF',
+    marginBottom: 4,
+  },
+  finalFormula: {
+    fontSize: 13,
+    fontFamily: 'monospace',
+    color: '#FFF',
+    opacity: 0.9,
+  },
+  finalValue: {
+    fontSize: 24,
+    fontWeight: '800',
+    color: '#FFF',
+    minWidth: 60,
+    textAlign: 'right',
+  },
+  methodologyContent: {
+    backgroundColor: HEALTH_COLORS.cardBackground,
+    padding: 16,
+    borderRadius: 12,
+  },
+  methodologyText: {
+    fontSize: 14,
+    color: HEALTH_COLORS.text.primary,
+    marginBottom: 12,
+    lineHeight: 20,
+  },
+  methodologyList: {
+    marginBottom: 12,
+  },
+  methodologyItem: {
+    fontSize: 14,
+    color: HEALTH_COLORS.text.primary,
+    marginBottom: 8,
+    lineHeight: 20,
+  },
+  methodologyBold: {
+    fontWeight: '600',
+  },
+  methodologyNote: {
+    fontSize: 12,
+    color: HEALTH_COLORS.text.secondary,
+    fontStyle: 'italic',
+    lineHeight: 16,
+  },
+  qualityContent: {
+    backgroundColor: HEALTH_COLORS.cardBackground,
+    padding: 16,
+    borderRadius: 12,
+  },
+  qualityText: {
+    fontSize: 14,
+    color: HEALTH_COLORS.text.primary,
+    marginBottom: 8,
+    lineHeight: 20,
+  },
+});
+
+export default TrainingLoadScoreDetailsScreen;

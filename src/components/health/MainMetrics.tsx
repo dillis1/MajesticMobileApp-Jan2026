@@ -1,6 +1,8 @@
-import React from 'react';
+import React, { memo, useCallback } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity } from 'react-native';
+import { useMetricCalculations } from '../../hooks/useMetricCalculations';
 import { HEALTH_COLORS } from '../../constants/healthConstants';
+import { TrainingLoadMetrics } from '../../types/trainingLoad';
 import CircularMetric from './CircularMetric';
 
 interface MainMetricsProps {
@@ -9,64 +11,55 @@ interface MainMetricsProps {
   sleep: number;
   readiness: number;
   stressScore?: number;
+  stabilityScore?: number;
+  trainingLoadMetrics?: TrainingLoadMetrics | null;
   onStressPress?: () => void;
   onReadinessPress?: () => void;
   onSleepPress?: () => void;
+  onStabilityPress?: () => void;
+  onTrainingLoadPress?: () => void;
   isReadinessDataLoaded?: boolean;
 }
 
-const MainMetrics: React.FC<MainMetricsProps> = ({ recovery, strain, sleep, readiness, stressScore, onStressPress, onReadinessPress, onSleepPress, isReadinessDataLoaded = false }) => {
-  const getRecoveryColor = (value: number) => {
-    if (value >= 70) return HEALTH_COLORS.recovery.high;
-    if (value >= 40) return HEALTH_COLORS.recovery.medium;
-    return HEALTH_COLORS.recovery.low;
-  };
+const MainMetrics: React.FC<MainMetricsProps> = memo(({ recovery, strain, sleep, readiness, stressScore, stabilityScore, trainingLoadMetrics, onStressPress, onReadinessPress, onSleepPress, onStabilityPress, onTrainingLoadPress, isReadinessDataLoaded = false }) => {
+  const { calculations, strainProgress, sleepProgress } = useMetricCalculations({
+    recovery,
+    strain,
+    sleep,
+    readiness,
+    stressScore
+  });
 
-  const getStrainColor = (value: number) => {
-    if (value >= 15) return HEALTH_COLORS.strain.high;
-    if (value >= 8) return HEALTH_COLORS.strain.medium;
-    return HEALTH_COLORS.strain.low;
-  };
+  const handleReadinessPress = useCallback(() => {
+    onReadinessPress?.();
+  }, [onReadinessPress]);
 
-  const getRecoveryStatus = (value: number) => {
-    if (value >= 70) return 'Optimal';
-    if (value >= 40) return 'Moderate';
-    return 'Low';
-  };
+  const handleSleepPress = useCallback(() => {
+    onSleepPress?.();
+  }, [onSleepPress]);
 
-  const getStrainStatus = (value: number) => {
-    if (value >= 15) return 'High';
-    if (value >= 8) return 'Moderate';
-    return 'Low';
-  };
+  const handleStressPress = useCallback(() => {
+    onStressPress?.();
+  }, [onStressPress]);
 
-  const getReadinessColor = (value: number) => {
-    if (value >= 80) return HEALTH_COLORS.readiness.high;
-    if (value >= 60) return HEALTH_COLORS.readiness.medium;
-    if (value >= 40) return HEALTH_COLORS.readiness.low;
-    return HEALTH_COLORS.readiness.poor;
-  };
+  const handleTrainingLoadPress = useCallback(() => {
+    onTrainingLoadPress?.();
+  }, [onTrainingLoadPress]);
 
-  const getReadinessStatus = (value: number) => {
-    if (value >= 80) return 'Excellent';
-    if (value >= 60) return 'Good';
-    if (value >= 40) return 'Fair';
-    return 'Poor';
-  };
+  // Training load helper functions
+  const getTrainingLoadColor = useCallback((ratio: number) => {
+    if (ratio < 0.7) return HEALTH_COLORS.readiness.poor; // Under-training
+    if (ratio <= 1.3) return HEALTH_COLORS.readiness.high; // Optimal
+    if (ratio <= 1.5) return HEALTH_COLORS.readiness.medium; // Overreaching
+    return HEALTH_COLORS.readiness.poor; // Overtraining
+  }, []);
 
-  const getStressColor = (value: number) => {
-    if (value >= 75) return '#FF3B30'; // Stressed
-    if (value >= 50) return '#FFB800'; // Engaged
-    if (value >= 25) return '#00D4FF'; // Calm
-    return '#00FF88'; // Recovered
-  };
-
-  const getStressStatus = (value: number) => {
-    if (value >= 75) return 'Stressed';
-    if (value >= 50) return 'Engaged';
-    if (value >= 25) return 'Calm';
-    return 'Recovered';
-  };
+  const getTrainingLoadStatus = useCallback((ratio: number) => {
+    if (ratio < 0.7) return 'UNDER-TRAINING';
+    if (ratio <= 1.3) return 'OPTIMAL';
+    if (ratio <= 1.5) return 'OVERREACHING';
+    return 'OVERTRAINING';
+  }, []);
 
   return (
     <View style={styles.container}>
@@ -80,7 +73,7 @@ const MainMetrics: React.FC<MainMetricsProps> = ({ recovery, strain, sleep, read
       >
         <TouchableOpacity 
           style={styles.metricContainer}
-          onPress={onReadinessPress}
+          onPress={handleReadinessPress}
           activeOpacity={0.7}
         >
           <CircularMetric
@@ -92,8 +85,8 @@ const MainMetrics: React.FC<MainMetricsProps> = ({ recovery, strain, sleep, read
             color="readiness"
             size={160}
           />
-          <Text style={[styles.statusText, { color: getReadinessColor(readiness) }]}>
-            {getReadinessStatus(readiness)}
+          <Text style={[styles.statusText, { color: calculations.readiness.color }]}>
+            {calculations.readiness.status}
           </Text>
         </TouchableOpacity>
 
@@ -107,8 +100,8 @@ const MainMetrics: React.FC<MainMetricsProps> = ({ recovery, strain, sleep, read
             color="recovery"
             size={160}
           />
-          <Text style={[styles.statusText, { color: getRecoveryColor(recovery) }]}>
-            {getRecoveryStatus(recovery)}
+          <Text style={[styles.statusText, { color: calculations.recovery.color }]}>
+            {calculations.recovery.status}
           </Text>
         </View>
 
@@ -118,18 +111,18 @@ const MainMetrics: React.FC<MainMetricsProps> = ({ recovery, strain, sleep, read
             value={strain.toString()}
             unit="/21"
             icon="⚡"
-            progress={(strain / 21) * 100}
+            progress={strainProgress}
             color="strain"
             size={160}
           />
-          <Text style={[styles.statusText, { color: getStrainColor(strain) }]}>
-            {getStrainStatus(strain)}
+          <Text style={[styles.statusText, { color: calculations.strain.color }]}>
+            {calculations.strain.status}
           </Text>
         </View>
 
         <TouchableOpacity
           style={styles.metricContainer}
-          onPress={onSleepPress}
+          onPress={handleSleepPress}
           activeOpacity={0.7}
         >
           <CircularMetric
@@ -137,19 +130,19 @@ const MainMetrics: React.FC<MainMetricsProps> = ({ recovery, strain, sleep, read
             value={sleep.toFixed(1)}
             unit="hrs"
             icon="😴"
-            progress={Math.min((sleep / 8) * 100, 100)}
+            progress={sleepProgress}
             color="sleep"
             size={160}
           />
-          <Text style={[styles.statusText, { color: HEALTH_COLORS.sleep }]}>
-            {sleep >= 7 ? 'Good' : sleep >= 6 ? 'Fair' : 'Poor'}
+          <Text style={[styles.statusText, { color: calculations.sleep.color }]}>
+            {calculations.sleep.status}
           </Text>
         </TouchableOpacity>
 
         {stressScore !== undefined && (
           <TouchableOpacity 
             style={styles.metricContainer}
-            onPress={onStressPress}
+            onPress={handleStressPress}
             activeOpacity={0.7}
           >
             <CircularMetric
@@ -161,15 +154,60 @@ const MainMetrics: React.FC<MainMetricsProps> = ({ recovery, strain, sleep, read
               color="stress"
               size={160}
             />
-            <Text style={[styles.statusText, { color: getStressColor(stressScore) }]}>
-              {getStressStatus(stressScore)}
+            <Text style={[styles.statusText, { color: calculations.stress.color }]}>
+              {calculations.stress.status}
+            </Text>
+          </TouchableOpacity>
+        )}
+
+        {stabilityScore !== undefined && stabilityScore > 0 && (
+          <TouchableOpacity 
+            style={styles.metricContainer}
+            onPress={() => {
+              console.log('🔍 Stability card pressed, score:', stabilityScore);
+              onStabilityPress?.();
+            }}
+            activeOpacity={0.7}
+          >
+            <CircularMetric
+              title="Stability"
+              value={stabilityScore.toString()}
+              unit="%"
+              icon="📊"
+              progress={stabilityScore}
+              color="stability"
+              size={160}
+            />
+            <Text style={[styles.statusText, { color: HEALTH_COLORS.stability.stable }]}>
+              Stable
+            </Text>
+          </TouchableOpacity>
+        )}
+
+        {trainingLoadMetrics && (
+          <TouchableOpacity 
+            style={styles.metricContainer}
+            onPress={handleTrainingLoadPress}
+            activeOpacity={0.7}
+          >
+            <CircularMetric
+              title="Training Load"
+              value={trainingLoadMetrics.loadRatio.toFixed(1)}
+              unit="ratio"
+              icon="💪"
+              progress={Math.min(trainingLoadMetrics.loadRatio * 50, 100)}
+              color="training"
+              size={160}
+            />
+            <Text style={[styles.statusText, { color: getTrainingLoadColor(trainingLoadMetrics.loadRatio) }]}>
+              {getTrainingLoadStatus(trainingLoadMetrics.loadRatio)}
             </Text>
           </TouchableOpacity>
         )}
       </ScrollView>
     </View>
   );
-};
+});
 
 const styles = StyleSheet.create({
   container: {

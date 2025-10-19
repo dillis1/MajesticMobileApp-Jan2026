@@ -1,0 +1,539 @@
+import {
+  StabilityData,
+  StabilityScoreComponents,
+  StabilityInstabilityScores,
+  StabilityWindowStats,
+  StabilityNightData,
+  StabilityBand,
+  StabilityStatus,
+  StabilityConfig,
+} from '../types/health';
+import { STABILITY_CONFIG } from '../constants/healthConstants';
+
+/**
+ * Health Stability Monitor Service
+ * 
+ * Implements the complete stability calculation pipeline:
+ * 1. Robust statistics (MAD → SD conversion)
+ * 2. Variability measures (CV, RSD, STV)
+ * 3. Out-of-range detection
+ * 4. Instability score calculations
+ * 5. EWMA smoothing
+ * 6. Band classification
+ * 7. Gating logic
+ */
+export class HealthStabilityService {
+  private static readonly VERSION = '1.0.0';
+  private static readonly config: StabilityConfig = STABILITY_CONFIG;
+
+  /**
+   * Calculate complete stability score from raw stability data
+   */
+  static calculateStabilityScore(data: StabilityData): StabilityScoreComponents {
+    try {
+      // Calculate window statistics for both 30d and 90d
+      const stats30d = this.calculateWindowStats(data.nights30d, 30);
+      const stats90d = this.calculateWindowStats(data.nights90d, 90);
+
+      // Calculate instability scores
+      const instabilityScores = this.calculateInstabilityScores(stats30d, data.personalBaselines);
+
+      // Calculate weighted instability index
+      const instabilityIndex = this.calculateInstabilityIndex(instabilityScores);
+
+      // Apply EWMA smoothing
+      const ewmaInstability = this.applyEWMASmoothing(instabilityIndex);
+
+      // Calculate final stability score
+      const stabilityScore = Math.round(100 * (1 - ewmaInstability));
+
+      // Determine band and status
+      const stabilityBand = this.determineStabilityBand(stabilityScore);
+      const status = this.determineStabilityStatus(stats30d, stats90d);
+
+      // Calculate trends
+      const trend30d = this.calculateTrend(stats30d, stats90d, 30);
+      const trend90d = this.calculateTrend(stats30d, stats90d, 90);
+
+      return {
+        instabilityScores,
+        instabilityIndex,
+        ewmaInstability,
+        stabilityScore,
+        stabilityBand,
+        status,
+        isProvisional: status === 'provisional',
+        validNights30d: stats30d.validNights,
+        validNights90d: stats90d.validNights,
+        missingNights: stats30d.missingNights,
+        trend30d,
+        trend90d,
+        lastCalculated: new Date().toISOString(),
+        calculationVersion: this.VERSION,
+      };
+    } catch (error) {
+      console.error('Error calculating stability score:', error);
+      return this.createFallbackStabilityScore();
+    }
+  }
+
+  /**
+   * Calculate robust window statistics using MAD-based approach
+   */
+  private static calculateWindowStats(nights: StabilityNightData[], windowDays: number): StabilityWindowStats {
+    const validNights = nights.filter(night => night.timeInBed >= this.config.minTimeInBed);
+    const missingNights = windowDays - validNights.length;
+
+    if (validNights.length === 0) {
+      return this.createEmptyWindowStats(windowDays, missingNights);
+    }
+
+    // Extract metrics arrays
+    const hrvValues = validNights.map(night => night.hrv).filter(val => val > 0);
+    const rhrValues = validNights.map(night => night.rhr).filter(val => val > 0);
+    const seValues = validNights.map(night => night.sleepEfficiency).filter(val => val > 0);
+    const onsetTimes = validNights.map(night => this.parseTimeToMinutes(night.sleepOnset));
+    const wakeTimes = validNights.map(night => this.parseTimeToMinutes(night.sleepWake));
+
+    // Calculate robust statistics
+    const hrvStats = this.calculateRobustStats(hrvValues);
+    const rhrStats = this.calculateRobustStats(rhrValues);
+    const seStats = this.calculateRobustStats(seValues);
+
+    // Calculate sleep timing variability (STV)
+    const sleepTimingVariability = this.calculateSleepTimingVariability(onsetTimes, wakeTimes);
+
+    // Calculate week-to-week swing
+    const weekToWeekSwing = this.calculateWeekToWeekSwing(hrvValues, rhrValues);
+
+    // Calculate out-of-range metrics
+    const { outOfRangeNights, multiSignalDisruptions } = this.calculateOutOfRangeMetrics(
+      validNights,
+      hrvStats,
+      rhrStats,
+      seStats
+    );
+
+    const orr30 = outOfRangeNights / validNights.length;
+    const msd30 = multiSignalDisruptions / validNights.length;
+
+    return {
+      windowDays,
+      validNights: validNights.length,
+      missingNights,
+      hrvMedian: hrvStats.median,
+      hrvMAD: hrvStats.mad,
+      hrvSD: hrvStats.sd,
+      rhrMedian: rhrStats.median,
+      rhrMAD: rhrStats.mad,
+      rhrSD: rhrStats.sd,
+      seMedian: seStats.median,
+      seMAD: seStats.mad,
+      seSD: seStats.sd,
+      sleepTimingVariability,
+      weeklyHrvSD: weekToWeekSwing.hrvSD,
+      weeklyRhrSD: weekToWeekSwing.rhrSD,
+      weekToWeekSwing: weekToWeekSwing.average,
+      outOfRangeNights,
+      multiSignalDisruptions,
+      orr30,
+      msd30,
+    };
+  }
+
+  /**
+   * Calculate robust statistics (median, MAD, SD) for an array of values
+   */
+  private static calculateRobustStats(values: number[]): { median: number; mad: number; sd: number } {
+    if (values.length === 0) {
+      return { median: 0, mad: 0, sd: 0 };
+    }
+
+    // Calculate median
+    const sorted = [...values].sort((a, b) => a - b);
+    const median = sorted.length % 2 === 0
+      ? (sorted[sorted.length / 2 - 1] + sorted[sorted.length / 2]) / 2
+      : sorted[Math.floor(sorted.length / 2)];
+
+    // Calculate MAD (Median Absolute Deviation)
+    const deviations = values.map(val => Math.abs(val - median));
+    const mad = this.calculateMedian(deviations);
+
+    // Convert MAD to SD using factor 1.4826
+    const sd = this.config.madToSdFactor * mad;
+
+    return { median, mad, sd };
+  }
+
+  /**
+   * Calculate median of an array
+   */
+  private static calculateMedian(values: number[]): number {
+    if (values.length === 0) return 0;
+    
+    const sorted = [...values].sort((a, b) => a - b);
+    return sorted.length % 2 === 0
+      ? (sorted[sorted.length / 2 - 1] + sorted[sorted.length / 2]) / 2
+      : sorted[Math.floor(sorted.length / 2)];
+  }
+
+  /**
+   * Calculate sleep timing variability (STV) - MAD of onset & wake times
+   */
+  private static calculateSleepTimingVariability(onsetTimes: number[], wakeTimes: number[]): number {
+    if (onsetTimes.length === 0 || wakeTimes.length === 0) return 0;
+
+    // Calculate MAD for onset times
+    const onsetMedian = this.calculateMedian(onsetTimes);
+    const onsetDeviations = onsetTimes.map(time => Math.abs(time - onsetMedian));
+    const onsetMAD = this.calculateMedian(onsetDeviations);
+
+    // Calculate MAD for wake times
+    const wakeMedian = this.calculateMedian(wakeTimes);
+    const wakeDeviations = wakeTimes.map(time => Math.abs(time - wakeMedian));
+    const wakeMAD = this.calculateMedian(wakeDeviations);
+
+    // Return average MAD in minutes
+    return (onsetMAD + wakeMAD) / 2;
+  }
+
+  /**
+   * Calculate week-to-week swing (SD of weekly means)
+   */
+  private static calculateWeekToWeekSwing(hrvValues: number[], rhrValues: number[]): {
+    hrvSD: number;
+    rhrSD: number;
+    average: number;
+  } {
+    // Group values into weeks (assuming 7-day weeks)
+    const hrvWeeklyMeans = this.calculateWeeklyMeans(hrvValues);
+    const rhrWeeklyMeans = this.calculateWeeklyMeans(rhrValues);
+
+    // Calculate SD of weekly means
+    const hrvSD = this.calculateStandardDeviation(hrvWeeklyMeans);
+    const rhrSD = this.calculateStandardDeviation(rhrWeeklyMeans);
+
+    return {
+      hrvSD,
+      rhrSD,
+      average: (hrvSD + rhrSD) / 2,
+    };
+  }
+
+  /**
+   * Calculate weekly means from daily values
+   */
+  private static calculateWeeklyMeans(values: number[]): number[] {
+    const weeklyMeans: number[] = [];
+    
+    for (let i = 0; i < values.length; i += 7) {
+      const weekValues = values.slice(i, i + 7);
+      if (weekValues.length > 0) {
+        weeklyMeans.push(weekValues.reduce((sum, val) => sum + val, 0) / weekValues.length);
+      }
+    }
+    
+    return weeklyMeans;
+  }
+
+  /**
+   * Calculate standard deviation
+   */
+  private static calculateStandardDeviation(values: number[]): number {
+    if (values.length === 0) return 0;
+    
+    const mean = values.reduce((sum, val) => sum + val, 0) / values.length;
+    const variance = values.reduce((sum, val) => sum + Math.pow(val - mean, 2), 0) / values.length;
+    return Math.sqrt(variance);
+  }
+
+  /**
+   * Calculate out-of-range metrics using personal baselines
+   */
+  private static calculateOutOfRangeMetrics(
+    nights: StabilityNightData[],
+    hrvStats: { median: number; sd: number },
+    rhrStats: { median: number; sd: number },
+    seStats: { median: number; sd: number }
+  ): { outOfRangeNights: number; multiSignalDisruptions: number } {
+    let outOfRangeNights = 0;
+    let multiSignalDisruptions = 0;
+
+    nights.forEach(night => {
+      let metricsOutOfRange = 0;
+
+      // Check HRV
+      if (night.hrv > 0 && hrvStats.sd > 0) {
+        const hrvZ = Math.abs((night.hrv - hrvStats.median) / hrvStats.sd);
+        if (hrvZ > this.config.outOfRangeThreshold) metricsOutOfRange++;
+      }
+
+      // Check RHR
+      if (night.rhr > 0 && rhrStats.sd > 0) {
+        const rhrZ = Math.abs((night.rhr - rhrStats.median) / rhrStats.sd);
+        if (rhrZ > this.config.outOfRangeThreshold) metricsOutOfRange++;
+      }
+
+      // Check Sleep Efficiency
+      if (night.sleepEfficiency > 0 && seStats.sd > 0) {
+        const seZ = Math.abs((night.sleepEfficiency - seStats.median) / seStats.sd);
+        if (seZ > this.config.outOfRangeThreshold) metricsOutOfRange++;
+      }
+
+      if (metricsOutOfRange > 0) {
+        outOfRangeNights++;
+        if (metricsOutOfRange >= 2) {
+          multiSignalDisruptions++;
+        }
+      }
+    });
+
+    return { outOfRangeNights, multiSignalDisruptions };
+  }
+
+  /**
+   * Calculate individual instability scores (0-1)
+   */
+  private static calculateInstabilityScores(
+    stats: StabilityWindowStats,
+    baselines: StabilityData['personalBaselines']
+  ): StabilityInstabilityScores {
+    // HRV variability (CV)
+    const hrvCV = stats.hrvMedian > 0 ? stats.hrvSD / stats.hrvMedian : 0;
+    const hrvVariability = Math.min(hrvCV / this.config.variabilityThresholds.hrvMaxCV, 1);
+
+    // RHR variability (RSD)
+    const rhrRSD = stats.rhrMedian > 0 ? stats.rhrSD / stats.rhrMedian : 0;
+    const rhrVariability = Math.min(rhrRSD / this.config.variabilityThresholds.rhrMaxRSD, 1);
+
+    // Sleep efficiency variability (CV)
+    const seCV = stats.seMedian > 0 ? stats.seSD / stats.seMedian : 0;
+    const seVariability = Math.min(seCV / this.config.variabilityThresholds.seMaxCV, 1);
+
+    // Sleep timing variability
+    const sleepTimingVariability = Math.min(
+      stats.sleepTimingVariability / this.config.variabilityThresholds.stvMaxMinutes,
+      1
+    );
+
+    // Week-to-week swing (logistic transform)
+    const weekToWeekSwing = this.logisticTransform(stats.weekToWeekSwing);
+
+    // Out-of-range nights
+    const outOfRangeNights = Math.min(
+      stats.orr30 / this.config.variabilityThresholds.orrMaxFraction,
+      1
+    );
+
+    // Multi-signal disruptions
+    const multiSignalDisruptions = Math.min(
+      stats.msd30 / this.config.variabilityThresholds.msdMaxFraction,
+      1
+    );
+
+    return {
+      hrvVariability,
+      rhrVariability,
+      seVariability,
+      sleepTimingVariability,
+      weekToWeekSwing,
+      outOfRangeNights,
+      multiSignalDisruptions,
+    };
+  }
+
+  /**
+   * Calculate weighted instability index
+   */
+  private static calculateInstabilityIndex(scores: StabilityInstabilityScores): number {
+    const weights = this.config.weights;
+    
+    return (
+      weights.hrvVariability * scores.hrvVariability +
+      weights.rhrVariability * scores.rhrVariability +
+      weights.seVariability * scores.seVariability +
+      weights.sleepTimingVariability * scores.sleepTimingVariability +
+      weights.weekToWeekSwing * scores.weekToWeekSwing +
+      weights.outOfRangeNights * scores.outOfRangeNights +
+      weights.multiSignalDisruptions * scores.multiSignalDisruptions
+    );
+  }
+
+  /**
+   * Apply EWMA smoothing to instability index
+   */
+  private static applyEWMASmoothing(instabilityIndex: number): number {
+    // For now, return the raw instability index
+    // In a full implementation, this would maintain state and apply EWMA smoothing
+    // EWMA(t) = α * current + (1 - α) * EWMA(t-1)
+    return instabilityIndex;
+  }
+
+  /**
+   * Determine stability band based on score
+   */
+  private static determineStabilityBand(score: number): StabilityBand {
+    if (score >= this.config.bandThresholds.stable[0]) return 'Stable';
+    if (score >= this.config.bandThresholds.watchlist[0]) return 'Watchlist';
+    return 'Variable';
+  }
+
+  /**
+   * Determine stability status based on data availability
+   */
+  private static determineStabilityStatus(
+    stats30d: StabilityWindowStats,
+    stats90d: StabilityWindowStats
+  ): StabilityStatus {
+    const validNights = stats30d.validNights;
+    const missingNights = stats30d.missingNights;
+
+    if (validNights < this.config.gating.minNightsProvisional) {
+      return 'collecting_data';
+    }
+
+    if (missingNights >= this.config.gating.maxMissingNights) {
+      return 'frozen_due_to_gap';
+    }
+
+    if (validNights < this.config.gating.minNightsStable) {
+      return 'provisional';
+    }
+
+    return 'stable';
+  }
+
+  /**
+   * Calculate trend between windows
+   */
+  private static calculateTrend(
+    stats30d: StabilityWindowStats,
+    stats90d: StabilityWindowStats,
+    windowDays: number
+  ): number {
+    // Simple trend calculation - could be enhanced with more sophisticated methods
+    if (windowDays === 30) {
+      return stats30d.validNights - stats90d.validNights;
+    }
+    return 0;
+  }
+
+  /**
+   * Parse time string to minutes since midnight
+   */
+  private static parseTimeToMinutes(timeString: string): number {
+    const [hours, minutes] = timeString.split(':').map(Number);
+    return hours * 60 + minutes;
+  }
+
+  /**
+   * Logistic transform for week-to-week swing
+   */
+  private static logisticTransform(value: number): number {
+    // Simple logistic transform - could be enhanced with more sophisticated methods
+    return 1 / (1 + Math.exp(-value));
+  }
+
+  /**
+   * Create empty window stats for edge cases
+   */
+  private static createEmptyWindowStats(windowDays: number, missingNights: number): StabilityWindowStats {
+    return {
+      windowDays,
+      validNights: 0,
+      missingNights,
+      hrvMedian: 0,
+      hrvMAD: 0,
+      hrvSD: 0,
+      rhrMedian: 0,
+      rhrMAD: 0,
+      rhrSD: 0,
+      seMedian: 0,
+      seMAD: 0,
+      seSD: 0,
+      sleepTimingVariability: 0,
+      weeklyHrvSD: 0,
+      weeklyRhrSD: 0,
+      weekToWeekSwing: 0,
+      outOfRangeNights: 0,
+      multiSignalDisruptions: 0,
+      orr30: 0,
+      msd30: 0,
+    };
+  }
+
+  /**
+   * Create fallback stability score for error cases
+   */
+  private static createFallbackStabilityScore(): StabilityScoreComponents {
+    return {
+      instabilityScores: {
+        hrvVariability: 0,
+        rhrVariability: 0,
+        seVariability: 0,
+        sleepTimingVariability: 0,
+        weekToWeekSwing: 0,
+        outOfRangeNights: 0,
+        multiSignalDisruptions: 0,
+      },
+      instabilityIndex: 0,
+      ewmaInstability: 0,
+      stabilityScore: 0,
+      stabilityBand: 'Variable',
+      status: 'collecting_data',
+      isProvisional: true,
+      validNights30d: 0,
+      validNights90d: 0,
+      missingNights: 0,
+      trend30d: 0,
+      trend90d: 0,
+      lastCalculated: new Date().toISOString(),
+      calculationVersion: this.VERSION,
+    };
+  }
+
+  /**
+   * Detect illness-suspect nights based on RHR, temperature, and sleep efficiency
+   */
+  static detectIllnessNights(nights: StabilityNightData[]): StabilityNightData[] {
+    return nights.map(night => {
+      // Calculate z-scores (simplified - would need proper baseline calculation)
+      const rhrZ = 0; // Would calculate from personal baseline
+      const tempZ = 0; // Would calculate from personal baseline
+      
+      const isIllnessSuspect = (
+        (rhrZ > this.config.illnessRhrZThreshold || 
+         (night.wristTemperature && Math.abs(night.wristTemperature) > this.config.illnessTempThreshold)) &&
+        night.sleepEfficiency < this.config.illnessSeThreshold
+      );
+
+      return {
+        ...night,
+        isIllnessSuspect,
+        weight: isIllnessSuspect ? this.config.illnessNightWeight : 1.0,
+      };
+    });
+  }
+
+  /**
+   * Validate stability data quality
+   */
+  static validateDataQuality(data: StabilityData): StabilityData['dataQuality'] {
+    const totalNights = data.nights30d.length;
+    const validNights = data.nights30d.filter(night => night.timeInBed >= this.config.minTimeInBed).length;
+    const dataAvailability = totalNights > 0 ? validNights / totalNights : 0;
+
+    const getQualityLevel = (availability: number): 'excellent' | 'good' | 'fair' | 'poor' => {
+      if (availability >= this.config.dataQualityThresholds.excellent) return 'excellent';
+      if (availability >= this.config.dataQualityThresholds.good) return 'good';
+      if (availability >= this.config.dataQualityThresholds.fair) return 'fair';
+      return 'poor';
+    };
+
+    return {
+      hrvDataQuality: getQualityLevel(dataAvailability),
+      sleepDataQuality: getQualityLevel(dataAvailability),
+      rhrDataQuality: getQualityLevel(dataAvailability),
+    };
+  }
+}

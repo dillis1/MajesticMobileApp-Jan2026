@@ -1,4 +1,5 @@
 import { StressData } from '../services/StressService';
+import { TrainingLoadMetrics } from './trainingLoad';
 
 export interface HealthMetrics {
   recovery: number;
@@ -6,6 +7,7 @@ export interface HealthMetrics {
   sleep: number;
   readiness: number;
   stressScore: number;
+  stabilityScore: number; // Health Stability Monitor score (0-100)
   heartRate: number;
   steps: number;
   calories: number;
@@ -37,6 +39,8 @@ export interface HealthMetrics {
   bloodOxygen?: number;
   wristTemperature?: number;
   respirationRate?: number;
+  // Training Load (EPOC-based)
+  trainingLoad?: TrainingLoadMetrics;
 }
 
 export interface MetricCardProps {
@@ -54,8 +58,10 @@ export interface HealthDataState {
   readinessComponents: ReadinessComponents | null;
   sleepScoreComponents: SleepScoreComponents | null;
   stressScoreComponents: StressScoreComponents | null;
+  stabilityScoreComponents: StabilityScoreComponents | null;
   stressData: StressData | null;
   readinessData: ReadinessData | null;
+  stabilityData: StabilityData | null;
   loading: boolean;
   error: string | null;
 }
@@ -226,4 +232,188 @@ export interface StressBandInfo {
   range: [number, number];
   meaning: string;
   color: string;
+}
+
+// Health Stability Monitor Types
+export type StabilityBand = 'Stable' | 'Watchlist' | 'Variable';
+
+export type StabilityStatus = 'collecting_data' | 'provisional' | 'stable' | 'frozen_due_to_gap';
+
+export interface StabilityBandInfo {
+  band: StabilityBand;
+  range: [number, number];
+  meaning: string;
+  color: string;
+}
+
+// Night-level data for stability calculations
+export interface StabilityNightData {
+  date: string; // ISO date string (YYYY-MM-DD)
+  hrv: number; // SDNN in ms
+  rhr: number; // Resting heart rate in BPM
+  sleepEfficiency: number; // Percentage (0-100)
+  sleepOnset: string; // ISO time string (HH:MM:SS)
+  sleepWake: string; // ISO time string (HH:MM:SS)
+  timeInBed: number; // Minutes
+  wristTemperature?: number; // °C delta
+  isIllnessSuspect: boolean; // Flag for illness detection
+  weight: number; // Weight for EWMA (0.25 for illness nights, 1.0 for normal)
+}
+
+// Rolling window statistics
+export interface StabilityWindowStats {
+  windowDays: number; // 30 or 90
+  validNights: number; // Number of nights with sufficient data
+  missingNights: number; // Number of missing nights
+  
+  // Robust statistics (median, MAD-derived SD)
+  hrvMedian: number;
+  hrvMAD: number;
+  hrvSD: number; // 1.4826 * MAD
+  
+  rhrMedian: number;
+  rhrMAD: number;
+  rhrSD: number;
+  
+  seMedian: number;
+  seMAD: number;
+  seSD: number;
+  
+  // Sleep timing variability (STV)
+  sleepTimingVariability: number; // MAD of onset & wake times in minutes
+  
+  // Week-to-week swing
+  weeklyHrvSD: number;
+  weeklyRhrSD: number;
+  weekToWeekSwing: number; // Average of weekly SDs
+  
+  // Out-of-range metrics
+  outOfRangeNights: number; // Nights with |z| > 1.5 for any metric
+  multiSignalDisruptions: number; // Nights with ≥2 metrics out of range
+  orr30: number; // Fraction of nights out of range
+  msd30: number; // Fraction of nights with multi-signal disruptions
+}
+
+// Component instability scores (0-1)
+export interface StabilityInstabilityScores {
+  hrvVariability: number; // IV_HRV = clip(cv30_HRV / 0.25, 0, 1)
+  rhrVariability: number; // IV_RHR = clip(rsd30_RHR / 0.10, 0, 1)
+  seVariability: number; // IV_SE = clip(cv30_SE / 0.15, 0, 1)
+  sleepTimingVariability: number; // IV_STV = clip(STV30 / 90, 0, 1)
+  weekToWeekSwing: number; // Logistic transform of weekly mean SD
+  outOfRangeNights: number; // IV_ORR = clip(ORR30 / 0.30, 0, 1)
+  multiSignalDisruptions: number; // IV_MSD = clip(MSD30 / 0.15, 0, 1)
+}
+
+// Stability score components
+export interface StabilityScoreComponents {
+  // Individual instability scores (0-1)
+  instabilityScores: StabilityInstabilityScores;
+  
+  // Weighted instability index
+  instabilityIndex: number; // I = weighted sum of instability scores
+  
+  // EWMA-smoothed instability
+  ewmaInstability: number; // EWMA(I, α=0.15)
+  
+  // Final stability score
+  stabilityScore: number; // 100 * (1 - EWMA(I))
+  
+  // Band classification
+  stabilityBand: StabilityBand;
+  
+  // Status and metadata
+  status: StabilityStatus;
+  isProvisional: boolean;
+  validNights30d: number;
+  validNights90d: number;
+  missingNights: number;
+  
+  // Trend data
+  trend30d: number; // 30-day trend
+  trend90d: number; // 90-day trend
+  
+  // Calculation metadata
+  lastCalculated: string; // ISO timestamp
+  calculationVersion: string;
+}
+
+// Raw stability data for calculations
+export interface StabilityData {
+  // Night-level data arrays
+  nights30d: StabilityNightData[];
+  nights90d: StabilityNightData[];
+  
+  // Personal baselines (rolling 21d)
+  personalBaselines: {
+    hrvMean: number;
+    hrvSD: number;
+    rhrMean: number;
+    rhrSD: number;
+    seMean: number;
+    seSD: number;
+    lastUpdated: string; // ISO timestamp
+  };
+  
+  // Window statistics
+  windowStats30d: StabilityWindowStats;
+  windowStats90d: StabilityWindowStats;
+  
+  // Flags and metadata
+  hasSparseHRV: boolean; // <3 sleep samples & ≥10 total daily samples
+  illnessNightsCount: number;
+  totalNightsAnalyzed: number;
+  
+  // Data quality
+  dataQuality: {
+    hrvDataQuality: 'excellent' | 'good' | 'fair' | 'poor';
+    sleepDataQuality: 'excellent' | 'good' | 'fair' | 'poor';
+    rhrDataQuality: 'excellent' | 'good' | 'fair' | 'poor';
+  };
+}
+
+// Configuration for stability calculations
+export interface StabilityConfig {
+  // Window sizes
+  window30d: number;
+  window90d: number;
+  baselineWindow: number; // 21 days for personal baselines
+  
+  // Thresholds
+  minTimeInBed: number; // 180 minutes
+  illnessRhrZThreshold: number; // +2
+  illnessTempThreshold: number; // +2σ
+  illnessSeThreshold: number; // 0.75
+  outOfRangeThreshold: number; // 1.5 z-score
+  
+  // Weights for instability index
+  weights: {
+    hrvVariability: number; // 0.22
+    rhrVariability: number; // 0.18
+    seVariability: number; // 0.14
+    sleepTimingVariability: number; // 0.14
+    weekToWeekSwing: number; // 0.10
+    outOfRangeNights: number; // 0.12
+    multiSignalDisruptions: number; // 0.10
+  };
+  
+  // EWMA parameters
+  ewmaAlpha: number; // 0.15
+  
+  // Illness night weighting
+  illnessNightWeight: number; // 0.25
+  
+  // Band thresholds
+  bandThresholds: {
+    stable: [number, number]; // [80, 100]
+    watchlist: [number, number]; // [60, 79]
+    variable: [number, number]; // [0, 59]
+  };
+  
+  // Gating thresholds
+  gating: {
+    minNightsProvisional: number; // 21
+    minNightsStable: number; // 30
+    maxMissingNights: number; // 10
+  };
 }

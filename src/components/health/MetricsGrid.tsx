@@ -1,27 +1,37 @@
-import React from 'react';
+import React, { memo, useMemo } from 'react';
 import { View, StyleSheet } from 'react-native';
 import { HealthMetrics } from '../../types/health';
+import { TrainingLoadMetrics } from '../../types/trainingLoad';
+import { getSafeMetricValue } from '../../types/healthValidators';
 import MainMetrics from './MainMetrics';
 import SecondaryMetrics from './SecondaryMetrics';
 
 interface MetricsGridProps {
   metrics: HealthMetrics | null;
+  trainingLoadMetrics?: TrainingLoadMetrics | null;
   onStressPress?: () => void;
   onReadinessPress?: () => void;
   onSleepPress?: () => void;
+  onStabilityPress?: () => void;
+  onTrainingLoadPress?: () => void;
   isReadinessDataLoaded?: boolean;
 }
 
-const MetricsGrid: React.FC<MetricsGridProps> = ({ metrics, onStressPress, onReadinessPress, onSleepPress, isReadinessDataLoaded = false }) => {
-  // Use real data from metrics, fallback to 0 if not available
-  const recovery = metrics?.recovery || 0;
-  const strain = metrics?.strain || 0;
-  const sleep = metrics?.sleep || 0;
-  const readiness = metrics?.readiness || 0;
-  const stressScore = metrics?.stressScore || 0;
-  const heartRate = metrics?.heartRate || 0;
-  const steps = metrics?.steps || 0;
-  const calories = metrics?.calories || 0;
+const MetricsGrid: React.FC<MetricsGridProps> = memo(({ metrics, trainingLoadMetrics, onStressPress, onReadinessPress, onSleepPress, onStabilityPress, onTrainingLoadPress, isReadinessDataLoaded = false }) => {
+  // Memoize metric values with type-safe validation
+  const metricValues = useMemo(() => ({
+    recovery: getSafeMetricValue(metrics, 'recovery', 0),
+    strain: getSafeMetricValue(metrics, 'strain', 0),
+    sleep: getSafeMetricValue(metrics, 'sleep', 0),
+    readiness: getSafeMetricValue(metrics, 'readiness', 0),
+    stressScore: getSafeMetricValue(metrics, 'stressScore', 0),
+    stabilityScore: getSafeMetricValue(metrics, 'stabilityScore', 0),
+    heartRate: getSafeMetricValue(metrics, 'heartRate', 0),
+    steps: getSafeMetricValue(metrics, 'steps', 0),
+    calories: getSafeMetricValue(metrics, 'calories', 0),
+  }), [metrics]);
+
+  const { recovery, strain, sleep, readiness, stressScore, stabilityScore, heartRate, steps, calories } = metricValues;
 
   return (
     <View style={styles.container}>
@@ -31,9 +41,13 @@ const MetricsGrid: React.FC<MetricsGridProps> = ({ metrics, onStressPress, onRea
         sleep={sleep}
         readiness={readiness}
         stressScore={stressScore}
+        stabilityScore={stabilityScore}
+        trainingLoadMetrics={trainingLoadMetrics}
         onStressPress={onStressPress}
         onReadinessPress={onReadinessPress}
         onSleepPress={onSleepPress}
+        onStabilityPress={onStabilityPress}
+        onTrainingLoadPress={onTrainingLoadPress}
         isReadinessDataLoaded={isReadinessDataLoaded}
       />
       <SecondaryMetrics
@@ -43,7 +57,7 @@ const MetricsGrid: React.FC<MetricsGridProps> = ({ metrics, onStressPress, onRea
       />
     </View>
   );
-};
+});
 
 const styles = StyleSheet.create({
   container: {

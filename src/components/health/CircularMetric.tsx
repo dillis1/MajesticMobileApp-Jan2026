@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { memo, useMemo } from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import { HEALTH_COLORS } from '../../constants/healthConstants';
 
@@ -12,7 +12,7 @@ interface CircularMetricProps {
   size?: number;
 }
 
-const CircularMetric: React.FC<CircularMetricProps> = ({
+const CircularMetric: React.FC<CircularMetricProps> = memo(({
   title,
   value,
   unit,
@@ -21,33 +21,44 @@ const CircularMetric: React.FC<CircularMetricProps> = ({
   color,
   size = 120,
 }) => {
-  const getStatusColor = (progress: number, colorType: string) => {
-    if (colorType === 'recovery') {
+  const statusColor = useMemo(() => {
+    if (color === 'recovery') {
       if (progress >= 70) return HEALTH_COLORS.recovery.high;
       if (progress >= 40) return HEALTH_COLORS.recovery.medium;
       return HEALTH_COLORS.recovery.low;
     }
-    if (colorType === 'strain') {
+    if (color === 'strain') {
       if (progress >= 70) return HEALTH_COLORS.strain.high;
       if (progress >= 40) return HEALTH_COLORS.strain.medium;
       return HEALTH_COLORS.strain.low;
     }
-    if (colorType === 'readiness') {
+    if (color === 'readiness') {
       if (progress >= 80) return HEALTH_COLORS.readiness.high;
       if (progress >= 60) return HEALTH_COLORS.readiness.medium;
       if (progress >= 40) return HEALTH_COLORS.readiness.low;
       return HEALTH_COLORS.readiness.poor;
     }
-    if (colorType === 'stress') {
+    if (color === 'stress') {
       if (progress >= 75) return HEALTH_COLORS.stress.stressed;
       if (progress >= 50) return HEALTH_COLORS.stress.engaged;
       if (progress >= 25) return HEALTH_COLORS.stress.calm;
       return HEALTH_COLORS.stress.recovered;
     }
+    if (color === 'training') {
+      // Training load color based on ratio (progress is ratio * 50, capped at 100)
+      const ratio = progress / 50;
+      if (ratio < 0.7) return HEALTH_COLORS.readiness.poor; // Under-training
+      if (ratio <= 1.3) return HEALTH_COLORS.readiness.high; // Optimal
+      if (ratio <= 1.5) return HEALTH_COLORS.readiness.medium; // Overreaching
+      return HEALTH_COLORS.readiness.poor; // Overtraining
+    }
+    if (color === 'stability') {
+      if (progress >= 80) return HEALTH_COLORS.stability.stable;
+      if (progress >= 60) return HEALTH_COLORS.stability.watchlist;
+      return HEALTH_COLORS.stability.variable;
+    }
     return HEALTH_COLORS.sleep;
-  };
-
-  const statusColor = getStatusColor(progress, color);
+  }, [progress, color]);
 
   return (
     <View style={[styles.container, { width: size, height: size }]}>
@@ -71,7 +82,7 @@ const CircularMetric: React.FC<CircularMetricProps> = ({
       </View>
     </View>
   );
-};
+});
 
 const styles = StyleSheet.create({
   container: {

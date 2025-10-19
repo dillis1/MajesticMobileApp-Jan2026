@@ -6,9 +6,10 @@ import SampleDataScreen from './SampleDataScreen';
 
 interface ProfileScreenProps {
   onClose: () => void;
+  onTrainingLoadStateChange?: () => void;
 }
 
-const ProfileScreen: React.FC<ProfileScreenProps> = ({ onClose }) => {
+const ProfileScreen: React.FC<ProfileScreenProps> = ({ onClose, onTrainingLoadStateChange }) => {
   const [showApps, setShowApps] = useState(false);
   const [showSampleData, setShowSampleData] = useState(false);
 
@@ -63,7 +64,10 @@ const ProfileScreen: React.FC<ProfileScreenProps> = ({ onClose }) => {
         animationType="slide"
         presentationStyle="pageSheet"
       >
-        <SampleDataScreen onClose={() => setShowSampleData(false)} />
+        <SampleDataScreen 
+          onClose={() => setShowSampleData(false)} 
+          onTrainingLoadStateChange={onTrainingLoadStateChange}
+        />
       </Modal>
     </View>
   );

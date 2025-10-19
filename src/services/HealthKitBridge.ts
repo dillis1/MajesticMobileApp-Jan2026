@@ -30,6 +30,7 @@ export interface HealthKitBridge {
 class HealthKitService {
   private healthKit: HealthKitBridge | null = null;
   private isInitialized = false;
+  private permissionsRequested = false;
 
   constructor() {
     this.initializeHealthKit();
@@ -85,22 +86,53 @@ class HealthKitService {
 
       this.healthKit.initHealthKit(permissions, (error: string) => {
         if (error) {
-          console.log('❌ HealthKit initialization failed:', error);
-          resolve(false);
+          console.log('⚠️ HealthKit initialization returned error:', error);
+          // IMPORTANT: HealthKit may return an error even if permissions were granted
+          // This is because Apple doesn't let apps know if permissions were denied
+          // We should still mark as initialized and try to fetch data
+          this.isInitialized = true;
+          this.permissionsRequested = true;
+          console.log('✅ Marked as initialized despite error (HealthKit privacy design)');
+          resolve(true);
         } else {
           console.log('✅ HealthKit initialized successfully');
           this.isInitialized = true;
+          this.permissionsRequested = true;
           resolve(true);
         }
       });
     });
   }
 
+  /**
+   * Check if permissions have been requested (not if they were granted)
+   * Note: HealthKit doesn't allow checking if permissions were actually granted
+   */
+  hasRequestedPermissions(): boolean {
+    return this.permissionsRequested;
+  }
+
+  /**
+   * Verify permissions by attempting to fetch data
+   * This is the only reliable way to check HealthKit permissions
+   */
+  async verifyPermissions(): Promise<boolean> {
+    try {
+      // Try to fetch a simple data point
+      const steps = await this.getSteps();
+      console.log('✅ Successfully fetched data - permissions are working. Steps:', steps);
+      return true;
+    } catch (error) {
+      console.log('❌ Could not fetch data - may need permissions:', error);
+      return false;
+    }
+  }
+
   async getSteps(): Promise<number> {
-    return new Promise((resolve) => {
+    return new Promise((resolve, reject) => {
       if (!this.healthKit) {
         console.log('❌ HealthKit not available for steps fetch');
-        resolve(0);
+        reject(new HealthKitNotInitializedError());
         return;
       }
 
@@ -111,8 +143,16 @@ class HealthKitService {
 
       this.healthKit.getStepCount(options, (error: string, result: any) => {
         if (error) {
-          console.log('Error getting steps:', error);
-          resolve(0);
+          console.log('❌ Error getting steps:', error);
+          // Check if this is a permission error
+          if (error && error.toLowerCase && 
+              (error.toLowerCase().includes('permission') || 
+               error.toLowerCase().includes('authorization') ||
+               error.toLowerCase().includes('not authorized'))) {
+            reject(new Error('HealthKit permissions required. Please grant access in Settings > Health > Data Access & Devices > Majestic'));
+          } else {
+            reject(parseHealthKitError(error, 'steps'));
+          }
         } else {
           const steps = result?.value || 0;
           console.log('✅ REAL steps data from HealthKit:', steps);
@@ -306,7 +346,7 @@ class HealthKitService {
       console.log(`🔍 Fetching ${days} days of heart rate data...`);
       this.healthKit.getHeartRateSamples(options, (error: string, results: any[]) => {
         if (error) {
-          console.log('❌ Error getting historical heart rate:', error);
+          console.log(`❌ Error getting historical heart rate:`, error);
           resolve([]);
         } else {
           console.log(`✅ Retrieved ${results?.length || 0} heart rate samples`);
@@ -331,7 +371,7 @@ class HealthKitService {
       console.log(`🔍 Fetching ${days} days of HRV data...`);
       this.healthKit.getHeartRateVariabilitySamples(options, (error: string, results: any[]) => {
         if (error) {
-          console.log('❌ Error getting historical HRV:', error);
+          console.log(`❌ Error getting historical HRV:`, error);
           resolve([]);
         } else {
           console.log(`✅ Retrieved ${results?.length || 0} HRV samples`);
@@ -356,7 +396,7 @@ class HealthKitService {
       console.log(`🔍 Fetching ${days} days of temperature data...`);
       this.healthKit.getBodyTemperatureSamples(options, (error: string, results: any[]) => {
         if (error) {
-          console.log('❌ Error getting historical temperature:', error);
+          console.log(`❌ Error getting historical temperature:`, error);
           resolve([]);
         } else {
           console.log(`✅ Retrieved ${results?.length || 0} temperature samples`);
@@ -381,7 +421,7 @@ class HealthKitService {
       console.log(`🔍 Fetching ${days} days of sleep data...`);
       this.healthKit.getSleepSamples(options, (error: string, results: any[]) => {
         if (error) {
-          console.log('❌ Error getting historical sleep data:', error);
+          console.log(`❌ Error getting historical sleep data:`, error);
           resolve([]);
         } else {
           console.log(`✅ Retrieved ${results?.length || 0} sleep samples`);
@@ -800,7 +840,107 @@ class HealthKitService {
     };
   }
 
+  // Stability Data Fetcher Methods
+  
+  /**
+   * Get HRV samples for stability calculations
+   */
+  async getHeartRateVariabilitySamples(options: any, callback: (error: string, results: any[]) => void): Promise<void> {
+    if (!this.healthKit) {
+      callback('HealthKit not available', []);
+      return;
+    }
+
+    this.healthKit.getHeartRateVariabilitySamples(options, callback);
+  }
+
+  /**
+   * Get Resting Heart Rate samples for stability calculations
+   */
+  async getRestingHeartRateSamples(options: any, callback: (error: string, results: any[]) => void): Promise<void> {
+    if (!this.healthKit) {
+      callback('HealthKit not available', []);
+      return;
+    }
+
+    // Use heart rate samples and filter for resting periods
+    this.healthKit.getHeartRateSamples(options, (error: string, results: any[]) => {
+      if (error) {
+        callback(error, []);
+        return;
+      }
+
+      // Filter for resting heart rate (simplified - would need more sophisticated filtering)
+      const restingSamples = results
+        .filter(sample => sample.value >= 40 && sample.value <= 100) // Reasonable RHR range
+        .map(sample => ({
+          startDate: sample.startDate,
+          endDate: sample.endDate,
+          value: sample.value,
+          valueType: 'HKQuantityTypeIdentifierRestingHeartRate',
+        }));
+
+      callback('', restingSamples);
+    });
+  }
+
+  /**
+   * Get sleep samples for stability calculations
+   */
+  async getSleepSamples(options: any, callback: (error: string, results: any[]) => void): Promise<void> {
+    if (!this.healthKit) {
+      callback('HealthKit not available', []);
+      return;
+    }
+
+    this.healthKit.getSleepSamples(options, callback);
+  }
+
+  /**
+   * Get wrist temperature samples for stability calculations
+   */
+  async getWristTemperatureSamples(options: any, callback: (error: string, results: any[]) => void): Promise<void> {
+    if (!this.healthKit) {
+      callback('HealthKit not available', []);
+      return;
+    }
+
+    // Check if wrist temperature is available
+    if (this.healthKit.getWristTemperatureSamples) {
+      this.healthKit.getWristTemperatureSamples(options, callback);
+    } else {
+      // Fallback to body temperature
+      this.healthKit.getBodyTemperatureSamples(options, (error: string, results: any[]) => {
+        if (error) {
+          callback(error, []);
+          return;
+        }
+
+        // Convert body temperature to wrist temperature format
+        const wristTempSamples = results.map(sample => ({
+          startDate: sample.startDate,
+          endDate: sample.endDate,
+          value: sample.value,
+          valueType: 'HKQuantityTypeIdentifierAppleSleepingWristTemperature',
+        }));
+
+        callback('', wristTempSamples);
+      });
+    }
+  }
+
+  /**
+   * Get body temperature samples for stability calculations
+   */
+  async getBodyTemperatureSamples(options: any, callback: (error: string, results: any[]) => void): Promise<void> {
+    if (!this.healthKit) {
+      callback('HealthKit not available', []);
+      return;
+    }
+
+    this.healthKit.getBodyTemperatureSamples(options, callback);
+  }
+
 }
 
 export default new HealthKitService();
-

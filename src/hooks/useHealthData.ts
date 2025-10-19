@@ -14,6 +14,7 @@ import {
   SleepScoreComponents
 } from '../types/health';
 import { HEALTH_PERMISSIONS } from '../constants/healthConstants';
+import HealthKitDataMapper from '../utils/HealthKitDataMapper';
 
 export type PermissionState = 'checking' | 'granted' | 'denied' | 'not_requested';
 
@@ -140,63 +141,55 @@ export const useHealthData = () => {
         // Use real HealthKit data for sleep score calculation
         console.log('🧠 Sleep score calculated with real HealthKit data');
         
-        // Note: For now, we'll use a simplified calculation with real data
-        // In the future, this could be enhanced to use the detailed sleep data we're fetching
-        // For demonstration, we'll use basic sleep duration from HealthKit
-        const sleepData = await HealthKitService.getSleepData();
-        const detailedSleepData = await HealthKitService.getDetailedSleepData();
-        
-        // Create a simplified sleep score based on real data
-        const realSleepData = {
-          stages: {
-            asleepCore: detailedSleepData.coreSleep * 60, // Convert hours to minutes
-            asleepDeep: detailedSleepData.deepSleep * 60,
-            asleepREM: detailedSleepData.remSleep * 60,
-            inBed: detailedSleepData.timeInBed * 60,
-          },
-          fragmentation: {
+        try {
+          // Fetch detailed sleep data
+          const detailedSleepData = await HealthKitService.getDetailedSleepData();
+          
+          // Map the data to the expected SleepScoreData format using our mapper
+          const sleepScoreData = HealthKitDataMapper.mapDetailedSleepToSleepScoreData(
+            detailedSleepData,
+            {
+              heartRate,
+              heartRateVariability,
+              bloodOxygen,
+              wristTemperature,
+              respirationRate,
+            }
+          );
+          
+          console.log('✅ Sleep data mapped successfully:', {
+            coreSleep: `${sleepScoreData.stages.asleepCore} min`,
+            deepSleep: `${sleepScoreData.stages.asleepDeep} min`,
+            remSleep: `${sleepScoreData.stages.asleepREM} min`,
+            awakenings: sleepScoreData.fragmentation.awakenings,
+          });
+          
+          const sleepScoreComponents = SleepScoreService.calculateSleepScore(sleepScoreData);
+          
+          console.log('🧠 Sleep score calculated with real HealthKit data:', {
+            coreSleep: `${detailedSleepData.coreSleep}h`,
+            deepSleep: `${detailedSleepData.deepSleep}h`,
+            remSleep: `${detailedSleepData.remSleep}h`,
+            sleepEfficiency: `${detailedSleepData.sleepEfficiency}%`,
             awakenings: detailedSleepData.awakenings,
-            totalWakeTime: detailedSleepData.awakeTime * 60, // Convert hours to minutes
-          },
-          timing: {
-            bedtime: detailedSleepData.sleepStartTime,
-            chronotype: 'intermediate', // Default chronotype
-          },
-          restoration: {
-            rhrMin: heartRate > 0 ? heartRate : 70, // Use current heart rate as proxy
-            sdnn: heartRateVariability > 0 ? heartRateVariability : 35, // Use HRV if available
-            rhrBaseline: 70, // Default baseline
-            sdnnBaseline: 35, // Default baseline
-          },
-          modifiers: {
-            ...(bloodOxygen > 0 && { spo2: bloodOxygen }),
-            ...(respirationRate > 0 && { respiration: respirationRate }),
-            ...(wristTemperature > 0 && { wristTemp: wristTemperature }),
-            wristTempBaseline: 36.5, // Default baseline
-          },
-          durationBaseline: 7.5, // Default 7.5 hours baseline
-          bedtimeHistory: ['22:00', '22:30', '21:45', '22:15'], // Default history
-        };
-        
-        const sleepScoreComponents = SleepScoreService.calculateSleepScore(realSleepData);
-        
-        console.log('🧠 Sleep score calculated with real HealthKit data:', {
-          totalSleep: `${sleepData.totalSleep.toFixed(1)} hours`,
-          coreSleep: `${detailedSleepData.coreSleep}h`,
-          deepSleep: `${detailedSleepData.deepSleep}h`,
-          remSleep: `${detailedSleepData.remSleep}h`,
-          sleepEfficiency: `${detailedSleepData.sleepEfficiency}%`,
-          awakenings: detailedSleepData.awakenings,
-          final: sleepScoreComponents.final,
-          duration: sleepScoreComponents.duration,
-          efficiency: sleepScoreComponents.efficiency,
-          restfulness: sleepScoreComponents.restfulness,
-          stageBalance: sleepScoreComponents.stageBalance,
-          timing: sleepScoreComponents.timing,
-          restoration: sleepScoreComponents.restoration
-        });
+            final: sleepScoreComponents.final,
+            duration: sleepScoreComponents.duration,
+            efficiency: sleepScoreComponents.efficiency,
+            restfulness: sleepScoreComponents.restfulness,
+            stageBalance: sleepScoreComponents.stageBalance,
+            timing: sleepScoreComponents.timing,
+            restoration: sleepScoreComponents.restoration
+          });
 
-        return sleepScoreComponents;
+          return sleepScoreComponents;
+        } catch (sleepDataError) {
+          console.log('❌ Error fetching sleep data, using fallback:', sleepDataError);
+          
+          // Use fallback data if sleep data fetch fails
+          const fallbackSleepData = HealthKitDataMapper.createFallbackSleepScoreData();
+          const sleepScoreComponents = SleepScoreService.calculateSleepScore(fallbackSleepData);
+          return sleepScoreComponents;
+        }
       }
     } catch (error) {
       console.log('❌ Sleep score calculation failed:', error);
@@ -227,19 +220,30 @@ export const useHealthData = () => {
       }
 
       console.log('🔐 Initializing HealthKit with permissions:', HEALTH_PERMISSIONS);
-      const initialized = await HealthKitService.initialize(HEALTH_PERMISSIONS);
-      console.log('🔐 HealthKit initialization result:', initialized);
-      if (!initialized) {
-        setPermissionState('denied');
-        setState(prev => ({ ...prev, error: 'Failed to initialize HealthKit permissions' }));
-        return false;
-      }
+      // Initialize (may return error even if permissions granted - this is normal!)
+      await HealthKitService.initialize(HEALTH_PERMISSIONS);
+      console.log('🔐 HealthKit initialization completed');
 
       console.log('⏳ Waiting for user to respond to permission prompt...');
       await new Promise<void>(resolve => setTimeout(resolve, 3000));
-      setPermissionState('granted');
-      console.log('✅ HealthKit permissions granted');
-      return true;
+
+      // IMPORTANT: Verify permissions by actually fetching data
+      console.log('🔍 Verifying permissions by fetching data...');
+      const canFetchData = await HealthKitService.verifyPermissions();
+      
+      if (canFetchData) {
+        setPermissionState('granted');
+        console.log('✅ HealthKit permissions verified - can fetch data');
+        return true;
+      } else {
+        setPermissionState('denied');
+        setState(prev => ({ 
+          ...prev, 
+          error: 'HealthKit permissions required. Please grant access in Settings > Health > Data Access & Devices > Majestic' 
+        }));
+        console.log('❌ Cannot fetch data - permissions may be denied');
+        return false;
+      }
     } catch (error) {
       console.log('❌ Permission request error:', error);
       setPermissionState('denied');
