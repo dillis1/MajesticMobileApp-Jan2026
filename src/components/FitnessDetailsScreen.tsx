@@ -1,318 +1,331 @@
-import React, { useState, useMemo } from 'react';
+import React from 'react';
 import {
   View,
   Text,
   StyleSheet,
   ScrollView,
   TouchableOpacity,
+  Modal,
   Dimensions,
 } from 'react-native';
-import { LineChart } from 'react-native-chart-kit';
 import { HEALTH_COLORS } from '../constants/healthConstants';
-import { FitnessData, FitnessBand, ACSMPercentileData } from '../types/health';
+import { FitnessData, FitnessBand } from '../types/health';
 
 interface FitnessDetailsScreenProps {
   fitnessData: FitnessData;
+  visible: boolean;
   onClose: () => void;
+  isRealData?: boolean;
 }
+
+const { width } = Dimensions.get('window');
 
 const FitnessDetailsScreen: React.FC<FitnessDetailsScreenProps> = ({
   fitnessData,
+  visible,
   onClose,
+  isRealData = false,
 }) => {
-  const [activeTab, setActiveTab] = useState<'overview' | 'projection' | 'benchmark'>('overview');
+  const { components, flags } = fitnessData;
+  const { fitnessScore, fitnessBand, vo2MaxSmoothed, acsmPercentile, status, validSamples30d, validSamples90d } = components;
 
-  const screenWidth = Dimensions.get('window').width;
-
-  // ACSM percentile table data
-  const acsmTableData = useMemo(() => {
-    const data: ACSMPercentileData[] = [];
-    
-    // Generate ACSM data for ages 20-70, both sexes
-    for (let age = 20; age <= 70; age += 10) {
-      // Male data
-      data.push({
-        age,
-        sex: 'male',
-        percentiles: {
-          p25: Math.max(20, 45 - (age - 20) * 0.3),
-          p50: Math.max(25, 50 - (age - 20) * 0.3),
-          p75: Math.max(30, 55 - (age - 20) * 0.3),
-          p90: Math.max(35, 60 - (age - 20) * 0.3),
-        }
-      });
-      
-      // Female data
-      data.push({
-        age,
-        sex: 'female',
-        percentiles: {
-          p25: Math.max(15, 35 - (age - 20) * 0.25),
-          p50: Math.max(20, 40 - (age - 20) * 0.25),
-          p75: Math.max(25, 45 - (age - 20) * 0.25),
-          p90: Math.max(30, 50 - (age - 20) * 0.25),
-        }
-      });
+  // Get fitness band color
+  const getFitnessColor = (band: FitnessBand) => {
+    switch (band) {
+      case 'Excellent':
+        return HEALTH_COLORS.fitness.excellent;
+      case 'Good':
+        return HEALTH_COLORS.fitness.good;
+      case 'Fair':
+        return HEALTH_COLORS.fitness.fair;
+      case 'Low':
+        return HEALTH_COLORS.fitness.low;
+      default:
+        return HEALTH_COLORS.fitness.low;
     }
-    
-    return data;
-  }, []);
-
-  const chartData = useMemo(() => {
-    if (!fitnessData.projection) return null;
-
-    const { bestPath, populationAverage } = fitnessData.projection;
-    
-    return {
-      labels: bestPath.age.map(age => age.toString()),
-      datasets: [
-        {
-          data: bestPath.vo2Max,
-          color: (opacity = 1) => `rgba(78, 205, 196, ${opacity})`, // Teal for Best Path
-          strokeWidth: 3,
-        },
-        {
-          data: populationAverage.vo2Max,
-          color: (opacity = 0.3) => `rgba(142, 142, 147, ${opacity})`, // Gray for Population Average
-          strokeWidth: 2,
-        },
-      ],
-    };
-  }, [fitnessData.projection]);
-
-  const chartConfig = {
-    backgroundColor: HEALTH_COLORS.cardBackground,
-    backgroundGradientFrom: HEALTH_COLORS.cardBackground,
-    backgroundGradientTo: HEALTH_COLORS.cardBackground,
-    decimalPlaces: 1,
-    color: (opacity = 1) => `rgba(255, 255, 255, ${opacity})`,
-    labelColor: (opacity = 1) => `rgba(142, 142, 147, ${opacity})`,
-    style: {
-      borderRadius: 16,
-    },
-    propsForDots: {
-      r: '4',
-      strokeWidth: '2',
-      stroke: HEALTH_COLORS.primary,
-    },
   };
 
-  const renderOverviewTab = () => (
-    <ScrollView style={styles.tabContent}>
-      <View style={styles.section}>
-        <Text style={styles.sectionTitle}>Your Fitness Score</Text>
-        <View style={styles.scoreBreakdown}>
-          <View style={styles.scoreItem}>
-            <Text style={styles.scoreLabel}>Current Score</Text>
-            <Text style={styles.scoreValue}>{Math.round(fitnessData.components.fitnessScore)}%</Text>
-          </View>
-          <View style={styles.scoreItem}>
-            <Text style={styles.scoreLabel}>VO₂ max</Text>
-            <Text style={styles.scoreValue}>{fitnessData.components.vo2MaxSmoothed.toFixed(1)} ml/kg/min</Text>
-          </View>
-          <View style={styles.scoreItem}>
-            <Text style={styles.scoreLabel}>ACSM Percentile</Text>
-            <Text style={styles.scoreValue}>{Math.round(fitnessData.components.acsmPercentile)}th</Text>
-          </View>
-        </View>
+  // Get status color
+  const getStatusColor = (status: string) => {
+    switch (status) {
+      case 'stable':
+        return '#00FF88';
+      case 'provisional':
+        return '#FFB800';
+      case 'collecting':
+        return '#8E8E93';
+      case 'frozen_due_to_gap':
+        return '#FF3B30';
+      default:
+        return '#8E8E93';
+    }
+  };
+
+  // Get status message
+  const getStatusMessage = (status: string) => {
+    switch (status) {
+      case 'stable':
+        return 'Stable Score';
+      case 'provisional':
+        return 'Provisional Score';
+      case 'collecting':
+        return 'Collecting Data';
+      case 'frozen_due_to_gap':
+        return 'Score Frozen';
+      default:
+        return 'Collecting Data';
+    }
+  };
+
+  // Get band message
+  const getBandMessage = (band: FitnessBand) => {
+    switch (band) {
+      case 'Low':
+        return 'Build aerobic base.';
+      case 'Fair':
+        return 'Developing endurance — keep consistent.';
+      case 'Good':
+        return 'Solid fitness foundation.';
+      case 'Excellent':
+        return 'Strong cardiovascular health.';
+      default:
+        return 'Build aerobic base.';
+    }
+  };
+
+  // Get data quality badge
+  const getDataQualityBadge = () => {
+    return isRealData ? (
+      <View style={styles.realDataBadge}>
+        <Text style={styles.realDataText}>REAL DATA</Text>
       </View>
-
-      <View style={styles.section}>
-        <Text style={styles.sectionTitle}>Data Quality</Text>
-        <View style={styles.qualityInfo}>
-          <View style={styles.qualityItem}>
-            <Text style={styles.qualityLabel}>30-day samples</Text>
-            <Text style={styles.qualityValue}>{fitnessData.components.validSamples30d}</Text>
-          </View>
-          <View style={styles.qualityItem}>
-            <Text style={styles.qualityLabel}>90-day samples</Text>
-            <Text style={styles.qualityValue}>{fitnessData.components.validSamples90d}</Text>
-          </View>
-          <View style={styles.qualityItem}>
-            <Text style={styles.qualityLabel}>Status</Text>
-            <Text style={[styles.qualityValue, { 
-              color: fitnessData.components.status === 'stable' ? HEALTH_COLORS.success : HEALTH_COLORS.warning 
-            }]}>
-              {fitnessData.components.status}
-            </Text>
-          </View>
-        </View>
+    ) : (
+      <View style={styles.sampleDataBadge}>
+        <Text style={styles.sampleDataText}>SAMPLE DATA</Text>
       </View>
+    );
+  };
 
-      <View style={styles.section}>
-        <Text style={styles.sectionTitle}>What This Means</Text>
-        <Text style={styles.description}>
-          Fitness is based on VO₂ max, a measure of how efficiently your body uses oxygen. 
-          Higher is better, and consistent improvements reflect stronger cardiovascular health.
-        </Text>
-        <Text style={styles.description}>
-          Your score is calculated from Apple Watch VO₂ max estimates, which use submaximal 
-          walking heart rate to predict your aerobic capacity.
-        </Text>
-      </View>
-    </ScrollView>
-  );
+  // Format value helper
+  const formatValue = (value: number, decimals: number = 1) => {
+    return value.toFixed(decimals);
+  };
 
-  const renderProjectionTab = () => (
-    <ScrollView style={styles.tabContent}>
-      <View style={styles.section}>
-        <Text style={styles.sectionTitle}>Your Best Path</Text>
-        <Text style={styles.description}>
-          Your Best Path shows what's possible with consistent activity. Population average 
-          shows the typical decline with aging.
-        </Text>
-        
-        {chartData && (
-          <View style={styles.chartContainer}>
-            <LineChart
-              data={chartData}
-              width={screenWidth - 40}
-              height={220}
-              chartConfig={chartConfig}
-              bezier
-              style={styles.chart}
-            />
-          </View>
-        )}
-
-        <View style={styles.legend}>
-          <View style={styles.legendItem}>
-            <View style={[styles.legendDot, { backgroundColor: HEALTH_COLORS.fitness.excellent }]} />
-            <Text style={styles.legendText}>Your Best Path</Text>
-          </View>
-          <View style={styles.legendItem}>
-            <View style={[styles.legendDot, { backgroundColor: HEALTH_COLORS.text.muted }]} />
-            <Text style={styles.legendText}>Population Average</Text>
-          </View>
-        </View>
-      </View>
-
-      {fitnessData.projection.bandTransitions.length > 0 && (
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Potential Band Transitions</Text>
-          {fitnessData.projection.bandTransitions.map((transition, index) => (
-            <View key={index} style={styles.transitionItem}>
-              <Text style={styles.transitionAge}>Age {transition.age}</Text>
-              <Text style={styles.transitionBand}>{transition.band}</Text>
-            </View>
-          ))}
-        </View>
-      )}
-    </ScrollView>
-  );
-
-  const renderBenchmarkTab = () => (
-    <ScrollView style={styles.tabContent}>
-      <View style={styles.section}>
-        <Text style={styles.sectionTitle}>Functional Benchmark</Text>
-        <Text style={styles.description}>
-          VO₂ max usually declines with age, but regular exercise and healthy habits can 
-          slow, stop, or even reverse it. Here's how that connects to real life: carrying 
-          15 lbs of groceries up a mild hill.
-        </Text>
-        
-        <View style={styles.benchmarkZones}>
-          <View style={styles.zone}>
-            <Text style={styles.zoneTitle}>Easy</Text>
-            <Text style={styles.zoneDescription}>Task feels natural and steady</Text>
-            <Text style={styles.zoneRange}>
-              {fitnessData.functionalBenchmark.easy.minVO2Max.toFixed(1)} - {fitnessData.functionalBenchmark.easy.maxVO2Max.toFixed(1)} ml/kg/min
-            </Text>
-          </View>
-          
-          <View style={styles.zone}>
-            <Text style={styles.zoneTitle}>Some Effort</Text>
-            <Text style={styles.zoneDescription}>Noticeable exertion, but manageable</Text>
-            <Text style={styles.zoneRange}>
-              {fitnessData.functionalBenchmark.someEffort.minVO2Max.toFixed(1)} - {fitnessData.functionalBenchmark.someEffort.maxVO2Max.toFixed(1)} ml/kg/min
-            </Text>
-          </View>
-          
-          <View style={styles.zone}>
-            <Text style={styles.zoneTitle}>Strenuous</Text>
-            <Text style={styles.zoneDescription}>Task feels tough, may require breaks or lighter loads</Text>
-            <Text style={styles.zoneRange}>
-              {fitnessData.functionalBenchmark.strenuous.minVO2Max.toFixed(1)} - {fitnessData.functionalBenchmark.strenuous.maxVO2Max.toFixed(1)} ml/kg/min
-            </Text>
-          </View>
-        </View>
-      </View>
-
-      <View style={styles.section}>
-        <Text style={styles.sectionTitle}>ACSM Reference Percentiles</Text>
-        <Text style={styles.description}>
-          American College of Sports Medicine VO₂ max percentiles by age and sex.
-        </Text>
-        
-        <View style={styles.acsmTable}>
-          <View style={styles.tableHeader}>
-            <Text style={styles.tableHeaderText}>Age</Text>
-            <Text style={styles.tableHeaderText}>Sex</Text>
-            <Text style={styles.tableHeaderText}>25th</Text>
-            <Text style={styles.tableHeaderText}>50th</Text>
-            <Text style={styles.tableHeaderText}>75th</Text>
-            <Text style={styles.tableHeaderText}>90th</Text>
-          </View>
-          
-          {acsmTableData.map((row, index) => (
-            <View key={index} style={styles.tableRow}>
-              <Text style={styles.tableCell}>{row.age}</Text>
-              <Text style={styles.tableCell}>{row.sex === 'male' ? 'M' : 'F'}</Text>
-              <Text style={styles.tableCell}>{row.percentiles.p25.toFixed(0)}</Text>
-              <Text style={styles.tableCell}>{row.percentiles.p50.toFixed(0)}</Text>
-              <Text style={styles.tableCell}>{row.percentiles.p75.toFixed(0)}</Text>
-              <Text style={styles.tableCell}>{row.percentiles.p90.toFixed(0)}</Text>
-            </View>
-          ))}
-        </View>
-      </View>
-    </ScrollView>
-  );
+  // Get component color for calculations
+  const getComponentColor = (value: number) => {
+    if (value === 0) return HEALTH_COLORS.text.secondary;
+    return value > 0 ? '#00FF88' : '#FF3B30';
+  };
 
   return (
-    <View style={styles.container}>
-      {/* Header */}
-      <View style={styles.header}>
-        <TouchableOpacity onPress={onClose} style={styles.closeButton}>
-          <Text style={styles.closeButtonText}>✕</Text>
-        </TouchableOpacity>
-        <Text style={styles.headerTitle}>Fitness Details</Text>
-        <View style={styles.placeholder} />
-      </View>
+    <Modal
+      visible={visible}
+      animationType="slide"
+      presentationStyle="pageSheet"
+    >
+      <View style={styles.container}>
+        {/* Header */}
+        <View style={styles.header}>
+          <TouchableOpacity onPress={onClose} style={styles.closeButton}>
+            <Text style={styles.closeButtonText}>✕</Text>
+          </TouchableOpacity>
+          <Text style={styles.title}>Fitness Score Details</Text>
+          <View style={styles.placeholder} />
+        </View>
 
-      {/* Tabs */}
-      <View style={styles.tabs}>
-        <TouchableOpacity
-          style={[styles.tab, activeTab === 'overview' && styles.activeTab]}
-          onPress={() => setActiveTab('overview')}
-        >
-          <Text style={[styles.tabText, activeTab === 'overview' && styles.activeTabText]}>
-            Overview
-          </Text>
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={[styles.tab, activeTab === 'projection' && styles.activeTab]}
-          onPress={() => setActiveTab('projection')}
-        >
-          <Text style={[styles.tabText, activeTab === 'projection' && styles.activeTabText]}>
-            Projection
-          </Text>
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={[styles.tab, activeTab === 'benchmark' && styles.activeTab]}
-          onPress={() => setActiveTab('benchmark')}
-        >
-          <Text style={[styles.tabText, activeTab === 'benchmark' && styles.activeTabText]}>
-            Benchmark
-          </Text>
-        </TouchableOpacity>
-      </View>
+        <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
+          {/* Current Score Display */}
+          <View style={styles.scoreSection}>
+            <View style={styles.scoreContainer}>
+              <Text style={styles.scoreValue}>{fitnessScore.toFixed(1)}</Text>
+              <Text style={styles.scoreUnit}>/100</Text>
+            </View>
+            <Text style={[styles.scoreStatus, { color: getFitnessColor(fitnessBand) }]}>
+              {fitnessBand}
+            </Text>
+            <Text style={[styles.statusMessage, { color: getStatusColor(status) }]}>
+              {getStatusMessage(status)}
+            </Text>
+            {getDataQualityBadge()}
+          </View>
 
-      {/* Tab Content */}
-      {activeTab === 'overview' && renderOverviewTab()}
-      {activeTab === 'projection' && renderProjectionTab()}
-      {activeTab === 'benchmark' && renderBenchmarkTab()}
-    </View>
+          {/* Input Data */}
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>Input Data</Text>
+            <View style={styles.dataGrid}>
+              <View style={styles.dataItem}>
+                <Text style={styles.dataLabel}>VO₂ max</Text>
+                <Text style={styles.dataValue}>{formatValue(vo2MaxSmoothed)} ml/kg/min</Text>
+              </View>
+              <View style={styles.dataItem}>
+                <Text style={styles.dataLabel}>ACSM Percentile</Text>
+                <Text style={styles.dataValue}>{Math.round(acsmPercentile)}th</Text>
+              </View>
+              <View style={styles.dataItem}>
+                <Text style={styles.dataLabel}>30-day Samples</Text>
+                <Text style={styles.dataValue}>{validSamples30d}</Text>
+              </View>
+              <View style={styles.dataItem}>
+                <Text style={styles.dataLabel}>90-day Samples</Text>
+                <Text style={styles.dataValue}>{validSamples90d}</Text>
+              </View>
+            </View>
+          </View>
+
+          {/* Calculation Breakdown */}
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>Calculation Breakdown</Text>
+            
+            {/* VO₂ max Processing */}
+            <View style={styles.calculationItem}>
+              <View style={styles.calculationLeft}>
+                <Text style={styles.calculationLabel}>VO₂ max Processing</Text>
+                <Text style={styles.calculationFormula}>
+                  Apple Watch predicted samples only
+                </Text>
+                <Text style={styles.calculationDetail}>
+                  Filtered for Apple Watch source and predicted test type
+                </Text>
+              </View>
+              <Text style={styles.calculationValue}>
+                {formatValue(vo2MaxSmoothed)}
+              </Text>
+            </View>
+
+            {/* Outlier Removal */}
+            <View style={styles.calculationItem}>
+              <View style={styles.calculationLeft}>
+                <Text style={styles.calculationLabel}>Outlier Removal</Text>
+                <Text style={styles.calculationFormula}>
+                  Remove samples > 2σ from 90d median
+                </Text>
+                <Text style={styles.calculationDetail}>
+                  Ensures robust statistics
+                </Text>
+              </View>
+              <Text style={styles.calculationValue}>
+                {flags.outliersRemoved ? 'Applied' : 'None'}
+              </Text>
+            </View>
+
+            {/* EWMA Smoothing */}
+            <View style={styles.calculationItem}>
+              <View style={styles.calculationLeft}>
+                <Text style={styles.calculationLabel}>EWMA Smoothing</Text>
+                <Text style={styles.calculationFormula}>
+                  α = 0.25 exponential smoothing
+                </Text>
+                <Text style={styles.calculationDetail}>
+                  Reduces noise while preserving trends
+                </Text>
+              </View>
+              <Text style={styles.calculationValue}>
+                {formatValue(vo2MaxSmoothed)}
+              </Text>
+            </View>
+
+            {/* ACSM Normalization */}
+            <View style={styles.calculationItem}>
+              <View style={styles.calculationLeft}>
+                <Text style={styles.calculationLabel}>ACSM Normalization</Text>
+                <Text style={styles.calculationFormula}>
+                  Age × sex percentile conversion
+                </Text>
+                <Text style={styles.calculationDetail}>
+                  Converts to population percentile
+                </Text>
+              </View>
+              <Text style={styles.calculationValue}>
+                {Math.round(acsmPercentile)}th
+              </Text>
+            </View>
+
+            {/* Band Classification */}
+            <View style={styles.calculationItem}>
+              <View style={styles.calculationLeft}>
+                <Text style={styles.calculationLabel}>Band Classification</Text>
+                <Text style={styles.calculationFormula}>
+                  Based on ACSM percentile ranges
+                </Text>
+                <Text style={styles.calculationDetail}>
+                  {getBandMessage(fitnessBand)}
+                </Text>
+              </View>
+              <Text style={[
+                styles.calculationValue,
+                { color: getFitnessColor(fitnessBand) }
+              ]}>
+                {fitnessBand}
+              </Text>
+            </View>
+
+            {/* Final Score */}
+            <View style={[styles.calculationItem, styles.finalItem]}>
+              <View style={styles.calculationLeft}>
+                <Text style={styles.finalLabel}>Final Fitness Score</Text>
+                <Text style={styles.finalFormula}>
+                  ACSM percentile scaled to 0-100
+                </Text>
+              </View>
+              <Text style={[
+                styles.finalValue,
+                { color: getFitnessColor(fitnessBand) }
+              ]}>
+                {fitnessScore.toFixed(1)}
+              </Text>
+            </View>
+          </View>
+
+          {/* Methodology */}
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>Methodology</Text>
+            <View style={styles.methodologyContent}>
+              <Text style={styles.methodologyText}>
+                The fitness score is calculated using Apple Watch VO₂ max estimates:
+              </Text>
+              <View style={styles.methodologyList}>
+                <Text style={styles.methodologyItem}>
+                  • <Text style={styles.methodologyBold}>VO₂ max:</Text> Maximum oxygen consumption during exercise
+                </Text>
+                <Text style={styles.methodologyItem}>
+                  • <Text style={styles.methodologyBold}>Apple Watch:</Text> Uses submaximal walking heart rate to estimate VO₂ max
+                </Text>
+                <Text style={styles.methodologyItem}>
+                  • <Text style={styles.methodologyBold}>ACSM Standards:</Text> Normalized against age and sex percentiles
+                </Text>
+                <Text style={styles.methodologyItem}>
+                  • <Text style={styles.methodologyBold}>Robust Processing:</Text> Outlier removal and EWMA smoothing
+                </Text>
+              </View>
+              <Text style={styles.methodologyNote}>
+                Higher VO₂ max indicates better cardiovascular fitness and aerobic capacity.
+              </Text>
+            </View>
+          </View>
+
+          {/* Data Quality Note */}
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>Data Quality</Text>
+            <View style={styles.qualityContent}>
+              <Text style={styles.qualityText}>
+                {isRealData 
+                  ? "✅ This score is based on real VO₂ max data from your Apple Watch."
+                  : "⚠️ This score uses sample data as real VO₂ max measurements were not available."
+                }
+              </Text>
+              {!isRealData && (
+                <Text style={styles.qualityNote}>
+                  To get accurate fitness scores, ensure your Apple Watch has permission to access VO₂ max data and perform regular walking workouts.
+                </Text>
+              )}
+              <Text style={styles.qualityNote}>
+                Status: {getStatusMessage(status)} ({validSamples30d} samples in 30d, {validSamples90d} samples in 90d)
+              </Text>
+            </View>
+          </View>
+        </ScrollView>
+      </View>
+    </Modal>
   );
 };
 
@@ -333,207 +346,220 @@ const styles = StyleSheet.create({
   closeButton: {
     width: 32,
     height: 32,
+    borderRadius: 16,
+    backgroundColor: HEALTH_COLORS.cardBackground,
     alignItems: 'center',
     justifyContent: 'center',
   },
   closeButtonText: {
     fontSize: 18,
     color: HEALTH_COLORS.text.primary,
-  },
-  headerTitle: {
-    fontSize: 18,
     fontWeight: '600',
+  },
+  title: {
+    fontSize: 18,
+    fontWeight: '700',
     color: HEALTH_COLORS.text.primary,
   },
   placeholder: {
     width: 32,
   },
-  tabs: {
-    flexDirection: 'row',
-    backgroundColor: HEALTH_COLORS.cardBackground,
-    borderBottomWidth: 1,
-    borderBottomColor: HEALTH_COLORS.cardBorder,
-  },
-  tab: {
+  content: {
     flex: 1,
-    paddingVertical: 16,
+  },
+  scoreSection: {
     alignItems: 'center',
-  },
-  activeTab: {
-    borderBottomWidth: 2,
-    borderBottomColor: HEALTH_COLORS.primary,
-  },
-  tabText: {
-    fontSize: 14,
-    color: HEALTH_COLORS.text.secondary,
-  },
-  activeTabText: {
-    color: HEALTH_COLORS.text.primary,
-    fontWeight: '600',
-  },
-  tabContent: {
-    flex: 1,
+    paddingVertical: 32,
     paddingHorizontal: 20,
   },
-  section: {
-    marginVertical: 20,
-  },
-  sectionTitle: {
-    fontSize: 18,
-    fontWeight: '600',
-    color: HEALTH_COLORS.text.primary,
-    marginBottom: 12,
-  },
-  description: {
-    fontSize: 14,
-    color: HEALTH_COLORS.text.secondary,
-    lineHeight: 20,
-    marginBottom: 16,
-  },
-  scoreBreakdown: {
-    backgroundColor: HEALTH_COLORS.cardBackground,
-    borderRadius: 12,
-    padding: 16,
-    borderWidth: 1,
-    borderColor: HEALTH_COLORS.cardBorder,
-  },
-  scoreItem: {
+  scoreContainer: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 12,
-  },
-  scoreLabel: {
-    fontSize: 14,
-    color: HEALTH_COLORS.text.secondary,
-  },
-  scoreValue: {
-    fontSize: 16,
-    fontWeight: '600',
-    color: HEALTH_COLORS.text.primary,
-  },
-  qualityInfo: {
-    backgroundColor: HEALTH_COLORS.cardBackground,
-    borderRadius: 12,
-    padding: 16,
-    borderWidth: 1,
-    borderColor: HEALTH_COLORS.cardBorder,
-  },
-  qualityItem: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 12,
-  },
-  qualityLabel: {
-    fontSize: 14,
-    color: HEALTH_COLORS.text.secondary,
-  },
-  qualityValue: {
-    fontSize: 14,
-    fontWeight: '500',
-    color: HEALTH_COLORS.text.primary,
-  },
-  chartContainer: {
-    alignItems: 'center',
-    marginVertical: 16,
-  },
-  chart: {
-    borderRadius: 16,
-  },
-  legend: {
-    flexDirection: 'row',
-    justifyContent: 'center',
-    marginTop: 16,
-  },
-  legendItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginHorizontal: 16,
-  },
-  legendDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    marginRight: 8,
-  },
-  legendText: {
-    fontSize: 12,
-    color: HEALTH_COLORS.text.secondary,
-  },
-  transitionItem: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingVertical: 8,
-    borderBottomWidth: 1,
-    borderBottomColor: HEALTH_COLORS.cardBorder,
-  },
-  transitionAge: {
-    fontSize: 14,
-    color: HEALTH_COLORS.text.secondary,
-  },
-  transitionBand: {
-    fontSize: 14,
-    fontWeight: '500',
-    color: HEALTH_COLORS.text.primary,
-  },
-  benchmarkZones: {
-    marginTop: 16,
-  },
-  zone: {
-    backgroundColor: HEALTH_COLORS.cardBackground,
-    borderRadius: 12,
-    padding: 16,
-    marginBottom: 12,
-    borderWidth: 1,
-    borderColor: HEALTH_COLORS.cardBorder,
-  },
-  zoneTitle: {
-    fontSize: 16,
-    fontWeight: '600',
-    color: HEALTH_COLORS.text.primary,
-    marginBottom: 4,
-  },
-  zoneDescription: {
-    fontSize: 14,
-    color: HEALTH_COLORS.text.secondary,
+    alignItems: 'baseline',
     marginBottom: 8,
   },
-  zoneRange: {
-    fontSize: 12,
-    color: HEALTH_COLORS.text.muted,
-  },
-  acsmTable: {
-    backgroundColor: HEALTH_COLORS.cardBackground,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: HEALTH_COLORS.cardBorder,
-    overflow: 'hidden',
-  },
-  tableHeader: {
-    flexDirection: 'row',
-    backgroundColor: HEALTH_COLORS.cardBorder,
-    paddingVertical: 12,
-  },
-  tableHeaderText: {
-    flex: 1,
-    fontSize: 12,
-    fontWeight: '600',
+  scoreValue: {
+    fontSize: 48,
+    fontWeight: '800',
     color: HEALTH_COLORS.text.primary,
-    textAlign: 'center',
   },
-  tableRow: {
+  scoreUnit: {
+    fontSize: 24,
+    fontWeight: '600',
+    color: HEALTH_COLORS.text.secondary,
+    marginLeft: 4,
+  },
+  scoreStatus: {
+    fontSize: 18,
+    fontWeight: '600',
+    marginBottom: 4,
+  },
+  statusMessage: {
+    fontSize: 14,
+    fontWeight: '500',
+    marginBottom: 16,
+  },
+  realDataBadge: {
+    backgroundColor: '#00FF88',
+    paddingHorizontal: 12,
+    paddingVertical: 4,
+    borderRadius: 12,
+  },
+  realDataText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#000',
+  },
+  sampleDataBadge: {
+    backgroundColor: '#FFB800',
+    paddingHorizontal: 12,
+    paddingVertical: 4,
+    borderRadius: 12,
+  },
+  sampleDataText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#000',
+  },
+  section: {
+    paddingHorizontal: 20,
+    paddingVertical: 16,
+  },
+  sectionTitle: {
+    fontSize: 20,
+    fontWeight: '700',
+    color: HEALTH_COLORS.text.primary,
+    marginBottom: 16,
+  },
+  dataGrid: {
     flexDirection: 'row',
-    paddingVertical: 8,
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+  },
+  dataItem: {
+    width: (width - 60) / 2,
+    backgroundColor: HEALTH_COLORS.cardBackground,
+    padding: 16,
+    borderRadius: 12,
+    marginBottom: 12,
+    alignItems: 'center',
+  },
+  dataLabel: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: HEALTH_COLORS.text.secondary,
+    marginBottom: 4,
+  },
+  dataValue: {
+    fontSize: 18,
+    fontWeight: '700',
+    color: HEALTH_COLORS.text.primary,
+  },
+  calculationItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 12,
     borderBottomWidth: 1,
     borderBottomColor: HEALTH_COLORS.cardBorder,
   },
-  tableCell: {
+  finalItem: {
+    backgroundColor: HEALTH_COLORS.primary,
+    marginHorizontal: -20,
+    paddingHorizontal: 20,
+    borderRadius: 0,
+    borderBottomWidth: 0,
+  },
+  calculationLeft: {
     flex: 1,
+    paddingRight: 16,
+  },
+  calculationLabel: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: HEALTH_COLORS.text.primary,
+    marginBottom: 2,
+  },
+  calculationFormula: {
+    fontSize: 12,
+    fontFamily: 'monospace',
+    color: HEALTH_COLORS.text.secondary,
+    marginBottom: 2,
+  },
+  calculationDetail: {
+    fontSize: 11,
+    color: HEALTH_COLORS.text.secondary,
+    fontStyle: 'italic',
+  },
+  calculationValue: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: HEALTH_COLORS.text.primary,
+    minWidth: 60,
+    textAlign: 'right',
+  },
+  finalLabel: {
+    fontSize: 18,
+    fontWeight: '700',
+    color: '#FFF',
+    marginBottom: 4,
+  },
+  finalFormula: {
+    fontSize: 13,
+    fontFamily: 'monospace',
+    color: '#FFF',
+    opacity: 0.9,
+  },
+  finalValue: {
+    fontSize: 24,
+    fontWeight: '800',
+    color: '#FFF',
+    minWidth: 60,
+    textAlign: 'right',
+  },
+  methodologyContent: {
+    backgroundColor: HEALTH_COLORS.cardBackground,
+    padding: 16,
+    borderRadius: 12,
+  },
+  methodologyText: {
+    fontSize: 14,
+    color: HEALTH_COLORS.text.primary,
+    marginBottom: 12,
+    lineHeight: 20,
+  },
+  methodologyList: {
+    marginBottom: 12,
+  },
+  methodologyItem: {
+    fontSize: 14,
+    color: HEALTH_COLORS.text.primary,
+    marginBottom: 8,
+    lineHeight: 20,
+  },
+  methodologyBold: {
+    fontWeight: '600',
+  },
+  methodologyNote: {
     fontSize: 12,
     color: HEALTH_COLORS.text.secondary,
-    textAlign: 'center',
+    fontStyle: 'italic',
+    lineHeight: 16,
+  },
+  qualityContent: {
+    backgroundColor: HEALTH_COLORS.cardBackground,
+    padding: 16,
+    borderRadius: 12,
+  },
+  qualityText: {
+    fontSize: 14,
+    color: HEALTH_COLORS.text.primary,
+    marginBottom: 8,
+    lineHeight: 20,
+  },
+  qualityNote: {
+    fontSize: 12,
+    color: HEALTH_COLORS.text.secondary,
+    lineHeight: 16,
   },
 });
 

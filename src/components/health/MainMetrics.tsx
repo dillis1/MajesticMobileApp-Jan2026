@@ -12,16 +12,18 @@ interface MainMetricsProps {
   readiness: number;
   stressScore?: number;
   stabilityScore?: number;
+  fitnessScore?: number;
   trainingLoadMetrics?: TrainingLoadMetrics | null;
   onStressPress?: () => void;
   onReadinessPress?: () => void;
   onSleepPress?: () => void;
   onStabilityPress?: () => void;
   onTrainingLoadPress?: () => void;
+  onFitnessPress?: () => void;
   isReadinessDataLoaded?: boolean;
 }
 
-const MainMetrics: React.FC<MainMetricsProps> = memo(({ recovery, strain, sleep, readiness, stressScore, stabilityScore, trainingLoadMetrics, onStressPress, onReadinessPress, onSleepPress, onStabilityPress, onTrainingLoadPress, isReadinessDataLoaded = false }) => {
+const MainMetrics: React.FC<MainMetricsProps> = memo(({ recovery, strain, sleep, readiness, stressScore, stabilityScore, fitnessScore, trainingLoadMetrics, onStressPress, onReadinessPress, onSleepPress, onStabilityPress, onTrainingLoadPress, onFitnessPress, isReadinessDataLoaded = false }) => {
   const { calculations, strainProgress, sleepProgress } = useMetricCalculations({
     recovery,
     strain,
@@ -45,6 +47,10 @@ const MainMetrics: React.FC<MainMetricsProps> = memo(({ recovery, strain, sleep,
   const handleTrainingLoadPress = useCallback(() => {
     onTrainingLoadPress?.();
   }, [onTrainingLoadPress]);
+
+  const handleFitnessPress = useCallback(() => {
+    onFitnessPress?.();
+  }, [onFitnessPress]);
 
   // Training load helper functions
   const getTrainingLoadColor = useCallback((ratio: number) => {
@@ -201,6 +207,27 @@ const MainMetrics: React.FC<MainMetricsProps> = memo(({ recovery, strain, sleep,
             />
             <Text style={[styles.statusText, { color: getTrainingLoadColor(trainingLoadMetrics.loadRatio) }]}>
               {getTrainingLoadStatus(trainingLoadMetrics.loadRatio)}
+            </Text>
+          </TouchableOpacity>
+        )}
+
+        {fitnessScore !== undefined && (
+          <TouchableOpacity 
+            style={styles.metricContainer}
+            onPress={handleFitnessPress}
+            activeOpacity={0.7}
+          >
+            <CircularMetric
+              title="Fitness"
+              value={fitnessScore.toFixed(1)}
+              unit="%"
+              icon="🏃"
+              progress={fitnessScore}
+              color="fitness"
+              size={160}
+            />
+            <Text style={[styles.statusText, { color: HEALTH_COLORS.fitness.good }]}>
+              Good
             </Text>
           </TouchableOpacity>
         )}

@@ -4,8 +4,9 @@ import { SleepScoreService } from './SleepScoreService';
 import { TrainingLoadService } from './TrainingLoadService';
 import { StabilityDataFetcher } from './StabilityDataFetcher';
 import { HealthStabilityService } from './HealthStabilityService';
-import { ReadinessData, SleepScoreData, SleepScoreComponents, StabilityData, StabilityScoreComponents } from '../types/health';
+import { ReadinessData, SleepScoreData, SleepScoreComponents, StabilityData, StabilityScoreComponents, FitnessData } from '../types/health';
 import { TrainingLoadMetrics, UserProfile } from '../types/trainingLoad';
+import { FitnessService } from './FitnessService';
 
 interface SampleDataState {
   isLoaded: boolean;
@@ -24,6 +25,8 @@ interface SampleDataState {
   stabilityData: StabilityData | null;
   stabilityComponents: StabilityScoreComponents | null;
   isStabilityLoaded: boolean;
+  fitnessData: FitnessData | null;
+  isFitnessLoaded: boolean;
 }
 
 class SampleDataService {
@@ -40,6 +43,8 @@ class SampleDataService {
     stabilityData: null,
     stabilityComponents: null,
     isStabilityLoaded: false,
+    fitnessData: null,
+    isFitnessLoaded: false,
   };
 
   // Get current sample data state
@@ -342,6 +347,56 @@ class SampleDataService {
       stabilityData: this.state.stabilityData,
       stabilityComponents: this.state.stabilityComponents,
     };
+  }
+
+  // ===== FITNESS SAMPLE DATA METHODS =====
+
+  // Load fitness sample data - this makes it available to the rest of the app
+  loadFitnessData(): void {
+    console.log('📊 SampleDataService: Loading fitness sample data for app-wide use');
+    this.state.isFitnessLoaded = true;
+    
+    // Generate fitness sample data using FitnessService
+    const vo2MaxSamples = FitnessService.generateSampleVO2MaxData(12); // Generate 12 samples
+    const userAge = 30; // Default age
+    const userSex: 'male' | 'female' = 'male'; // Default sex
+    
+    this.state.fitnessData = FitnessService.calculateFitnessScore(vo2MaxSamples, userAge, userSex);
+    
+    console.log('✅ SampleDataService: Fitness sample data loaded:', this.state.fitnessData);
+  }
+
+  // Offload fitness sample data - this removes it from app-wide use
+  offloadFitnessData(): void {
+    console.log('📊 SampleDataService: Offloading fitness sample data');
+    this.state.isFitnessLoaded = false;
+    this.state.fitnessData = null;
+  }
+
+  // Check if fitness sample data should be used instead of real data
+  shouldUseFitnessSampleData(): boolean {
+    return this.state.isFitnessLoaded;
+  }
+
+  // Get fitness sample data if loaded
+  getFitnessSampleData(): FitnessData | null {
+    return this.state.isFitnessLoaded ? this.state.fitnessData : null;
+  }
+
+  // Get fitness load state
+  getFitnessState(): { isFitnessLoaded: boolean; fitnessData: FitnessData | null } {
+    return {
+      isFitnessLoaded: this.state.isFitnessLoaded,
+      fitnessData: this.state.fitnessData
+    };
+  }
+
+  // Force regenerate fitness sample data (useful for testing different values)
+  regenerateFitnessSampleData(): void {
+    if (this.state.isFitnessLoaded) {
+      console.log('🔄 SampleDataService: Regenerating fitness sample data');
+      this.loadFitnessData(); // This will overwrite existing data
+    }
   }
 }
 

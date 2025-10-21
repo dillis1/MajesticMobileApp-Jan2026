@@ -8,6 +8,7 @@ export interface HealthMetrics {
   readiness: number;
   stressScore: number;
   stabilityScore: number; // Health Stability Monitor score (0-100)
+  fitnessScore: number | undefined; // Fitness signal score (0-100) or undefined if no data
   heartRate: number;
   steps: number;
   calories: number;
@@ -41,6 +42,8 @@ export interface HealthMetrics {
   respirationRate?: number;
   // Training Load (EPOC-based)
   trainingLoad?: TrainingLoadMetrics;
+  // Fitness (VO₂ max-based)
+  fitnessData?: FitnessData;
 }
 
 export interface MetricCardProps {
@@ -59,6 +62,7 @@ export interface HealthDataState {
   sleepScoreComponents: SleepScoreComponents | null;
   stressScoreComponents: StressScoreComponents | null;
   stabilityScoreComponents: StabilityScoreComponents | null;
+  fitnessData: FitnessData | null;
   stressData: StressData | null;
   readinessData: ReadinessData | null;
   stabilityData: StabilityData | null;
@@ -416,4 +420,114 @@ export interface StabilityConfig {
     minNightsStable: number; // 30
     maxMissingNights: number; // 10
   };
+}
+
+// Fitness Signal Types
+export type FitnessBand = 'Low' | 'Fair' | 'Good' | 'Excellent';
+
+export type FitnessStatus = 'collecting' | 'provisional' | 'stable' | 'frozen_due_to_gap';
+
+export interface FitnessBandInfo {
+  band: FitnessBand;
+  range: [number, number];
+  meaning: string;
+  color: string;
+}
+
+// VO₂ max sample from Apple Watch
+export interface VO2MaxSample {
+  value: number; // ml/kg/min
+  date: string; // ISO date string
+  source: string; // Should be 'Apple Watch'
+  testType: string; // Should be 'predicted'
+  metadata?: any;
+}
+
+// ACSM percentile data for age/sex normalization
+export interface ACSMPercentileData {
+  age: number;
+  sex: 'male' | 'female';
+  percentiles: {
+    p25: number;
+    p50: number;
+    p75: number;
+    p90: number;
+  };
+}
+
+// Fitness calculation components
+export interface FitnessComponents {
+  vo2MaxRaw: number; // Raw VO₂ max value (ml/kg/min)
+  vo2MaxSmoothed: number; // EWMA smoothed value
+  acsmPercentile: number; // ACSM percentile (0-100)
+  fitnessScore: number; // Final score (0-100)
+  fitnessBand: FitnessBand;
+  status: FitnessStatus;
+  validSamples30d: number;
+  validSamples90d: number;
+  lastCalculated: string; // ISO timestamp
+}
+
+// Best Path projection data
+export interface FitnessProjection {
+  currentAge: number;
+  currentVO2Max: number;
+  bestPath: {
+    age: number[];
+    vo2Max: number[];
+  };
+  populationAverage: {
+    age: number[];
+    vo2Max: number[];
+  };
+  bandTransitions: {
+    age: number;
+    band: FitnessBand;
+  }[];
+}
+
+// Functional benchmark zones
+export interface FunctionalBenchmark {
+  easy: {
+    minVO2Max: number;
+    maxVO2Max: number;
+    description: string;
+  };
+  someEffort: {
+    minVO2Max: number;
+    maxVO2Max: number;
+    description: string;
+  };
+  strenuous: {
+    minVO2Max: number;
+    maxVO2Max: number;
+    description: string;
+  };
+}
+
+// Complete fitness data structure
+export interface FitnessData {
+  // Raw VO₂ max samples
+  vo2MaxSamples: VO2MaxSample[];
+  
+  // Calculation components
+  components: FitnessComponents;
+  
+  // Projection data
+  projection: FitnessProjection;
+  
+  // Functional benchmark
+  functionalBenchmark: FunctionalBenchmark;
+  
+  // Data quality flags
+  flags: {
+    insufficientSamples: boolean;
+    invalidSourcesRemoved: boolean;
+    outliersRemoved: boolean;
+    frozenGaps: boolean;
+  };
+  
+  // Metadata
+  lastUpdated: string; // ISO timestamp
+  calculationVersion: string;
 }

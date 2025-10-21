@@ -57,6 +57,12 @@ const CircularMetric: React.FC<CircularMetricProps> = memo(({
       if (progress >= 60) return HEALTH_COLORS.stability.watchlist;
       return HEALTH_COLORS.stability.variable;
     }
+    if (color === 'fitness') {
+      if (progress >= 80) return HEALTH_COLORS.fitness.excellent;
+      if (progress >= 60) return HEALTH_COLORS.fitness.good;
+      if (progress >= 40) return HEALTH_COLORS.fitness.fair;
+      return HEALTH_COLORS.fitness.low;
+    }
     return HEALTH_COLORS.sleep;
   }, [progress, color]);
 

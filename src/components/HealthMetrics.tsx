@@ -3,6 +3,7 @@ import { ScrollView, StyleSheet, Modal } from 'react-native';
 import { useHealthDataConsolidated } from '../hooks/useHealthDataConsolidated';
 import { useTrainingLoad } from '../hooks/useTrainingLoad';
 import { useHealthStability } from '../hooks/useHealthStability';
+import { useFitnessData } from '../hooks/useFitnessData';
 import { HEALTH_COLORS } from '../constants/healthConstants';
 import { sampleDataService } from '../services/SampleDataService';
 import {
@@ -20,6 +21,7 @@ import ReadinessScoreDetailsScreen from './ReadinessScoreDetailsScreen';
 import SleepScoreDetailsScreen from './SleepScoreDetailsScreen';
 import TrainingLoadScoreDetailsScreen from './TrainingLoadScoreDetailsScreen';
 import StabilityMetricScreen from './StabilityMetricScreen';
+import FitnessDetailsScreen from './FitnessDetailsScreen';
 
 interface HealthMetricsComponentProps {
   onUploadPress?: () => void;
@@ -48,10 +50,24 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
     refreshStabilityData 
   } = useHealthStability();
   
-  // Create enhanced metrics with stability score
+  const {
+    fitnessData,
+    fitnessScore,
+    fitnessBand,
+    fitnessStatus,
+    vo2MaxValue,
+    loading: fitnessLoading,
+    error: fitnessError,
+    isProvisional: fitnessIsProvisional,
+    isRealData: fitnessIsRealData,
+    refreshFitnessData
+  } = useFitnessData();
+  
+  // Create enhanced metrics with stability and fitness scores
   const enhancedMetrics = metrics ? {
     ...metrics,
     stabilityScore: stabilityScore || 0,
+    fitnessScore: fitnessScore, // Don't convert undefined to 0
   } : null;
   
   // Create stability components object for the modal
@@ -72,6 +88,7 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
   const [showSleepDetails, setShowSleepDetails] = useState(false);
   const [showStabilityDetails, setShowStabilityDetails] = useState(false);
   const [showTrainingLoadDetails, setShowTrainingLoadDetails] = useState(false);
+  const [showFitnessDetails, setShowFitnessDetails] = useState(false);
   
   // Check if readiness sample data is loaded
   const readinessState = sampleDataService.getReadinessState();
@@ -87,19 +104,20 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
     }
   }, [trainingLoadInitialized, initializeTrainingLoad]);
 
-  // Combined refresh function that refreshes health data, training load, and stability data
+  // Combined refresh function that refreshes health data, training load, stability, and fitness data
   const handleRefresh = useCallback(async () => {
     try {
       // Refresh all data sources in parallel
       await Promise.all([
         refetch(),
         trainingLoadInitialized ? refreshTrainingLoad() : Promise.resolve(),
-        refreshStabilityData()
+        refreshStabilityData(),
+        refreshFitnessData()
       ]);
     } catch (error) {
       console.error('Error refreshing health data:', error);
     }
-  }, [refetch, refreshTrainingLoad, trainingLoadInitialized, refreshStabilityData]);
+  }, [refetch, refreshTrainingLoad, trainingLoadInitialized, refreshStabilityData, refreshFitnessData]);
 
 
   if (loading) {
@@ -125,6 +143,7 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
             setShowStabilityDetails(true);
           }}
           onTrainingLoadPress={() => setShowTrainingLoadDetails(true)}
+          onFitnessPress={() => setShowFitnessDetails(true)}
           isReadinessDataLoaded={isReadinessDataLoaded}
         />
         {readinessComponents && metrics?.readiness && (
@@ -133,6 +152,7 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
             readinessScore={metrics.readiness}
           />
         )}
+        
         <RefreshButton onPress={handleRefresh} />
         <HealthFooter onUploadPress={onUploadPress} />
       </ScrollView>
@@ -186,6 +206,15 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
           stabilityComponents={stabilityComponents}
           visible={showStabilityDetails}
           onClose={() => setShowStabilityDetails(false)}
+        />
+      )}
+
+      {fitnessData && (
+        <FitnessDetailsScreen
+          fitnessData={fitnessData}
+          visible={showFitnessDetails}
+          onClose={() => setShowFitnessDetails(false)}
+          isRealData={fitnessIsRealData}
         />
       )}
     </>

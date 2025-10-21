@@ -14,10 +14,11 @@ interface MetricsGridProps {
   onSleepPress?: () => void;
   onStabilityPress?: () => void;
   onTrainingLoadPress?: () => void;
+  onFitnessPress?: () => void;
   isReadinessDataLoaded?: boolean;
 }
 
-const MetricsGrid: React.FC<MetricsGridProps> = memo(({ metrics, trainingLoadMetrics, onStressPress, onReadinessPress, onSleepPress, onStabilityPress, onTrainingLoadPress, isReadinessDataLoaded = false }) => {
+const MetricsGrid: React.FC<MetricsGridProps> = memo(({ metrics, trainingLoadMetrics, onStressPress, onReadinessPress, onSleepPress, onStabilityPress, onTrainingLoadPress, onFitnessPress, isReadinessDataLoaded = false }) => {
   // Memoize metric values with type-safe validation
   const metricValues = useMemo(() => ({
     recovery: getSafeMetricValue(metrics, 'recovery', 0),
@@ -26,12 +27,13 @@ const MetricsGrid: React.FC<MetricsGridProps> = memo(({ metrics, trainingLoadMet
     readiness: getSafeMetricValue(metrics, 'readiness', 0),
     stressScore: getSafeMetricValue(metrics, 'stressScore', 0),
     stabilityScore: getSafeMetricValue(metrics, 'stabilityScore', 0),
+    fitnessScore: getSafeMetricValue(metrics, 'fitnessScore', undefined),
     heartRate: getSafeMetricValue(metrics, 'heartRate', 0),
     steps: getSafeMetricValue(metrics, 'steps', 0),
     calories: getSafeMetricValue(metrics, 'calories', 0),
   }), [metrics]);
 
-  const { recovery, strain, sleep, readiness, stressScore, stabilityScore, heartRate, steps, calories } = metricValues;
+  const { recovery, strain, sleep, readiness, stressScore, stabilityScore, fitnessScore, heartRate, steps, calories } = metricValues;
 
   return (
     <View style={styles.container}>
@@ -42,12 +44,14 @@ const MetricsGrid: React.FC<MetricsGridProps> = memo(({ metrics, trainingLoadMet
         readiness={readiness}
         stressScore={stressScore}
         stabilityScore={stabilityScore}
+        fitnessScore={fitnessScore}
         trainingLoadMetrics={trainingLoadMetrics}
         onStressPress={onStressPress}
         onReadinessPress={onReadinessPress}
         onSleepPress={onSleepPress}
         onStabilityPress={onStabilityPress}
         onTrainingLoadPress={onTrainingLoadPress}
+        onFitnessPress={onFitnessPress}
         isReadinessDataLoaded={isReadinessDataLoaded}
       />
       <SecondaryMetrics

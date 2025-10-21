@@ -24,11 +24,13 @@ const SampleDataScreen: React.FC<SampleDataScreenProps> = ({ onClose, onTraining
   const [isSleepScoreExpanded, setIsSleepScoreExpanded] = useState(false);
   const [isTrainingLoadExpanded, setIsTrainingLoadExpanded] = useState(false);
   const [isStabilityExpanded, setIsStabilityExpanded] = useState(false);
+  const [isFitnessExpanded, setIsFitnessExpanded] = useState(false);
   const [isHRVLoaded, setIsHRVLoaded] = useState(false);
   const [isReadinessLoaded, setIsReadinessLoaded] = useState(false);
   const [isSleepScoreLoaded, setIsSleepScoreLoaded] = useState(false);
   const [isTrainingLoadLoaded, setIsTrainingLoadLoaded] = useState(false);
   const [isStabilityLoaded, setIsStabilityLoaded] = useState(false);
+  const [isFitnessLoaded, setIsFitnessLoaded] = useState(false);
   const [hrvSampleData, setHrvSampleData] = useState<HRVSampleData | null>(null);
   const [readinessSampleData, setReadinessSampleData] = useState<any>(null);
   const [sleepScoreData, setSleepScoreData] = useState<SleepScoreData | null>(null);
@@ -36,6 +38,8 @@ const SampleDataScreen: React.FC<SampleDataScreenProps> = ({ onClose, onTraining
   const [trainingLoadData, setTrainingLoadData] = useState<TrainingLoadMetrics | null>(null);
   const [stabilityData, setStabilityData] = useState<any>(null);
   const [stabilityComponents, setStabilityComponents] = useState<any>(null);
+  const [fitnessData, setFitnessData] = useState<any>(null);
+  const [fitnessComponents, setFitnessComponents] = useState<any>(null);
 
   // Sync with the global sample data service
   useEffect(() => {
@@ -61,6 +65,14 @@ const SampleDataScreen: React.FC<SampleDataScreenProps> = ({ onClose, onTraining
     setIsStabilityLoaded(stabilityState.isStabilityLoaded);
     setStabilityData(stabilityState.stabilityData);
     setStabilityComponents(stabilityState.stabilityComponents);
+    
+    // Initialize fitness state from sample data service
+    const fitnessState = sampleDataService.getFitnessState();
+    setIsFitnessLoaded(fitnessState.isFitnessLoaded);
+    setFitnessData(fitnessState.fitnessData);
+    if (fitnessState.fitnessData) {
+      setFitnessComponents(fitnessState.fitnessData.components);
+    }
   }, []);
 
   const generateHRVSampleData = () => {
@@ -196,6 +208,42 @@ const SampleDataScreen: React.FC<SampleDataScreenProps> = ({ onClose, onTraining
       setIsStabilityLoaded(state.isStabilityLoaded);
       setStabilityData(state.stabilityData);
       setStabilityComponents(state.stabilityComponents);
+    }
+  };
+
+  const generateFitnessSampleData = async () => {
+    if (isFitnessLoaded) {
+      try {
+        // Regenerate sample data in the service
+        sampleDataService.regenerateFitnessSampleData();
+        
+        // Update local state to reflect changes
+        const state = sampleDataService.getFitnessState();
+        setFitnessData(state.fitnessData);
+        
+        console.log('✅ Fitness sample data regenerated');
+      } catch (error) {
+        console.error('❌ Error generating fitness sample data:', error);
+      }
+    }
+  };
+
+  const toggleFitnessLoad = async () => {
+    if (isFitnessLoaded) {
+      // Offload sample data from app-wide use
+      sampleDataService.offloadFitnessData();
+      setIsFitnessLoaded(false);
+      setFitnessData(null);
+      setFitnessComponents(null);
+    } else {
+      // Load sample data for app-wide use
+      sampleDataService.loadFitnessData();
+      const state = sampleDataService.getFitnessState();
+      setIsFitnessLoaded(state.isFitnessLoaded);
+      setFitnessData(state.fitnessData);
+      if (state.fitnessData) {
+        setFitnessComponents(state.fitnessData.components);
+      }
     }
   };
 
@@ -868,6 +916,122 @@ const SampleDataScreen: React.FC<SampleDataScreenProps> = ({ onClose, onTraining
                     isStabilityLoaded ? styles.toggleButtonTextLoaded : styles.toggleButtonTextUnloaded
                   ]}>
                     {isStabilityLoaded ? 'Offload Sample Data' : 'Load Sample Data'}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          )}
+
+          <TouchableOpacity 
+            style={styles.listItem}
+            onPress={() => setIsFitnessExpanded(!isFitnessExpanded)}
+            activeOpacity={0.7}
+          >
+            <View style={styles.listItemHeader}>
+              <Text style={styles.listItemText}>Fitness Data</Text>
+              <Text style={styles.expandIcon}>
+                {isFitnessExpanded ? '▼' : '▶'}
+              </Text>
+            </View>
+          </TouchableOpacity>
+
+          {isFitnessExpanded && (
+            <View style={styles.expandedContent}>
+              <View style={styles.sampleDataSection}>
+                <Text style={styles.subsectionTitle}>Fitness Sample Data</Text>
+                
+                {isFitnessLoaded && fitnessData && fitnessComponents ? (
+                  <View style={styles.sampleDataDisplay}>
+                    {/* Fitness Score Data */}
+                    <Text style={[styles.sampleDataLabel, { fontWeight: '600', marginTop: 12, marginBottom: 8 }]}>Fitness Score</Text>
+                    <View style={styles.sampleDataRow}>
+                      <Text style={styles.sampleDataLabel}>Score:</Text>
+                      <Text style={styles.sampleDataValue}>{fitnessComponents.fitnessScore.toFixed(1)}/100</Text>
+                    </View>
+                    <View style={styles.sampleDataRow}>
+                      <Text style={styles.sampleDataLabel}>Band:</Text>
+                      <Text style={[styles.sampleDataValue, { 
+                        color: fitnessComponents.fitnessBand === 'Excellent' ? '#00FF88' :
+                               fitnessComponents.fitnessBand === 'Good' ? '#32D74B' :
+                               fitnessComponents.fitnessBand === 'Fair' ? '#FF9500' : '#FF3B30'
+                      }]}>
+                        {fitnessComponents.fitnessBand}
+                      </Text>
+                    </View>
+                    <View style={styles.sampleDataRow}>
+                      <Text style={styles.sampleDataLabel}>Status:</Text>
+                      <Text style={styles.sampleDataValue}>{fitnessComponents.status}</Text>
+                    </View>
+
+                    {/* VO₂ Max Data */}
+                    <Text style={[styles.sampleDataLabel, { fontWeight: '600', marginTop: 12, marginBottom: 8 }]}>VO₂ Max Metrics</Text>
+                    <View style={styles.sampleDataRow}>
+                      <Text style={styles.sampleDataLabel}>Smoothed VO₂ Max:</Text>
+                      <Text style={styles.sampleDataValue}>{fitnessComponents.vo2MaxSmoothed.toFixed(1)} ml/kg/min</Text>
+                    </View>
+                    <View style={styles.sampleDataRow}>
+                      <Text style={styles.sampleDataLabel}>ACSM Percentile:</Text>
+                      <Text style={styles.sampleDataValue}>{fitnessComponents.acsmPercentile.toFixed(1)}%</Text>
+                    </View>
+                    <View style={styles.sampleDataRow}>
+                      <Text style={styles.sampleDataLabel}>Valid Samples (30d):</Text>
+                      <Text style={styles.sampleDataValue}>{fitnessComponents.validSamples30d}</Text>
+                    </View>
+                    <View style={styles.sampleDataRow}>
+                      <Text style={styles.sampleDataLabel}>Valid Samples (90d):</Text>
+                      <Text style={styles.sampleDataValue}>{fitnessComponents.validSamples90d}</Text>
+                    </View>
+
+                    {/* Sample Data */}
+                    <Text style={[styles.sampleDataLabel, { fontWeight: '600', marginTop: 12, marginBottom: 8 }]}>Recent VO₂ Max Samples</Text>
+                    {fitnessData.vo2MaxSamples && fitnessData.vo2MaxSamples.slice(0, 3).map((sample: any, index: number) => (
+                      <View key={index} style={styles.sampleDataRow}>
+                        <Text style={styles.sampleDataLabel}>{sample.date}:</Text>
+                        <Text style={styles.sampleDataValue}>{sample.value.toFixed(1)} ml/kg/min</Text>
+                      </View>
+                    ))}
+                  </View>
+                ) : (
+                  <View style={styles.noDataContainer}>
+                    <Text style={styles.noDataText}>
+                      {isFitnessLoaded ? 'Sample data generated but not visible' : 'Sample data not loaded'}
+                    </Text>
+                    <Text style={styles.noDataSubtext}>
+                      {isFitnessLoaded ? 'Sample data is loaded for app-wide use' : 'Load sample data to make it available to the app'}
+                    </Text>
+                  </View>
+                )}
+                
+                <TouchableOpacity 
+                  style={[
+                    styles.generateButton,
+                    !isFitnessLoaded && styles.generateButtonDisabled
+                  ]}
+                  onPress={generateFitnessSampleData}
+                  activeOpacity={0.8}
+                  disabled={!isFitnessLoaded}
+                >
+                  <Text style={[
+                    styles.generateButtonText,
+                    !isFitnessLoaded && styles.generateButtonTextDisabled
+                  ]}>
+                    {isFitnessLoaded && fitnessData ? 'Regenerate Sample Data' : 'Generate Sample Data'}
+                  </Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity 
+                  style={[
+                    styles.toggleButton,
+                    isFitnessLoaded ? styles.toggleButtonLoaded : styles.toggleButtonUnloaded
+                  ]}
+                  onPress={toggleFitnessLoad}
+                  activeOpacity={0.8}
+                >
+                  <Text style={[
+                    styles.toggleButtonText,
+                    isFitnessLoaded ? styles.toggleButtonTextLoaded : styles.toggleButtonTextUnloaded
+                  ]}>
+                    {isFitnessLoaded ? 'Offload Sample Data' : 'Load Sample Data'}
                   </Text>
                 </TouchableOpacity>
               </View>

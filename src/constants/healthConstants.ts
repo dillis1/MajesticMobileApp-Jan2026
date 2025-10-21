@@ -47,6 +47,14 @@ export const HEALTH_METRICS_CONFIG = {
     type: 'circular',
     color: 'stability',
   },
+  fitnessScore: {
+    title: 'Fitness',
+    unit: '%',
+    icon: '🏃',
+    decimals: 0,
+    type: 'circular',
+    color: 'fitness',
+  },
   heartRate: {
     title: 'Heart Rate',
     unit: 'bpm',
@@ -93,6 +101,7 @@ export const HEALTH_PERMISSIONS = {
       'OxygenSaturation',
       'RestingHeartRate',
       'WalkingHeartRateAverage',
+      'VO2Max',
     ],
     write: [],
   },
@@ -141,6 +150,12 @@ export const HEALTH_COLORS = {
     stable: '#00FF88', // Green
     watchlist: '#FFB800', // Yellow
     variable: '#FF3B30', // Red
+  },
+  fitness: {
+    excellent: '#4ECDC4', // Teal
+    good: '#6BCF7F', // Green
+    fair: '#FFD93D', // Yellow
+    low: '#FF6B6B', // Red
   },
   
   // Text colors
@@ -277,4 +292,90 @@ export const STABILITY_HEALTHKIT_IDENTIFIERS = {
   wristTemp: 'HKQuantityTypeIdentifierAppleSleepingWristTemperature',
   bodyTemp: 'HKQuantityTypeIdentifierBodyTemperature',
   heartRate: 'HKQuantityTypeIdentifierHeartRate',
+} as const;
+
+// Fitness Signal Configuration
+export const FITNESS_CONFIG = {
+  // Sample requirements
+  minSamplesProvisional: 2, // Minimum samples in 30d for provisional
+  minSamplesStable: 4, // Minimum samples in 90d for stable
+  
+  // Time windows
+  window30d: 30,
+  window90d: 90,
+  
+  // Processing parameters
+  ewmaAlpha: 0.25, // EWMA smoothing factor
+  outlierThreshold: 2, // 2σ threshold for outlier removal
+  
+  // Band thresholds
+  bandThresholds: {
+    low: [0, 39],
+    fair: [40, 59],
+    good: [60, 79],
+    excellent: [80, 100],
+  },
+  
+  // Best Path projection parameters
+  projectionYears: 10,
+  geneticCeiling: {
+    male: { base: 65, min: 45 },
+    female: { base: 55, min: 35 },
+  },
+  
+  // Population decline rate
+  populationDeclineRate: 0.1, // ~1 point per decade
+} as const;
+
+// Fitness band information
+export const FITNESS_BANDS: Record<string, { range: [number, number]; meaning: string; color: string }> = {
+  low: {
+    range: [0, 39],
+    meaning: 'Build aerobic base.',
+    color: '#FF6B6B',
+  },
+  fair: {
+    range: [40, 59],
+    meaning: 'Developing endurance — keep consistent.',
+    color: '#FFD93D',
+  },
+  good: {
+    range: [60, 79],
+    meaning: 'Solid fitness foundation.',
+    color: '#6BCF7F',
+  },
+  excellent: {
+    range: [80, 100],
+    meaning: 'Strong cardiovascular health.',
+    color: '#4ECDC4',
+  },
+} as const;
+
+// Fitness status information
+export const FITNESS_STATUS_INFO = {
+  collecting: {
+    message: 'Collecting Data',
+    description: 'Need at least 2 VO₂ max measurements in the last 30 days.',
+    color: '#8E8E93',
+  },
+  provisional: {
+    message: 'Provisional Score',
+    description: 'Based on limited data. Score will stabilize with more measurements.',
+    color: '#FFB800',
+  },
+  stable: {
+    message: 'Stable Score',
+    description: 'Based on sufficient data for reliable assessment.',
+    color: '#00FF88',
+  },
+  frozen_due_to_gap: {
+    message: 'Score Frozen',
+    description: 'Too many missing measurements. Score frozen until data improves.',
+    color: '#FF3B30',
+  },
+} as const;
+
+// HealthKit identifiers for fitness data
+export const FITNESS_HEALTHKIT_IDENTIFIERS = {
+  vo2Max: 'HKQuantityTypeIdentifierVO2Max',
 } as const;

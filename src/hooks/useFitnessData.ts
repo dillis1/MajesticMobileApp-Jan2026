@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { Alert } from 'react-native';
 import HealthKitService from '../services/HealthKitBridge';
 import { FitnessService } from '../services/FitnessService';
+import { sampleDataService } from '../services/SampleDataService';
 import { 
   HealthKitAuthorizationError,
   HealthKitNoDataError
@@ -15,7 +16,7 @@ import {
 
 export interface FitnessState {
   fitnessData: FitnessData | null;
-  fitnessScore: number;
+  fitnessScore: number | undefined;
   fitnessBand: FitnessBand;
   fitnessStatus: FitnessStatus;
   vo2MaxValue: number;
@@ -27,7 +28,7 @@ export interface FitnessState {
 export const useFitnessData = () => {
   const [state, setState] = useState<FitnessState>({
     fitnessData: null,
-    fitnessScore: 0,
+    fitnessScore: undefined,
     fitnessBand: 'Low',
     fitnessStatus: 'collecting',
     vo2MaxValue: 0,
@@ -36,8 +37,17 @@ export const useFitnessData = () => {
     isRealData: false,
   });
 
-  const calculateFitnessScore = useCallback(async (): Promise<FitnessData> => {
+  const calculateFitnessScore = useCallback(async (): Promise<{ fitnessData: FitnessData; isRealData: boolean }> => {
     try {
+      // Check if sample data should be used
+      if (sampleDataService.shouldUseFitnessSampleData()) {
+        const sampleFitnessData = sampleDataService.getFitnessSampleData();
+        if (sampleFitnessData) {
+          console.log('📊 Using fitness sample data from SampleDataService');
+          return { fitnessData: sampleFitnessData, isRealData: false };
+        }
+      }
+
       // Fetch real VO₂ max data from HealthKit
       let vo2MaxSamples: VO2MaxSample[] = [];
       let isRealData = false;
@@ -63,16 +73,16 @@ export const useFitnessData = () => {
         
       } catch (error) {
         if (error instanceof HealthKitAuthorizationError) {
-          console.log('🔒 VO₂ max authorization not granted - using sample data');
+          console.log('🔒 VO₂ max authorization not granted');
         } else if (error instanceof HealthKitNoDataError) {
-          console.log('📊 No VO₂ max data available - using sample data');
+          console.log('📊 No VO₂ max data available');
         } else {
           console.log('⚠️ Error fetching VO₂ max data:', error);
         }
         
-        // Generate sample data for testing
-        vo2MaxSamples = FitnessService.generateSampleVO2MaxData(8);
-        isRealData = false;
+        // No fallback data - only show data when sample data is loaded through settings
+        console.log('📊 No fitness data available - load sample data through settings to see fitness metrics');
+        throw new Error('No fitness data available');
       }
 
       // Get user demographics (simplified - in production, this would come from user profile)
@@ -94,7 +104,7 @@ export const useFitnessData = () => {
         samples: fitnessData.components.validSamples30d
       });
 
-      return fitnessData;
+      return { fitnessData, isRealData };
 
     } catch (error) {
       console.error('❌ Error calculating fitness score:', error);
@@ -106,7 +116,7 @@ export const useFitnessData = () => {
     setState(prev => ({ ...prev, loading: true, error: null }));
 
     try {
-      const fitnessData = await calculateFitnessScore();
+      const { fitnessData, isRealData } = await calculateFitnessScore();
       
       setState(prev => ({
         ...prev,
@@ -115,7 +125,7 @@ export const useFitnessData = () => {
         fitnessBand: fitnessData.components.fitnessBand,
         fitnessStatus: fitnessData.components.status,
         vo2MaxValue: fitnessData.components.vo2MaxSmoothed,
-        isRealData: fitnessData.flags.invalidSourcesRemoved || fitnessData.components.validSamples30d > 0,
+        isRealData: isRealData,
         loading: false,
         error: null,
       }));

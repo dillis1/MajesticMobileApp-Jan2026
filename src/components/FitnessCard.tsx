@@ -90,7 +90,7 @@ const FitnessCard: React.FC<FitnessCardProps> = memo(({
           {/* Content overlay */}
           <View style={styles.scoreContent}>
             <Text style={styles.icon}>🏃</Text>
-            <Text style={styles.scoreValue}>{Math.round(fitnessScore)}</Text>
+            <Text style={styles.scoreValue}>{fitnessScore.toFixed(1)}</Text>
             <Text style={styles.scoreUnit}>%</Text>
           </View>
         </View>
