@@ -55,6 +55,14 @@ export const HEALTH_METRICS_CONFIG = {
     type: 'circular',
     color: 'fitness',
   },
+  majesticAge: {
+    title: 'Majestic Age',
+    unit: 'years',
+    icon: '🧬',
+    decimals: 1,
+    type: 'circular',
+    color: 'majesticAge',
+  },
   heartRate: {
     title: 'Heart Rate',
     unit: 'bpm',
@@ -156,6 +164,11 @@ export const HEALTH_COLORS = {
     good: '#6BCF7F', // Green
     fair: '#FFD93D', // Yellow
     low: '#FF6B6B', // Red
+  },
+  majesticAge: {
+    younger: '#4ECDC4', // Teal - younger than chronological age
+    same: '#00D4FF', // Cyan - same as chronological age
+    older: '#FF6B6B', // Red - older than chronological age
   },
   
   // Text colors

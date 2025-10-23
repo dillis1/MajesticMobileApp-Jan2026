@@ -14,16 +14,19 @@ interface MainMetricsProps {
   stabilityScore?: number;
   fitnessScore?: number;
   trainingLoadMetrics?: TrainingLoadMetrics | null;
+  majesticAge?: number | null;
+  chronologicalAge?: number | null;
   onStressPress?: () => void;
   onReadinessPress?: () => void;
   onSleepPress?: () => void;
   onStabilityPress?: () => void;
   onTrainingLoadPress?: () => void;
   onFitnessPress?: () => void;
+  onMajesticAgePress?: () => void;
   isReadinessDataLoaded?: boolean;
 }
 
-const MainMetrics: React.FC<MainMetricsProps> = memo(({ recovery, strain, sleep, readiness, stressScore, stabilityScore, fitnessScore, trainingLoadMetrics, onStressPress, onReadinessPress, onSleepPress, onStabilityPress, onTrainingLoadPress, onFitnessPress, isReadinessDataLoaded = false }) => {
+const MainMetrics: React.FC<MainMetricsProps> = memo(({ recovery, strain, sleep, readiness, stressScore, stabilityScore, fitnessScore, trainingLoadMetrics, majesticAge, chronologicalAge, onStressPress, onReadinessPress, onSleepPress, onStabilityPress, onTrainingLoadPress, onFitnessPress, onMajesticAgePress, isReadinessDataLoaded = false }) => {
   const { calculations, strainProgress, sleepProgress } = useMetricCalculations({
     recovery,
     strain,
@@ -67,9 +70,38 @@ const MainMetrics: React.FC<MainMetricsProps> = memo(({ recovery, strain, sleep,
     return 'OVERTRAINING';
   }, []);
 
+  // Majestic Age helper functions
+  const getMajesticAgeColor = useCallback((majesticAge: number, chronologicalAge: number) => {
+    const diff = majesticAge - chronologicalAge;
+    if (diff < -1) return HEALTH_COLORS.majesticAge.younger;
+    if (diff > 1) return HEALTH_COLORS.majesticAge.older;
+    return HEALTH_COLORS.majesticAge.same;
+  }, []);
+
+  const getMajesticAgeStatus = useCallback((majesticAge: number, chronologicalAge: number) => {
+    const diff = majesticAge - chronologicalAge;
+    if (diff < -1) return 'YOUNGER';
+    if (diff > 1) return 'OLDER';
+    return 'SAME';
+  }, []);
+
+  const handleMajesticAgePress = useCallback(() => {
+    onMajesticAgePress?.();
+  }, [onMajesticAgePress]);
+
   return (
     <View style={styles.container}>
-      <Text style={styles.sectionTitle}>Today's Metrics</Text>
+      <View style={styles.headerContainer}>
+        <Text style={styles.sectionTitle}>Today's Metrics</Text>
+        {!majesticAge && !chronologicalAge && (
+          <TouchableOpacity 
+            style={styles.majesticAgeButton}
+            onPress={onMajesticAgePress}
+          >
+            <Text style={styles.majesticAgeButtonText}>🧬 Test Majestic Age</Text>
+          </TouchableOpacity>
+        )}
+      </View>
       
       <ScrollView 
         horizontal 
@@ -231,6 +263,27 @@ const MainMetrics: React.FC<MainMetricsProps> = memo(({ recovery, strain, sleep,
             </Text>
           </TouchableOpacity>
         )}
+
+        {majesticAge !== null && chronologicalAge !== null && (
+          <TouchableOpacity 
+            style={styles.metricContainer}
+            onPress={handleMajesticAgePress}
+            activeOpacity={0.7}
+          >
+            <CircularMetric
+              title="Majestic Age"
+              value={majesticAge.toFixed(1)}
+              unit="years"
+              icon="🧬"
+              progress={Math.min(Math.max(majesticAge / chronologicalAge * 50, 0), 100)}
+              color="majesticAge"
+              size={160}
+            />
+            <Text style={[styles.statusText, { color: getMajesticAgeColor(majesticAge, chronologicalAge) }]}>
+              {getMajesticAgeStatus(majesticAge, chronologicalAge)}
+            </Text>
+          </TouchableOpacity>
+        )}
       </ScrollView>
     </View>
   );
@@ -240,13 +293,28 @@ const styles = StyleSheet.create({
   container: {
     paddingVertical: 20,
   },
+  headerContainer: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingHorizontal: 24,
+    marginBottom: 24,
+  },
   sectionTitle: {
     fontSize: 20,
     fontWeight: '700',
     color: HEALTH_COLORS.text.primary,
-    marginBottom: 24,
-    textAlign: 'center',
-    paddingHorizontal: 24,
+  },
+  majesticAgeButton: {
+    backgroundColor: HEALTH_COLORS.primary,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 6,
+  },
+  majesticAgeButtonText: {
+    color: '#000',
+    fontSize: 12,
+    fontWeight: '600',
   },
   scrollView: {
     height: 200,

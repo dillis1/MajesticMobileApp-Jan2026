@@ -9,16 +9,19 @@ import SecondaryMetrics from './SecondaryMetrics';
 interface MetricsGridProps {
   metrics: HealthMetrics | null;
   trainingLoadMetrics?: TrainingLoadMetrics | null;
+  majesticAge?: number | null;
+  chronologicalAge?: number | null;
   onStressPress?: () => void;
   onReadinessPress?: () => void;
   onSleepPress?: () => void;
   onStabilityPress?: () => void;
   onTrainingLoadPress?: () => void;
   onFitnessPress?: () => void;
+  onMajesticAgePress?: () => void;
   isReadinessDataLoaded?: boolean;
 }
 
-const MetricsGrid: React.FC<MetricsGridProps> = memo(({ metrics, trainingLoadMetrics, onStressPress, onReadinessPress, onSleepPress, onStabilityPress, onTrainingLoadPress, onFitnessPress, isReadinessDataLoaded = false }) => {
+const MetricsGrid: React.FC<MetricsGridProps> = memo(({ metrics, trainingLoadMetrics, majesticAge, chronologicalAge, onStressPress, onReadinessPress, onSleepPress, onStabilityPress, onTrainingLoadPress, onFitnessPress, onMajesticAgePress, isReadinessDataLoaded = false }) => {
   // Memoize metric values with type-safe validation
   const metricValues = useMemo(() => ({
     recovery: getSafeMetricValue(metrics, 'recovery', 0),
@@ -46,12 +49,15 @@ const MetricsGrid: React.FC<MetricsGridProps> = memo(({ metrics, trainingLoadMet
         stabilityScore={stabilityScore}
         fitnessScore={fitnessScore}
         trainingLoadMetrics={trainingLoadMetrics}
+        majesticAge={majesticAge}
+        chronologicalAge={chronologicalAge}
         onStressPress={onStressPress}
         onReadinessPress={onReadinessPress}
         onSleepPress={onSleepPress}
         onStabilityPress={onStabilityPress}
         onTrainingLoadPress={onTrainingLoadPress}
         onFitnessPress={onFitnessPress}
+        onMajesticAgePress={onMajesticAgePress}
         isReadinessDataLoaded={isReadinessDataLoaded}
       />
       <SecondaryMetrics

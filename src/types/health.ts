@@ -44,6 +44,8 @@ export interface HealthMetrics {
   trainingLoad?: TrainingLoadMetrics;
   // Fitness (VO₂ max-based)
   fitnessData?: FitnessData;
+  // Majestic Age and Aging Score
+  majesticAgeData?: import('./majesticAge').MajesticAgeData;
 }
 
 export interface MetricCardProps {

@@ -63,6 +63,11 @@ const CircularMetric: React.FC<CircularMetricProps> = memo(({
       if (progress >= 40) return HEALTH_COLORS.fitness.fair;
       return HEALTH_COLORS.fitness.low;
     }
+    if (color === 'majesticAge') {
+      // For Majestic Age, we'll use a neutral color since the actual color
+      // will be determined by the age difference in the parent component
+      return HEALTH_COLORS.majesticAge.same;
+    }
     return HEALTH_COLORS.sleep;
   }, [progress, color]);
 

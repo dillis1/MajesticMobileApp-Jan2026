@@ -1,9 +1,10 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { ScrollView, StyleSheet, Modal } from 'react-native';
+import { ScrollView, StyleSheet, Modal, TouchableOpacity, Text, View } from 'react-native';
 import { useHealthDataConsolidated } from '../hooks/useHealthDataConsolidated';
 import { useTrainingLoad } from '../hooks/useTrainingLoad';
 import { useHealthStability } from '../hooks/useHealthStability';
 import { useFitnessData } from '../hooks/useFitnessData';
+import { useMajesticAge } from '../hooks/useMajesticAge';
 import { HEALTH_COLORS } from '../constants/healthConstants';
 import { sampleDataService } from '../services/SampleDataService';
 import {
@@ -22,6 +23,7 @@ import SleepScoreDetailsScreen from './SleepScoreDetailsScreen';
 import TrainingLoadScoreDetailsScreen from './TrainingLoadScoreDetailsScreen';
 import StabilityMetricScreen from './StabilityMetricScreen';
 import FitnessDetailsScreen from './FitnessDetailsScreen';
+import { MajesticAgeBreakdownScreen } from './MajesticAgeBreakdownScreen';
 
 interface HealthMetricsComponentProps {
   onUploadPress?: () => void;
@@ -63,6 +65,20 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
     refreshFitnessData
   } = useFitnessData();
   
+  const {
+    majesticAge,
+    chronologicalAge,
+    paceOfAging,
+    bai,
+    validNights,
+    loading: majesticAgeLoading,
+    error: majesticAgeError,
+    statusMessage: majesticAgeStatusMessage,
+    dataQuality: majesticAgeDataQuality,
+    calculateMajesticAge,
+    refresh: refreshMajesticAge
+  } = useMajesticAge();
+  
   // Create enhanced metrics with stability and fitness scores
   const enhancedMetrics = metrics ? {
     ...metrics,
@@ -89,6 +105,8 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
   const [showStabilityDetails, setShowStabilityDetails] = useState(false);
   const [showTrainingLoadDetails, setShowTrainingLoadDetails] = useState(false);
   const [showFitnessDetails, setShowFitnessDetails] = useState(false);
+  const [showMajesticAgeDetails, setShowMajesticAgeDetails] = useState(false);
+  const [testMajesticAge, setTestMajesticAge] = useState(false);
   
   // Check if readiness sample data is loaded
   const readinessState = sampleDataService.getReadinessState();
@@ -135,6 +153,8 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
         <MetricsGrid 
           metrics={enhancedMetrics} 
           trainingLoadMetrics={trainingLoadMetrics}
+          majesticAge={majesticAge}
+          chronologicalAge={chronologicalAge}
           onStressPress={() => setShowStressDetails(true)}
           onReadinessPress={() => setShowReadinessDetails(true)}
           onSleepPress={() => setShowSleepDetails(true)}
@@ -144,6 +164,13 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
           }}
           onTrainingLoadPress={() => setShowTrainingLoadDetails(true)}
           onFitnessPress={() => setShowFitnessDetails(true)}
+          onMajesticAgePress={async () => {
+            try {
+              await calculateMajesticAge(35, 'male'); // Test with sample data
+            } catch (error) {
+              console.error('Failed to calculate Majestic Age:', error);
+            }
+          }}
           isReadinessDataLoaded={isReadinessDataLoaded}
         />
         {readinessComponents && metrics?.readiness && (
@@ -154,6 +181,30 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
         )}
         
         <RefreshButton onPress={handleRefresh} />
+        
+        {/* Test Majestic Age Button */}
+        {!majesticAge && !majesticAgeLoading && (
+          <View style={styles.testButtonContainer}>
+            <TouchableOpacity 
+              style={styles.testButton}
+              onPress={async () => {
+                setTestMajesticAge(true);
+                try {
+                  await calculateMajesticAge(35, 'male'); // Test with sample data
+                } catch (error) {
+                  console.error('Failed to calculate Majestic Age:', error);
+                } finally {
+                  setTestMajesticAge(false);
+                }
+              }}
+            >
+              <Text style={styles.testButtonText}>
+                {testMajesticAge ? 'Calculating...' : 'Test Majestic Age (35, Male)'}
+              </Text>
+            </TouchableOpacity>
+          </View>
+        )}
+        
         <HealthFooter onUploadPress={onUploadPress} />
       </ScrollView>
 
@@ -217,6 +268,20 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
           isRealData={fitnessIsRealData}
         />
       )}
+
+      {majesticAge !== null && chronologicalAge !== null && (
+        <Modal
+          visible={showMajesticAgeDetails}
+          animationType="slide"
+          presentationStyle="pageSheet"
+        >
+          <MajesticAgeBreakdownScreen
+            chronologicalAge={chronologicalAge}
+            sex="male" // TODO: Get from user profile
+            onBack={() => setShowMajesticAgeDetails(false)}
+          />
+        </Modal>
+      )}
     </>
   );
 };
@@ -225,6 +290,24 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: HEALTH_COLORS.background,
+  },
+  testButtonContainer: {
+    paddingHorizontal: 24,
+    paddingVertical: 16,
+    alignItems: 'center',
+  },
+  testButton: {
+    backgroundColor: HEALTH_COLORS.primary,
+    paddingHorizontal: 20,
+    paddingVertical: 12,
+    borderRadius: 8,
+    minWidth: 200,
+    alignItems: 'center',
+  },
+  testButtonText: {
+    color: '#000',
+    fontSize: 16,
+    fontWeight: '600',
   },
 });
 

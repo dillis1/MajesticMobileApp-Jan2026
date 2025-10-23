@@ -71,7 +71,7 @@ export const useFitnessData = () => {
         isRealData = vo2MaxSamples.length > 0;
         console.log(`✅ Filtered to ${vo2MaxSamples.length} Apple Watch predicted samples`);
         
-      } catch (error) {
+      } catch (error: unknown) {
         if (error instanceof HealthKitAuthorizationError) {
           console.log('🔒 VO₂ max authorization not granted');
         } else if (error instanceof HealthKitNoDataError) {
@@ -106,7 +106,7 @@ export const useFitnessData = () => {
 
       return { fitnessData, isRealData };
 
-    } catch (error) {
+    } catch (error: unknown) {
       console.error('❌ Error calculating fitness score:', error);
       throw error;
     }
@@ -130,12 +130,13 @@ export const useFitnessData = () => {
         error: null,
       }));
 
-    } catch (error) {
-      console.error('❌ Error fetching fitness data:', error);
+    } catch (err: unknown) {
+      console.error('❌ Error fetching fitness data:', err);
+      const errorMessage = err instanceof Error ? err.message : 'Failed to fetch fitness data';
       setState(prev => ({
         ...prev,
         loading: false,
-        error: error instanceof Error ? error.message : 'Failed to fetch fitness data',
+        error: errorMessage,
       }));
     }
   }, [calculateFitnessScore]);
