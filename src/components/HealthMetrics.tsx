@@ -75,6 +75,7 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
     error: majesticAgeError,
     statusMessage: majesticAgeStatusMessage,
     dataQuality: majesticAgeDataQuality,
+    majesticAgeData,
     calculateMajesticAge,
     refresh: refreshMajesticAge
   } = useMajesticAge();
@@ -165,10 +166,16 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
           onTrainingLoadPress={() => setShowTrainingLoadDetails(true)}
           onFitnessPress={() => setShowFitnessDetails(true)}
           onMajesticAgePress={async () => {
-            try {
-              await calculateMajesticAge(35, 'male'); // Test with sample data
-            } catch (error) {
-              console.error('Failed to calculate Majestic Age:', error);
+            if (majesticAge === null || chronologicalAge === null) {
+              // Calculate Majestic Age if not already calculated
+              try {
+                await calculateMajesticAge(35, 'male'); // Test with sample data
+              } catch (error) {
+                console.error('Failed to calculate Majestic Age:', error);
+              }
+            } else {
+              // Show breakdown screen if already calculated
+              setShowMajesticAgeDetails(true);
             }
           }}
           isReadinessDataLoaded={isReadinessDataLoaded}
@@ -279,6 +286,7 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
             chronologicalAge={chronologicalAge}
             sex="male" // TODO: Get from user profile
             onBack={() => setShowMajesticAgeDetails(false)}
+            majesticAgeData={majesticAgeData}
           />
         </Modal>
       )}

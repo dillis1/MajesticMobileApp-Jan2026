@@ -1,677 +1,665 @@
-// Majestic Age Breakdown Screen
-// Detailed view of Majestic Age components and calculations
-
-import React from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert } from 'react-native';
-import { useMajesticAge } from '../hooks/useMajesticAge';
-import { Sex } from '../types/majesticAge';
+import React, { useMemo } from 'react';
+import {
+  View,
+  Text,
+  StyleSheet,
+  ScrollView,
+  TouchableOpacity,
+  Modal,
+  Dimensions,
+} from 'react-native';
+import { HEALTH_COLORS } from '../constants/healthConstants';
+import { MajesticAgeData, Sex } from '../types/majesticAge';
 
 interface MajesticAgeBreakdownScreenProps {
   chronologicalAge: number;
   sex: Sex;
   onBack: () => void;
+  majesticAgeData?: MajesticAgeData;
 }
 
-export const MajesticAgeBreakdownScreen: React.FC<MajesticAgeBreakdownScreenProps> = ({
+const { width } = Dimensions.get('window');
+
+const MajesticAgeBreakdownScreen: React.FC<MajesticAgeBreakdownScreenProps> = ({
   chronologicalAge,
   sex,
   onBack,
+  majesticAgeData,
 }) => {
-  const {
-    majesticAgeData,
-    loading,
-    error,
-    statusMessage,
-    dataQuality,
-    calculateMajesticAge,
-  } = useMajesticAge();
-
-  const handleCalculate = async () => {
-    await calculateMajesticAge(chronologicalAge, sex);
-  };
-
-  if (loading) {
-    return (
-      <View style={styles.loadingContainer}>
-        <Text style={styles.loadingText}>Analyzing your biological age...</Text>
-        <Text style={styles.loadingSubtext}>This may take a few moments</Text>
-      </View>
-    );
-  }
-
-  if (error) {
-    return (
-      <View style={styles.errorContainer}>
-        <Text style={styles.errorTitle}>Analysis Failed</Text>
-        <Text style={styles.errorText}>{error}</Text>
-        <TouchableOpacity style={styles.retryButton} onPress={handleCalculate}>
-          <Text style={styles.retryButtonText}>Try Again</Text>
-        </TouchableOpacity>
-        <TouchableOpacity style={styles.backButton} onPress={onBack}>
-          <Text style={styles.backButtonText}>Go Back</Text>
-        </TouchableOpacity>
-      </View>
-    );
-  }
-
   if (!majesticAgeData) {
     return (
-      <View style={styles.emptyContainer}>
-        <Text style={styles.emptyTitle}>No Analysis Available</Text>
-        <Text style={styles.emptyDescription}>
-          Start your Majestic Age analysis to see detailed breakdowns of your biological aging.
-        </Text>
-        <TouchableOpacity style={styles.startButton} onPress={handleCalculate}>
-          <Text style={styles.startButtonText}>Start Analysis</Text>
-        </TouchableOpacity>
-        <TouchableOpacity style={styles.backButton} onPress={onBack}>
-          <Text style={styles.backButtonText}>Go Back</Text>
-        </TouchableOpacity>
-      </View>
+      <Modal
+        visible={true}
+        animationType="slide"
+        presentationStyle="pageSheet"
+      >
+        <View style={styles.container}>
+          <View style={styles.header}>
+            <TouchableOpacity onPress={onBack} style={styles.closeButton}>
+              <Text style={styles.closeButtonText}>✕</Text>
+            </TouchableOpacity>
+            <Text style={styles.title}>Majestic Age Details</Text>
+            <View style={styles.placeholder} />
+          </View>
+          <View style={styles.content}>
+            <Text style={styles.errorText}>No Majestic Age data available</Text>
+          </View>
+        </View>
+      </Modal>
     );
   }
 
-  const { majesticAgeComponents, paceComponents, baiComponents, baselines, norms } = majesticAgeData;
+  const {
+    majesticAgeComponents,
+    baiComponents,
+    paceComponents,
+    baselines,
+    norms,
+    dataQuality,
+    statusMessage,
+  } = majesticAgeData;
+
+  const { majesticAge, validNights } = majesticAgeComponents || {};
+  const { bai } = baiComponents || {};
+  const { pace } = paceComponents || {};
+
+  // Additional safety check
+  if (!majesticAgeComponents || !baiComponents || !paceComponents) {
+    return (
+      <Modal
+        visible={true}
+        animationType="slide"
+        presentationStyle="pageSheet"
+      >
+        <View style={styles.container}>
+          <View style={styles.header}>
+            <TouchableOpacity onPress={onBack} style={styles.closeButton}>
+              <Text style={styles.closeButtonText}>✕</Text>
+            </TouchableOpacity>
+            <Text style={styles.title}>Majestic Age Details</Text>
+            <View style={styles.placeholder} />
+          </View>
+          <View style={styles.content}>
+            <Text style={styles.errorText}>Incomplete Majestic Age data</Text>
+          </View>
+        </View>
+      </Modal>
+    );
+  }
+
+  // Get Majestic Age color based on difference from chronological age
+  const getMajesticAgeColor = () => {
+    const diff = majesticAge - chronologicalAge;
+    if (diff < -1) return HEALTH_COLORS.majesticAge.younger;
+    if (diff > 1) return HEALTH_COLORS.majesticAge.older;
+    return HEALTH_COLORS.majesticAge.same;
+  };
+
+  // Get Majestic Age status
+  const getMajesticAgeStatus = () => {
+    const diff = majesticAge - chronologicalAge;
+    if (diff < -1) return 'YOUNGER';
+    if (diff > 1) return 'OLDER';
+    return 'SAME';
+  };
+
+  // Get status color
+  const getStatusColor = (status: string) => {
+    switch (status) {
+      case 'stable':
+        return '#00FF88';
+      case 'provisional':
+        return '#FFB800';
+      case 'collecting':
+        return '#8E8E93';
+      default:
+        return '#8E8E93';
+    }
+  };
+
+  // Get status message
+  const getStatusMessage = (status: string) => {
+    switch (status) {
+      case 'stable':
+        return 'Stable Score';
+      case 'provisional':
+        return 'Provisional Score';
+      case 'collecting':
+        return 'Collecting Data';
+      default:
+        return 'Collecting Data';
+    }
+  };
+
+  // Get data quality badge
+  const getDataQualityBadge = () => {
+    // For now, always show SAMPLE DATA since we're using sample data fallbacks
+    // TODO: Add proper tracking of real vs sample data in the service
+    return (
+      <View style={styles.sampleDataBadge}>
+        <Text style={styles.sampleDataText}>SAMPLE DATA</Text>
+      </View>
+    );
+  };
+
+  // Memoized formatted values to prevent excessive formatValue calls
+  const formattedValues = useMemo(() => {
+    return {
+      majesticAge: majesticAge?.toFixed(1) || '0.0',
+      pace: pace?.toFixed(2) || '0.00',
+      bai: bai?.toFixed(2) || '0.00',
+      hrvZScore: (baselines?.hrvZScore || 0).toFixed(2),
+      rhrZScore: (baselines?.rhrZScore || 0).toFixed(2),
+      sleepEfficiencyZScore: (baselines?.sleepEfficiencyZScore || 0).toFixed(2),
+      sleepTimingZScore: (baselines?.sleepTimingZScore || 0).toFixed(2),
+      hrvMedian: (baselines?.hrvMedian || 0).toFixed(1),
+      rhrMedian: (baselines?.rhrMedian || 0).toFixed(1),
+      sleepEfficiencyMean: (baselines?.sleepEfficiencyMean || 0).toFixed(1),
+      hrvNorm: (norms?.hrvMean || 0).toFixed(1),
+      rhrNorm: (norms?.rhrMean || 0).toFixed(1),
+      sleepEfficiencyNorm: (norms?.sleepEfficiencyMean || 0).toFixed(1),
+    };
+  }, [majesticAge, pace, bai, baselines, norms]);
+
+  // Format value helper (kept for backward compatibility)
+  const formatValue = (value: number, decimals: number = 1) => {
+    return value.toFixed(decimals);
+  };
+
+  // Get component color for calculations
+  const getComponentColor = (value: number) => {
+    if (value === 0) return HEALTH_COLORS.text.secondary;
+    return value > 0 ? '#00FF88' : '#FF3B30';
+  };
 
   return (
-    <ScrollView style={styles.container}>
-      <View style={styles.header}>
-        <TouchableOpacity style={styles.backButton} onPress={onBack}>
-          <Text style={styles.backButtonText}>← Back</Text>
-        </TouchableOpacity>
-        <Text style={styles.title}>Majestic Age Breakdown</Text>
-      </View>
-
-      {/* Status Overview */}
-      <View style={styles.section}>
-        <Text style={styles.sectionTitle}>Analysis Status</Text>
-        <View style={styles.statusCard}>
-          <Text style={styles.statusText}>{statusMessage}</Text>
-          <View style={styles.statusIndicators}>
-            <View style={styles.indicator}>
-              <Text style={styles.indicatorLabel}>Majestic Age</Text>
-              <Text style={[styles.indicatorValue, { 
-                color: majesticAgeComponents.status === 'stable' ? '#52C41A' : '#FAAD14' 
-              }]}>
-                {majesticAgeComponents.status}
-              </Text>
-            </View>
-            <View style={styles.indicator}>
-              <Text style={styles.indicatorLabel}>Pace of Aging</Text>
-              <Text style={[styles.indicatorValue, { 
-                color: paceComponents.status === 'stable' ? '#52C41A' : '#FAAD14' 
-              }]}>
-                {paceComponents.status}
-              </Text>
-            </View>
-          </View>
+    <Modal
+      visible={true}
+      animationType="slide"
+      presentationStyle="pageSheet"
+    >
+      <View style={styles.container}>
+        {/* Header */}
+        <View style={styles.header}>
+          <TouchableOpacity onPress={onBack} style={styles.closeButton}>
+            <Text style={styles.closeButtonText}>✕</Text>
+          </TouchableOpacity>
+          <Text style={styles.title}>Majestic Age Details</Text>
+          <View style={styles.placeholder} />
         </View>
-      </View>
 
-      {/* Majestic Age Details */}
-      <View style={styles.section}>
-        <Text style={styles.sectionTitle}>Majestic Age Calculation</Text>
-        <View style={styles.calculationCard}>
-          <View style={styles.calculationRow}>
-            <Text style={styles.calculationLabel}>Chronological Age</Text>
-            <Text style={styles.calculationValue}>{majesticAgeComponents.chronologicalAge}</Text>
-          </View>
-          <View style={styles.calculationRow}>
-            <Text style={styles.calculationLabel}>Biological Autonomic Index (BAI)</Text>
-            <Text style={styles.calculationValue}>{majesticAgeComponents.bai.toFixed(3)}</Text>
-          </View>
-          <View style={styles.calculationRow}>
-            <Text style={styles.calculationLabel}>Age Multiplier</Text>
-            <Text style={styles.calculationValue}>3.0</Text>
-          </View>
-          <View style={styles.calculationRow}>
-            <Text style={styles.calculationLabel}>Raw Majestic Age</Text>
-            <Text style={styles.calculationValue}>{majesticAgeComponents.majesticAge.toFixed(1)}</Text>
-          </View>
-          <View style={styles.calculationRow}>
-            <Text style={styles.calculationLabel}>Clamped Majestic Age</Text>
-            <Text style={[styles.calculationValue, styles.finalValue]}>
-              {majesticAgeComponents.clampedAge.toFixed(1)}
+        <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
+          {/* Current Score Display */}
+          <View style={styles.scoreSection}>
+            <View style={styles.scoreContainer}>
+              <Text style={styles.scoreValue}>{formattedValues.majesticAge}</Text>
+              <Text style={styles.scoreUnit}>years</Text>
+            </View>
+            <Text style={[styles.scoreStatus, { color: getMajesticAgeColor() }]}>
+              {getMajesticAgeStatus()}
             </Text>
-          </View>
-          <Text style={styles.calculationNote}>
-            * Clamped to chronological age ± 8 years
-          </Text>
-        </View>
-      </View>
-
-      {/* BAI Components */}
-      <View style={styles.section}>
-        <Text style={styles.sectionTitle}>Biological Autonomic Index (BAI)</Text>
-        <View style={styles.calculationCard}>
-          <Text style={styles.baiFormula}>
-            BAI = −0.55×zHRV + 0.45×zRHR − 0.20×zSE − 0.20×zSTV
-          </Text>
-          
-          <View style={styles.zScoreContainer}>
-            <View style={styles.zScoreRow}>
-              <Text style={styles.zScoreLabel}>HRV Z-Score</Text>
-              <Text style={styles.zScoreValue}>{baiComponents.zScores.zHrv.toFixed(2)}</Text>
-              <Text style={styles.zScoreWeight}>× -0.55</Text>
-            </View>
-            <View style={styles.zScoreRow}>
-              <Text style={styles.zScoreLabel}>RHR Z-Score</Text>
-              <Text style={styles.zScoreValue}>{baiComponents.zScores.zRhr.toFixed(2)}</Text>
-              <Text style={styles.zScoreWeight}>× +0.45</Text>
-            </View>
-            <View style={styles.zScoreRow}>
-              <Text style={styles.zScoreLabel}>Sleep Efficiency Z-Score</Text>
-              <Text style={styles.zScoreValue}>{baiComponents.zScores.zSleepEff.toFixed(2)}</Text>
-              <Text style={styles.zScoreWeight}>× -0.20</Text>
-            </View>
-            <View style={styles.zScoreRow}>
-              <Text style={styles.zScoreLabel}>Sleep Timing Variability Z-Score</Text>
-              <Text style={styles.zScoreValue}>{baiComponents.zScores.zStv.toFixed(2)}</Text>
-              <Text style={styles.zScoreWeight}>× -0.20</Text>
-            </View>
-          </View>
-          
-          <View style={styles.baiResult}>
-            <Text style={styles.baiResultLabel}>BAI =</Text>
-            <Text style={styles.baiResultValue}>{baiComponents.bai.toFixed(3)}</Text>
-          </View>
-        </View>
-      </View>
-
-      {/* Pace of Aging Details */}
-      {paceComponents.pace && (
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Pace of Aging</Text>
-          <View style={styles.calculationCard}>
-            <Text style={styles.paceFormula}>
-              Pace = 1.0 + λ₁×slope + λ₂×delta_rb
+            <Text style={[styles.statusMessage, { color: getStatusColor('stable') }]}>
+              {getStatusMessage('stable')}
             </Text>
-            
-            <View style={styles.paceContainer}>
-              <View style={styles.paceRow}>
-                <Text style={styles.paceLabel}>Base Rate</Text>
-                <Text style={styles.paceValue}>1.0</Text>
+            {getDataQualityBadge()}
+          </View>
+
+          {/* Input Data */}
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>Input Data</Text>
+            <View style={styles.dataGrid}>
+              <View style={styles.dataItem}>
+                <Text style={styles.dataLabel}>Chronological Age</Text>
+                <Text style={styles.dataValue}>{chronologicalAge} years</Text>
               </View>
-              <View style={styles.paceRow}>
-                <Text style={styles.paceLabel}>Slope Component</Text>
-                <Text style={styles.paceValue}>
-                  {paceComponents.slope.toFixed(3)} × 0.20 = {(paceComponents.slope * 0.20).toFixed(3)}
+              <View style={styles.dataItem}>
+                <Text style={styles.dataLabel}>Sex</Text>
+                <Text style={styles.dataValue}>{sex.charAt(0).toUpperCase() + sex.slice(1)}</Text>
+              </View>
+              <View style={styles.dataItem}>
+                <Text style={styles.dataLabel}>Valid Nights</Text>
+                <Text style={styles.dataValue}>{validNights}</Text>
+              </View>
+              <View style={styles.dataItem}>
+                <Text style={styles.dataLabel}>Pace of Aging</Text>
+                <Text style={styles.dataValue}>{formattedValues.pace}×</Text>
+              </View>
+            </View>
+          </View>
+
+          {/* Calculation Breakdown */}
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>Calculation Breakdown</Text>
+            
+            {/* BAI Calculation */}
+            <View style={styles.calculationItem}>
+              <View style={styles.calculationLeft}>
+                <Text style={styles.calculationLabel}>Biological Autonomic Index (BAI)</Text>
+                <Text style={styles.calculationFormula}>
+                  Z-score composite of HRV, RHR, Sleep Efficiency, Sleep Timing
+                </Text>
+                <Text style={styles.calculationDetail}>
+                  Measures autonomic nervous system health
                 </Text>
               </View>
-              <View style={styles.paceRow}>
-                <Text style={styles.paceLabel}>Recent vs Baseline</Text>
-                <Text style={styles.paceValue}>
-                  {paceComponents.deltaRb.toFixed(3)} × 0.10 = {(paceComponents.deltaRb * 0.10).toFixed(3)}
+              <Text style={[styles.calculationValue, { color: getComponentColor(bai) }]}>
+                {formattedValues.bai}
+              </Text>
+            </View>
+
+            {/* HRV Z-Score */}
+            <View style={styles.calculationItem}>
+              <View style={styles.calculationLeft}>
+                <Text style={styles.calculationLabel}>HRV Z-Score</Text>
+                <Text style={styles.calculationFormula}>
+                  (Personal HRV - Population Norm) / Population SD
+                </Text>
+                <Text style={styles.calculationDetail}>
+                  Higher HRV indicates better recovery
                 </Text>
               </View>
+              <Text style={styles.calculationValue}>
+                {formattedValues.hrvZScore}
+              </Text>
             </View>
-            
-            <View style={styles.paceResult}>
-              <Text style={styles.paceResultLabel}>Pace of Aging =</Text>
-              <Text style={styles.paceResultValue}>{paceComponents.pace.toFixed(3)}×</Text>
+
+            {/* RHR Z-Score */}
+            <View style={styles.calculationItem}>
+              <View style={styles.calculationLeft}>
+                <Text style={styles.calculationLabel}>RHR Z-Score</Text>
+                <Text style={styles.calculationFormula}>
+                  (Population Norm - Personal RHR) / Population SD
+                </Text>
+                <Text style={styles.calculationDetail}>
+                  Lower RHR indicates better fitness
+                </Text>
+              </View>
+              <Text style={styles.calculationValue}>
+                {formattedValues.rhrZScore}
+              </Text>
             </View>
-            
-            <Text style={styles.paceDescription}>
-              {paceComponents.pace < 0.8 ? 'Slower than expected aging' :
-               paceComponents.pace > 1.2 ? 'Faster than expected aging' :
-               'Normal aging pace'}
-            </Text>
-          </View>
-        </View>
-      )}
 
-      {/* Personal Baselines */}
-      <View style={styles.section}>
-        <Text style={styles.sectionTitle}>Personal Baselines (28-day rolling)</Text>
-        <View style={styles.baselineCard}>
-          <View style={styles.baselineRow}>
-            <Text style={styles.baselineLabel}>HRV (SDNN)</Text>
-            <Text style={styles.baselineValue}>{baselines.hrv28d.toFixed(1)} ms</Text>
-          </View>
-          <View style={styles.baselineRow}>
-            <Text style={styles.baselineLabel}>Resting Heart Rate</Text>
-            <Text style={styles.baselineValue}>{baselines.rhr28d.toFixed(1)} bpm</Text>
-          </View>
-          <View style={styles.baselineRow}>
-            <Text style={styles.baselineLabel}>Sleep Efficiency</Text>
-            <Text style={styles.baselineValue}>{baselines.sleepEff28d.toFixed(1)}%</Text>
-          </View>
-          <View style={styles.baselineRow}>
-            <Text style={styles.baselineLabel}>Sleep Timing Variability</Text>
-            <Text style={styles.baselineValue}>{baselines.stv28d.toFixed(1)} min</Text>
-          </View>
-          <Text style={styles.baselineNote}>
-            Quality: {baselines.isLowQuality ? 'Low (carry forward)' : 'Good'}
-          </Text>
-        </View>
-      </View>
+            {/* Sleep Efficiency Z-Score */}
+            <View style={styles.calculationItem}>
+              <View style={styles.calculationLeft}>
+                <Text style={styles.calculationLabel}>Sleep Efficiency Z-Score</Text>
+                <Text style={styles.calculationFormula}>
+                  (Personal Efficiency - Population Norm) / Population SD
+                </Text>
+                <Text style={styles.calculationDetail}>
+                  Higher efficiency indicates better sleep quality
+                </Text>
+              </View>
+              <Text style={styles.calculationValue}>
+                {formattedValues.sleepEfficiencyZScore}
+              </Text>
+            </View>
 
-      {/* Population Norms */}
-      <View style={styles.section}>
-        <Text style={styles.sectionTitle}>Population Norms ({norms.sex}, {norms.decade}s)</Text>
-        <View style={styles.normsCard}>
-          <View style={styles.normsRow}>
-            <Text style={styles.normsLabel}>HRV</Text>
-            <Text style={styles.normsValue}>
-              {norms.hrv.mean.toFixed(1)} ± {norms.hrv.std.toFixed(1)} ms
-            </Text>
-          </View>
-          <View style={styles.normsRow}>
-            <Text style={styles.normsLabel}>Resting Heart Rate</Text>
-            <Text style={styles.normsValue}>
-              {norms.rhr.mean.toFixed(1)} ± {norms.rhr.std.toFixed(1)} bpm
-            </Text>
-          </View>
-          <View style={styles.normsRow}>
-            <Text style={styles.normsLabel}>Sleep Efficiency</Text>
-            <Text style={styles.normsValue}>
-              {norms.sleepEfficiency.mean.toFixed(1)} ± {norms.sleepEfficiency.std.toFixed(1)}%
-            </Text>
-          </View>
-          <View style={styles.normsRow}>
-            <Text style={styles.normsLabel}>Sleep Timing Variability</Text>
-            <Text style={styles.normsValue}>
-              {norms.sleepTimingVariability.mean.toFixed(1)} ± {norms.sleepTimingVariability.std.toFixed(1)} min
-            </Text>
-          </View>
-        </View>
-      </View>
+            {/* Sleep Timing Z-Score */}
+            <View style={styles.calculationItem}>
+              <View style={styles.calculationLeft}>
+                <Text style={styles.calculationLabel}>Sleep Timing Z-Score</Text>
+                <Text style={styles.calculationFormula}>
+                  Based on sleep onset consistency
+                </Text>
+                <Text style={styles.calculationDetail}>
+                  Consistent timing indicates better circadian health
+                </Text>
+              </View>
+              <Text style={styles.calculationValue}>
+                {formattedValues.sleepTimingZScore}
+              </Text>
+            </View>
 
-      {/* Data Quality */}
-      <View style={styles.section}>
-        <Text style={styles.sectionTitle}>Data Quality</Text>
-        <View style={styles.qualityCard}>
-          <View style={styles.qualityRow}>
-            <Text style={styles.qualityLabel}>Valid Nights</Text>
-            <Text style={styles.qualityValue}>{majesticAgeComponents.validNights}</Text>
+            {/* Majestic Age Formula */}
+            <View style={[styles.calculationItem, styles.finalItem]}>
+              <View style={styles.calculationLeft}>
+                <Text style={styles.finalLabel}>Final Majestic Age</Text>
+                <Text style={styles.finalFormula}>
+                  Chronological Age + (3.0 × BAI)
+                </Text>
+              </View>
+              <Text style={[
+                styles.finalValue,
+                { color: getMajesticAgeColor() }
+              ]}>
+                {formattedValues.majesticAge}
+              </Text>
+            </View>
           </View>
-          <View style={styles.qualityRow}>
-            <Text style={styles.qualityLabel}>Baseline Quality</Text>
-            <Text style={[styles.qualityValue, { 
-              color: dataQuality.baselineQuality === 'excellent' ? '#52C41A' :
-                    dataQuality.baselineQuality === 'good' ? '#1890FF' :
-                    dataQuality.baselineQuality === 'fair' ? '#FAAD14' : '#FF4D4F'
-            }]}>
-              {dataQuality.baselineQuality}
-            </Text>
-          </View>
-          <View style={styles.qualityRow}>
-            <Text style={styles.qualityLabel}>Illness Nights Detected</Text>
-            <Text style={styles.qualityValue}>
-              {dataQuality.hasIllnessNights ? 'Yes' : 'No'}
-            </Text>
-          </View>
-          <View style={styles.qualityRow}>
-            <Text style={styles.qualityLabel}>Data Gaps</Text>
-            <Text style={styles.qualityValue}>
-              {dataQuality.hasDataGaps ? 'Yes' : 'No'}
-            </Text>
-          </View>
-        </View>
-      </View>
 
-      <View style={styles.footer}>
-        <Text style={styles.footerText}>
-          Last updated: {new Date(majesticAgeData.lastUpdated).toLocaleString()}
-        </Text>
-        <Text style={styles.footerText}>
-          Calculation version: {majesticAgeData.calculationVersion}
-        </Text>
+          {/* Personal Baselines */}
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>Personal Baselines (28-day)</Text>
+            <View style={styles.dataGrid}>
+              <View style={styles.dataItem}>
+                <Text style={styles.dataLabel}>HRV Median</Text>
+                <Text style={styles.dataValue}>{formattedValues.hrvMedian} ms</Text>
+              </View>
+              <View style={styles.dataItem}>
+                <Text style={styles.dataLabel}>RHR Median</Text>
+                <Text style={styles.dataValue}>{formattedValues.rhrMedian} bpm</Text>
+              </View>
+              <View style={styles.dataItem}>
+                <Text style={styles.dataLabel}>Sleep Efficiency</Text>
+                <Text style={styles.dataValue}>{formattedValues.sleepEfficiencyMean}%</Text>
+              </View>
+              <View style={styles.dataItem}>
+                <Text style={styles.dataLabel}>Sleep Onset</Text>
+                <Text style={styles.dataValue}>{baselines?.sleepOnsetMean || 'N/A'}</Text>
+              </View>
+            </View>
+          </View>
+
+          {/* Population Norms */}
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>Population Norms</Text>
+            <View style={styles.dataGrid}>
+              <View style={styles.dataItem}>
+                <Text style={styles.dataLabel}>HRV Norm</Text>
+                <Text style={styles.dataValue}>{formattedValues.hrvNorm} ms</Text>
+              </View>
+              <View style={styles.dataItem}>
+                <Text style={styles.dataLabel}>RHR Norm</Text>
+                <Text style={styles.dataValue}>{formattedValues.rhrNorm} bpm</Text>
+              </View>
+              <View style={styles.dataItem}>
+                <Text style={styles.dataLabel}>Sleep Efficiency Norm</Text>
+                <Text style={styles.dataValue}>{formattedValues.sleepEfficiencyNorm}%</Text>
+              </View>
+              <View style={styles.dataItem}>
+                <Text style={styles.dataLabel}>Age Range</Text>
+                <Text style={styles.dataValue}>{norms?.ageRange || 'N/A'}</Text>
+              </View>
+            </View>
+          </View>
+
+          {/* Methodology */}
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>Methodology</Text>
+            <View style={styles.methodologyContent}>
+              <Text style={styles.methodologyText}>
+                The Majestic Age is calculated using autonomic nervous system metrics:
+              </Text>
+              <View style={styles.methodologyList}>
+                <Text style={styles.methodologyItem}>
+                  • <Text style={styles.methodologyBold}>HRV:</Text> Heart rate variability during sleep indicates recovery quality
+                </Text>
+                <Text style={styles.methodologyItem}>
+                  • <Text style={styles.methodologyBold}>RHR:</Text> Resting heart rate reflects cardiovascular fitness
+                </Text>
+                <Text style={styles.methodologyItem}>
+                  • <Text style={styles.methodologyBold}>Sleep Efficiency:</Text> Time asleep vs. time in bed measures sleep quality
+                </Text>
+                <Text style={styles.methodologyItem}>
+                  • <Text style={styles.methodologyBold}>Sleep Timing:</Text> Consistent sleep schedule supports circadian health
+                </Text>
+              </View>
+              <Text style={styles.methodologyNote}>
+                A negative BAI (younger biological age) indicates better autonomic health than your chronological age suggests.
+              </Text>
+            </View>
+          </View>
+
+          {/* Data Quality Note */}
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>Data Quality</Text>
+            <View style={styles.qualityContent}>
+              <Text style={styles.qualityText}>
+                ⚠️ This score uses sample data as real health measurements were not available.
+              </Text>
+              <Text style={styles.qualityNote}>
+                To get accurate Majestic Age scores, ensure your Apple Watch has permission to access heart rate, sleep, and temperature data.
+              </Text>
+              <Text style={styles.qualityNote}>
+                Status: {statusMessage || 'Unknown'} ({validNights || 0} valid nights of data)
+              </Text>
+            </View>
+          </View>
+        </ScrollView>
       </View>
-    </ScrollView>
+    </Modal>
   );
 };
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#f5f5f5',
-  },
-  loadingContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 20,
-  },
-  loadingText: {
-    fontSize: 18,
-    fontWeight: '600',
-    color: '#1a1a1a',
-    marginBottom: 8,
-  },
-  loadingSubtext: {
-    fontSize: 14,
-    color: '#666',
-  },
-  errorContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 20,
-  },
-  errorTitle: {
-    fontSize: 20,
-    fontWeight: 'bold',
-    color: '#FF4D4F',
-    marginBottom: 8,
-  },
-  errorText: {
-    fontSize: 16,
-    color: '#666',
-    textAlign: 'center',
-    marginBottom: 20,
-  },
-  emptyContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 20,
-  },
-  emptyTitle: {
-    fontSize: 20,
-    fontWeight: 'bold',
-    color: '#1a1a1a',
-    marginBottom: 8,
-  },
-  emptyDescription: {
-    fontSize: 16,
-    color: '#666',
-    textAlign: 'center',
-    marginBottom: 20,
-    lineHeight: 22,
+    backgroundColor: HEALTH_COLORS.background,
   },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
-    padding: 16,
-    backgroundColor: '#fff',
+    justifyContent: 'space-between',
+    paddingHorizontal: 20,
+    paddingVertical: 16,
     borderBottomWidth: 1,
-    borderBottomColor: '#e8e8e8',
+    borderBottomColor: HEALTH_COLORS.cardBorder,
+  },
+  closeButton: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: HEALTH_COLORS.cardBackground,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  closeButtonText: {
+    fontSize: 18,
+    color: HEALTH_COLORS.text.primary,
+    fontWeight: '600',
   },
   title: {
-    fontSize: 20,
-    fontWeight: 'bold',
-    color: '#1a1a1a',
-    marginLeft: 16,
+    fontSize: 18,
+    fontWeight: '700',
+    color: HEALTH_COLORS.text.primary,
   },
-  backButton: {
-    padding: 8,
+  placeholder: {
+    width: 32,
   },
-  backButtonText: {
-    fontSize: 16,
-    color: '#1890FF',
+  content: {
+    flex: 1,
   },
-  retryButton: {
-    backgroundColor: '#1890FF',
+  scoreSection: {
+    alignItems: 'center',
+    paddingVertical: 32,
     paddingHorizontal: 20,
-    paddingVertical: 10,
-    borderRadius: 6,
-    marginBottom: 12,
   },
-  retryButtonText: {
-    color: '#fff',
-    fontSize: 16,
+  scoreContainer: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    marginBottom: 8,
+  },
+  scoreValue: {
+    fontSize: 48,
+    fontWeight: '800',
+    color: HEALTH_COLORS.text.primary,
+  },
+  scoreUnit: {
+    fontSize: 24,
     fontWeight: '600',
+    color: HEALTH_COLORS.text.secondary,
+    marginLeft: 4,
   },
-  startButton: {
-    backgroundColor: '#1890FF',
-    paddingHorizontal: 24,
-    paddingVertical: 12,
-    borderRadius: 8,
-    marginBottom: 12,
-  },
-  startButtonText: {
-    color: '#fff',
-    fontSize: 16,
+  scoreStatus: {
+    fontSize: 18,
     fontWeight: '600',
+    marginBottom: 4,
+  },
+  statusMessage: {
+    fontSize: 14,
+    fontWeight: '500',
+    marginBottom: 16,
+  },
+  realDataBadge: {
+    backgroundColor: '#00FF88',
+    paddingHorizontal: 12,
+    paddingVertical: 4,
+    borderRadius: 12,
+  },
+  realDataText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#000',
+  },
+  sampleDataBadge: {
+    backgroundColor: '#FFB800',
+    paddingHorizontal: 12,
+    paddingVertical: 4,
+    borderRadius: 12,
+  },
+  sampleDataText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#000',
   },
   section: {
-    margin: 16,
+    paddingHorizontal: 20,
+    paddingVertical: 16,
   },
   sectionTitle: {
-    fontSize: 18,
-    fontWeight: 'bold',
-    color: '#1a1a1a',
-    marginBottom: 12,
+    fontSize: 20,
+    fontWeight: '700',
+    color: HEALTH_COLORS.text.primary,
+    marginBottom: 16,
   },
-  statusCard: {
-    backgroundColor: '#fff',
-    borderRadius: 8,
-    padding: 16,
-  },
-  statusText: {
-    fontSize: 16,
-    color: '#1a1a1a',
-    marginBottom: 12,
-  },
-  statusIndicators: {
+  dataGrid: {
     flexDirection: 'row',
-    justifyContent: 'space-around',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
   },
-  indicator: {
+  dataItem: {
+    width: (width - 60) / 2,
+    backgroundColor: HEALTH_COLORS.cardBackground,
+    padding: 16,
+    borderRadius: 12,
+    marginBottom: 12,
     alignItems: 'center',
   },
-  indicatorLabel: {
-    fontSize: 12,
-    color: '#666',
-    marginBottom: 4,
-  },
-  indicatorValue: {
+  dataLabel: {
     fontSize: 14,
     fontWeight: '600',
-    textTransform: 'capitalize',
+    color: HEALTH_COLORS.text.secondary,
+    marginBottom: 4,
   },
-  calculationCard: {
-    backgroundColor: '#fff',
-    borderRadius: 8,
-    padding: 16,
+  dataValue: {
+    fontSize: 18,
+    fontWeight: '700',
+    color: HEALTH_COLORS.text.primary,
   },
-  calculationRow: {
+  calculationItem: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 8,
+    justifyContent: 'space-between',
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: HEALTH_COLORS.cardBorder,
+  },
+  finalItem: {
+    backgroundColor: HEALTH_COLORS.primary,
+    marginHorizontal: -20,
+    paddingHorizontal: 20,
+    borderRadius: 0,
+    borderBottomWidth: 0,
+  },
+  calculationLeft: {
+    flex: 1,
+    paddingRight: 16,
   },
   calculationLabel: {
-    fontSize: 14,
-    color: '#666',
-    flex: 1,
+    fontSize: 16,
+    fontWeight: '600',
+    color: HEALTH_COLORS.text.primary,
+    marginBottom: 2,
+  },
+  calculationFormula: {
+    fontSize: 12,
+    fontFamily: 'monospace',
+    color: HEALTH_COLORS.text.secondary,
+    marginBottom: 2,
+  },
+  calculationDetail: {
+    fontSize: 11,
+    color: HEALTH_COLORS.text.secondary,
+    fontStyle: 'italic',
   },
   calculationValue: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: '#1a1a1a',
-  },
-  finalValue: {
     fontSize: 16,
-    fontWeight: 'bold',
-    color: '#1890FF',
+    fontWeight: '700',
+    color: HEALTH_COLORS.text.primary,
+    minWidth: 60,
+    textAlign: 'right',
   },
-  calculationNote: {
-    fontSize: 12,
-    color: '#999',
-    fontStyle: 'italic',
-    marginTop: 8,
-  },
-  baiFormula: {
-    fontSize: 14,
-    fontFamily: 'monospace',
-    color: '#666',
-    marginBottom: 16,
-    textAlign: 'center',
-  },
-  zScoreContainer: {
-    marginBottom: 16,
-  },
-  zScoreRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 8,
-  },
-  zScoreLabel: {
-    fontSize: 14,
-    color: '#666',
-    flex: 1,
-  },
-  zScoreValue: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: '#1a1a1a',
-    marginRight: 8,
-  },
-  zScoreWeight: {
-    fontSize: 12,
-    color: '#999',
-  },
-  baiResult: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginTop: 8,
-    paddingTop: 8,
-    borderTopWidth: 1,
-    borderTopColor: '#e8e8e8',
-  },
-  baiResultLabel: {
-    fontSize: 16,
-    fontWeight: '600',
-    color: '#1a1a1a',
-    marginRight: 8,
-  },
-  baiResultValue: {
+  finalLabel: {
     fontSize: 18,
-    fontWeight: 'bold',
-    color: '#1890FF',
-  },
-  paceFormula: {
-    fontSize: 14,
-    fontFamily: 'monospace',
-    color: '#666',
-    marginBottom: 16,
-    textAlign: 'center',
-  },
-  paceContainer: {
-    marginBottom: 16,
-  },
-  paceRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 8,
-  },
-  paceLabel: {
-    fontSize: 14,
-    color: '#666',
-    flex: 1,
-  },
-  paceValue: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: '#1a1a1a',
-  },
-  paceResult: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginTop: 8,
-    paddingTop: 8,
-    borderTopWidth: 1,
-    borderTopColor: '#e8e8e8',
-  },
-  paceResultLabel: {
-    fontSize: 16,
-    fontWeight: '600',
-    color: '#1a1a1a',
-    marginRight: 8,
-  },
-  paceResultValue: {
-    fontSize: 18,
-    fontWeight: 'bold',
-    color: '#52C41A',
-  },
-  paceDescription: {
-    fontSize: 14,
-    color: '#666',
-    textAlign: 'center',
-    marginTop: 8,
-    fontStyle: 'italic',
-  },
-  baselineCard: {
-    backgroundColor: '#fff',
-    borderRadius: 8,
-    padding: 16,
-  },
-  baselineRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 8,
-  },
-  baselineLabel: {
-    fontSize: 14,
-    color: '#666',
-    flex: 1,
-  },
-  baselineValue: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: '#1a1a1a',
-  },
-  baselineNote: {
-    fontSize: 12,
-    color: '#999',
-    fontStyle: 'italic',
-    marginTop: 8,
-  },
-  normsCard: {
-    backgroundColor: '#fff',
-    borderRadius: 8,
-    padding: 16,
-  },
-  normsRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 8,
-  },
-  normsLabel: {
-    fontSize: 14,
-    color: '#666',
-    flex: 1,
-  },
-  normsValue: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: '#1a1a1a',
-  },
-  qualityCard: {
-    backgroundColor: '#fff',
-    borderRadius: 8,
-    padding: 16,
-  },
-  qualityRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 8,
-  },
-  qualityLabel: {
-    fontSize: 14,
-    color: '#666',
-    flex: 1,
-  },
-  qualityValue: {
-    fontSize: 14,
-    fontWeight: '600',
-  },
-  footer: {
-    padding: 16,
-    alignItems: 'center',
-  },
-  footerText: {
-    fontSize: 12,
-    color: '#999',
+    fontWeight: '700',
+    color: '#FFF',
     marginBottom: 4,
   },
+  finalFormula: {
+    fontSize: 13,
+    fontFamily: 'monospace',
+    color: '#FFF',
+    opacity: 0.9,
+  },
+  finalValue: {
+    fontSize: 24,
+    fontWeight: '800',
+    color: '#FFF',
+    minWidth: 60,
+    textAlign: 'right',
+  },
+  methodologyContent: {
+    backgroundColor: HEALTH_COLORS.cardBackground,
+    padding: 16,
+    borderRadius: 12,
+  },
+  methodologyText: {
+    fontSize: 14,
+    color: HEALTH_COLORS.text.primary,
+    marginBottom: 12,
+    lineHeight: 20,
+  },
+  methodologyList: {
+    marginBottom: 12,
+  },
+  methodologyItem: {
+    fontSize: 14,
+    color: HEALTH_COLORS.text.primary,
+    marginBottom: 8,
+    lineHeight: 20,
+  },
+  methodologyBold: {
+    fontWeight: '600',
+  },
+  methodologyNote: {
+    fontSize: 12,
+    color: HEALTH_COLORS.text.secondary,
+    fontStyle: 'italic',
+    lineHeight: 16,
+  },
+  qualityContent: {
+    backgroundColor: HEALTH_COLORS.cardBackground,
+    padding: 16,
+    borderRadius: 12,
+  },
+  qualityText: {
+    fontSize: 14,
+    color: HEALTH_COLORS.text.primary,
+    marginBottom: 8,
+    lineHeight: 20,
+  },
+  qualityNote: {
+    fontSize: 12,
+    color: HEALTH_COLORS.text.secondary,
+    lineHeight: 16,
+  },
+  errorText: {
+    fontSize: 16,
+    color: HEALTH_COLORS.text.secondary,
+    textAlign: 'center',
+    marginTop: 50,
+  },
 });
+
+export { MajesticAgeBreakdownScreen };

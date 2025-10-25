@@ -7,6 +7,7 @@ import { HealthStabilityService } from './HealthStabilityService';
 import { ReadinessData, SleepScoreData, SleepScoreComponents, StabilityData, StabilityScoreComponents, FitnessData } from '../types/health';
 import { TrainingLoadMetrics, UserProfile } from '../types/trainingLoad';
 import { FitnessService } from './FitnessService';
+import { MajesticAgeData } from '../types/majesticAge';
 
 interface SampleDataState {
   isLoaded: boolean;
@@ -27,6 +28,8 @@ interface SampleDataState {
   isStabilityLoaded: boolean;
   fitnessData: FitnessData | null;
   isFitnessLoaded: boolean;
+  majesticAgeData: MajesticAgeData | null;
+  isMajesticAgeLoaded: boolean;
 }
 
 class SampleDataService {
@@ -45,6 +48,8 @@ class SampleDataService {
     isStabilityLoaded: false,
     fitnessData: null,
     isFitnessLoaded: false,
+    majesticAgeData: null,
+    isMajesticAgeLoaded: false,
   };
 
   // Get current sample data state
@@ -396,6 +401,172 @@ class SampleDataService {
     if (this.state.isFitnessLoaded) {
       console.log('🔄 SampleDataService: Regenerating fitness sample data');
       this.loadFitnessData(); // This will overwrite existing data
+    }
+  }
+
+  // ============================================================================
+  // Majestic Age Sample Data Methods
+  // ============================================================================
+
+  // Generate sample Majestic Age data
+  generateMajesticAgeSampleData(): MajesticAgeData {
+    const chronologicalAge = 35;
+    const sex = 'male' as const;
+    
+    // Generate sample baselines
+    const baselines = {
+      hrv28d: 42.5,
+      rhr28d: 58.2,
+      sleepEff28d: 87.3,
+      stv28d: 12.4,
+      lastUpdated: new Date().toISOString(),
+      isLowQuality: false,
+      ewmaAlpha: 0.10,
+      // Add z-scores for display
+      hrvZScore: 0.8,
+      rhrZScore: -0.3,
+      sleepEfficiencyZScore: 1.2,
+      sleepTimingZScore: -0.5,
+      hrvMedian: 42.5,
+      rhrMedian: 58.2,
+      sleepEfficiencyMean: 87.3,
+      sleepOnsetMean: '22:45:00',
+    };
+
+    // Generate sample population norms
+    const norms = {
+      sex: sex,
+      decade: 30,
+      hrv: { mean: 38.2, std: 8.5 },
+      rhr: { mean: 62.1, std: 8.2 },
+      sleepEfficiency: { mean: 84.5, std: 6.8 },
+      sleepTiming: { mean: 0, std: 45 },
+      ageRange: '30-39',
+    };
+
+    // Generate sample BAI components
+    const baiComponents = {
+      bai: -0.8, // Younger than chronological age
+      hrvZScore: 0.8,
+      rhrZScore: -0.3,
+      sleepEfficiencyZScore: 1.2,
+      sleepTimingZScore: -0.5,
+    };
+
+    // Generate sample Majestic Age components
+    const majesticAgeComponents = {
+      chronologicalAge: chronologicalAge,
+      rawAge: chronologicalAge + (3.0 * baiComponents.bai),
+      clampedAge: Math.max(18, Math.min(100, chronologicalAge + (3.0 * baiComponents.bai))),
+      validNights: 45,
+      status: 'stable' as const,
+    };
+
+    // Generate sample Pace of Aging components
+    const paceComponents = {
+      pace: 0.85, // Slower than expected aging
+      slope: -0.02,
+      delta: 0.1,
+      status: 'stable' as const,
+    };
+
+    // Generate sample flags
+    const flags = {
+      insufficientHistory: false,
+      illnessNightsDetected: false,
+      dataGapDetected: false,
+      lowQualityBaselines: false,
+    };
+
+    // Generate sample nights data
+    const sampleNights = Array.from({ length: 30 }, (_, i) => {
+      const date = new Date();
+      date.setDate(date.getDate() - i);
+      return {
+        date: date.toISOString().split('T')[0],
+        hrv: 40 + Math.random() * 10,
+        rhr: 55 + Math.random() * 8,
+        sleepEfficiency: 85 + Math.random() * 10,
+        sleepOnset: '22:30:00',
+        sleepWake: '07:00:00',
+        timeInBed: 480 + Math.random() * 60,
+        wristTemperature: Math.random() * 0.5 - 0.25,
+        isIllnessSuspect: false,
+        weight: 1.0,
+        isValid: true,
+      };
+    });
+
+    const majesticAgeData: MajesticAgeData = {
+      chronologicalAge,
+      sex,
+      majesticAge: majesticAgeComponents.clampedAge,
+      paceOfAging: paceComponents.pace,
+      bai: baiComponents.bai,
+      baiHistory: Array.from({ length: 30 }, () => -0.5 + Math.random() * 0.6),
+      baselines,
+      norms,
+      validNights: sampleNights.slice(0, 30),
+      historicalNights: sampleNights,
+      dataQuality: {
+        hasSufficientHistory: true,
+        hasIllnessNights: false,
+        hasDataGaps: false,
+        baselineQuality: 'excellent',
+      },
+      statusMessage: 'Stable score based on 45 nights of data',
+      lastUpdated: new Date().toISOString(),
+      calculationVersion: '1.0.0',
+      majesticAgeComponents,
+      baiComponents,
+      paceComponents,
+      flags,
+      nights30d: sampleNights.slice(0, 30),
+      nights90d: sampleNights,
+    };
+
+    return majesticAgeData;
+  }
+
+  // Load Majestic Age sample data
+  loadMajesticAgeData(): void {
+    console.log('📊 SampleDataService: Loading Majestic Age sample data');
+    this.state.majesticAgeData = this.generateMajesticAgeSampleData();
+    this.state.isMajesticAgeLoaded = true;
+    
+    console.log('✅ SampleDataService: Majestic Age sample data loaded:', this.state.majesticAgeData);
+  }
+
+  // Offload Majestic Age sample data
+  offloadMajesticAgeData(): void {
+    console.log('📊 SampleDataService: Offloading Majestic Age sample data');
+    this.state.isMajesticAgeLoaded = false;
+    this.state.majesticAgeData = null;
+  }
+
+  // Check if Majestic Age sample data should be used
+  shouldUseMajesticAgeSampleData(): boolean {
+    return this.state.isMajesticAgeLoaded;
+  }
+
+  // Get Majestic Age sample data if loaded
+  getMajesticAgeSampleData(): MajesticAgeData | null {
+    return this.state.isMajesticAgeLoaded ? this.state.majesticAgeData : null;
+  }
+
+  // Get Majestic Age load state
+  getMajesticAgeState(): { isMajesticAgeLoaded: boolean; majesticAgeData: MajesticAgeData | null } {
+    return {
+      isMajesticAgeLoaded: this.state.isMajesticAgeLoaded,
+      majesticAgeData: this.state.majesticAgeData
+    };
+  }
+
+  // Force regenerate Majestic Age sample data
+  regenerateMajesticAgeSampleData(): void {
+    if (this.state.isMajesticAgeLoaded) {
+      console.log('🔄 SampleDataService: Regenerating Majestic Age sample data');
+      this.loadMajesticAgeData(); // This will overwrite existing data
     }
   }
 }

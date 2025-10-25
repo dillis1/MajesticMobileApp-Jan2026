@@ -6,6 +6,7 @@ import { sampleDataService } from '../services/SampleDataService';
 import { generateSampleReadinessData } from '../services/ReadinessService';
 import { SleepScoreData, SleepScoreComponents } from '../types/health';
 import { TrainingLoadMetrics } from '../types/trainingLoad';
+import { MajesticAgeData } from '../types/majesticAge';
 
 interface SampleDataScreenProps {
   onClose: () => void;
@@ -25,12 +26,14 @@ const SampleDataScreen: React.FC<SampleDataScreenProps> = ({ onClose, onTraining
   const [isTrainingLoadExpanded, setIsTrainingLoadExpanded] = useState(false);
   const [isStabilityExpanded, setIsStabilityExpanded] = useState(false);
   const [isFitnessExpanded, setIsFitnessExpanded] = useState(false);
+  const [isMajesticAgeExpanded, setIsMajesticAgeExpanded] = useState(false);
   const [isHRVLoaded, setIsHRVLoaded] = useState(false);
   const [isReadinessLoaded, setIsReadinessLoaded] = useState(false);
   const [isSleepScoreLoaded, setIsSleepScoreLoaded] = useState(false);
   const [isTrainingLoadLoaded, setIsTrainingLoadLoaded] = useState(false);
   const [isStabilityLoaded, setIsStabilityLoaded] = useState(false);
   const [isFitnessLoaded, setIsFitnessLoaded] = useState(false);
+  const [isMajesticAgeLoaded, setIsMajesticAgeLoaded] = useState(false);
   const [hrvSampleData, setHrvSampleData] = useState<HRVSampleData | null>(null);
   const [readinessSampleData, setReadinessSampleData] = useState<any>(null);
   const [sleepScoreData, setSleepScoreData] = useState<SleepScoreData | null>(null);
@@ -40,6 +43,7 @@ const SampleDataScreen: React.FC<SampleDataScreenProps> = ({ onClose, onTraining
   const [stabilityComponents, setStabilityComponents] = useState<any>(null);
   const [fitnessData, setFitnessData] = useState<any>(null);
   const [fitnessComponents, setFitnessComponents] = useState<any>(null);
+  const [majesticAgeData, setMajesticAgeData] = useState<MajesticAgeData | null>(null);
 
   // Sync with the global sample data service
   useEffect(() => {
@@ -73,6 +77,11 @@ const SampleDataScreen: React.FC<SampleDataScreenProps> = ({ onClose, onTraining
     if (fitnessState.fitnessData) {
       setFitnessComponents(fitnessState.fitnessData.components);
     }
+    
+    // Initialize Majestic Age state from sample data service
+    const majesticAgeState = sampleDataService.getMajesticAgeState();
+    setIsMajesticAgeLoaded(majesticAgeState.isMajesticAgeLoaded);
+    setMajesticAgeData(majesticAgeState.majesticAgeData);
   }, []);
 
   const generateHRVSampleData = () => {
@@ -244,6 +253,29 @@ const SampleDataScreen: React.FC<SampleDataScreenProps> = ({ onClose, onTraining
       if (state.fitnessData) {
         setFitnessComponents(state.fitnessData.components);
       }
+    }
+  };
+
+  const generateMajesticAgeSampleData = () => {
+    if (isMajesticAgeLoaded) {
+      sampleDataService.regenerateMajesticAgeSampleData();
+      const state = sampleDataService.getMajesticAgeState();
+      setMajesticAgeData(state.majesticAgeData);
+    }
+  };
+
+  const toggleMajesticAgeLoad = () => {
+    if (isMajesticAgeLoaded) {
+      // Offload sample data from app-wide use
+      sampleDataService.offloadMajesticAgeData();
+      setIsMajesticAgeLoaded(false);
+      setMajesticAgeData(null);
+    } else {
+      // Load sample data for app-wide use
+      sampleDataService.loadMajesticAgeData();
+      const state = sampleDataService.getMajesticAgeState();
+      setIsMajesticAgeLoaded(state.isMajesticAgeLoaded);
+      setMajesticAgeData(state.majesticAgeData);
     }
   };
 
@@ -1032,6 +1064,105 @@ const SampleDataScreen: React.FC<SampleDataScreenProps> = ({ onClose, onTraining
                     isFitnessLoaded ? styles.toggleButtonTextLoaded : styles.toggleButtonTextUnloaded
                   ]}>
                     {isFitnessLoaded ? 'Offload Sample Data' : 'Load Sample Data'}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          )}
+
+          {/* Majestic Age Section */}
+          <TouchableOpacity 
+            style={styles.listItem}
+            onPress={() => setIsMajesticAgeExpanded(!isMajesticAgeExpanded)}
+            activeOpacity={0.7}
+          >
+            <View style={styles.listItemHeader}>
+              <Text style={styles.listItemText}>Majestic Age</Text>
+              <Text style={styles.expandIcon}>
+                {isMajesticAgeExpanded ? '▼' : '▶'}
+              </Text>
+            </View>
+          </TouchableOpacity>
+
+          {isMajesticAgeExpanded && (
+            <View style={styles.expandedContent}>
+              <View style={styles.sampleDataSection}>
+                <Text style={styles.subsectionTitle}>Majestic Age Sample Data</Text>
+                
+                {isMajesticAgeLoaded && majesticAgeData ? (
+                  <View style={styles.sampleDataDisplay}>
+                    {/* Majestic Age Data */}
+                    <Text style={[styles.sampleDataLabel, { fontWeight: '600', marginTop: 12, marginBottom: 8 }]}>Majestic Age</Text>
+                    <View style={styles.sampleDataRow}>
+                      <Text style={styles.sampleDataLabel}>Chronological Age:</Text>
+                      <Text style={styles.sampleDataValue}>{majesticAgeData.chronologicalAge} years</Text>
+                    </View>
+                    <View style={styles.sampleDataRow}>
+                      <Text style={styles.sampleDataLabel}>Majestic Age:</Text>
+                      <Text style={styles.sampleDataValue}>{majesticAgeData.majesticAge.toFixed(1)} years</Text>
+                    </View>
+                    <View style={styles.sampleDataRow}>
+                      <Text style={styles.sampleDataLabel}>Pace of Aging:</Text>
+                      <Text style={styles.sampleDataValue}>{majesticAgeData.paceOfAging.toFixed(2)}×</Text>
+                    </View>
+                    <View style={styles.sampleDataRow}>
+                      <Text style={styles.sampleDataLabel}>BAI:</Text>
+                      <Text style={styles.sampleDataValue}>{majesticAgeData.bai.toFixed(2)}</Text>
+                    </View>
+                    <View style={styles.sampleDataRow}>
+                      <Text style={styles.sampleDataLabel}>Valid Nights:</Text>
+                      <Text style={styles.sampleDataValue}>{majesticAgeData.validNights.length}</Text>
+                    </View>
+                    <View style={styles.sampleDataRow}>
+                      <Text style={styles.sampleDataLabel}>Sex:</Text>
+                      <Text style={styles.sampleDataValue}>{majesticAgeData.sex}</Text>
+                    </View>
+                    <View style={styles.sampleDataRow}>
+                      <Text style={styles.sampleDataLabel}>Status:</Text>
+                      <Text style={styles.sampleDataValue}>{majesticAgeData.statusMessage}</Text>
+                    </View>
+                  </View>
+                ) : (
+                  <View style={styles.sampleDataDisplay}>
+                    <Text style={styles.sampleDataLabel}>
+                      {isMajesticAgeLoaded ? 'Sample data generated but not visible' : 'Sample data not loaded'}
+                    </Text>
+                    <Text style={styles.sampleDataDescription}>
+                      {isMajesticAgeLoaded ? 'Sample data is loaded for app-wide use' : 'Load sample data to make it available to the app'}
+                    </Text>
+                  </View>
+                )}
+
+                <TouchableOpacity
+                  style={[
+                    styles.generateButton,
+                    !isMajesticAgeLoaded && styles.generateButtonDisabled
+                  ]}
+                  onPress={generateMajesticAgeSampleData}
+                  activeOpacity={0.8}
+                  disabled={!isMajesticAgeLoaded}
+                >
+                  <Text style={[
+                    styles.generateButtonText,
+                    !isMajesticAgeLoaded && styles.generateButtonTextDisabled
+                  ]}>
+                    {isMajesticAgeLoaded && majesticAgeData ? 'Regenerate Sample Data' : 'Generate Sample Data'}
+                  </Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  style={[
+                    styles.toggleButton,
+                    isMajesticAgeLoaded ? styles.toggleButtonLoaded : styles.toggleButtonUnloaded
+                  ]}
+                  onPress={toggleMajesticAgeLoad}
+                  activeOpacity={0.8}
+                >
+                  <Text style={[
+                    styles.toggleButtonText,
+                    isMajesticAgeLoaded ? styles.toggleButtonTextLoaded : styles.toggleButtonTextUnloaded
+                  ]}>
+                    {isMajesticAgeLoaded ? 'Offload Sample Data' : 'Load Sample Data'}
                   </Text>
                 </TouchableOpacity>
               </View>
