@@ -1,8 +1,9 @@
 import React from 'react';
-import { View, StyleSheet, SafeAreaView, TouchableOpacity, Text } from 'react-native';
+import { View, StyleSheet, SafeAreaView, Text } from 'react-native';
 import { HEALTH_COLORS } from '../constants/healthConstants';
 import { ReadinessComponents } from '../types/health';
 import ReadinessBreakdown from './health/ReadinessBreakdown';
+import Button from './ui/Button';
 
 interface ReadinessBreakdownScreenProps {
   readinessComponents: ReadinessComponents;
@@ -19,9 +20,7 @@ const ReadinessBreakdownScreen: React.FC<ReadinessBreakdownScreenProps> = ({
     <SafeAreaView style={styles.container}>
       <View style={styles.header}>
         <Text style={styles.headerTitle}>Readiness Breakdown</Text>
-        <TouchableOpacity style={styles.closeButton} onPress={onClose}>
-          <Text style={styles.closeButtonText}>✕</Text>
-        </TouchableOpacity>
+        <Button title="Done" variant="secondary" onPress={onClose} />
       </View>
       
       <View style={styles.content}>
@@ -53,19 +52,6 @@ const styles = StyleSheet.create({
     fontSize: 18,
     fontWeight: '600',
     color: HEALTH_COLORS.text.primary,
-  },
-  closeButton: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: HEALTH_COLORS.cardBorder,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  closeButtonText: {
-    fontSize: 16,
-    color: HEALTH_COLORS.text.primary,
-    fontWeight: '600',
   },
   content: {
     flex: 1,

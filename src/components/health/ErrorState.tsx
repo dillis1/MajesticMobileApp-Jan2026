@@ -3,14 +3,17 @@ import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { HEALTH_COLORS } from '../../constants/healthConstants';
 
 interface ErrorStateProps {
-  error: string;
+  // Accept unknown to avoid accidentally passing non-string values into Text
+  error: unknown;
   onRetry: () => void;
 }
 
 const ErrorState: React.FC<ErrorStateProps> = ({ error, onRetry }) => (
   <View style={styles.errorContainer}>
     <Text style={styles.errorText}>Unable to load data</Text>
-    <Text style={styles.errorSubtext}>{error}</Text>
+    <Text style={styles.errorSubtext}>
+      {typeof error === 'string' ? error : error instanceof Error ? error.message : String(error)}
+    </Text>
     <TouchableOpacity style={styles.retryButton} onPress={onRetry}>
       <Text style={styles.retryButtonText}>Try Again</Text>
     </TouchableOpacity>

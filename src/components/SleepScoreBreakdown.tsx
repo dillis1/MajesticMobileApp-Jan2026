@@ -4,10 +4,14 @@ import {
   View, 
   Text, 
   StyleSheet, 
-  TouchableOpacity,
   SafeAreaView 
 } from 'react-native';
 import { HEALTH_COLORS } from '../constants/healthConstants';
+import Button from './ui/Button';
+import { ListSection, ListItem } from './ui/List';
+
+// Module load verification
+console.log('[SleepScoreBreakdown] module loaded');
 import { SleepScoreComponents } from '../types/health';
 
 interface SleepScoreBreakdownProps {
@@ -19,6 +23,14 @@ const SleepScoreBreakdown: React.FC<SleepScoreBreakdownProps> = ({
   sleepScoreComponents, 
   onClose 
 }) => {
+  console.log('[SleepScoreBreakdown] Theme snapshot:', {
+    background: HEALTH_COLORS.background,
+    surface: HEALTH_COLORS.cardBackground,
+    border: HEALTH_COLORS.cardBorder,
+    primary: HEALTH_COLORS.primary,
+    textPrimary: HEALTH_COLORS.text.primary,
+    textSecondary: HEALTH_COLORS.text.secondary,
+  });
   const { duration, efficiency, restfulness, stageBalance, timing, restoration, modifiers, final } = sleepScoreComponents;
 
   const formatValue = (value: number) => value.toFixed(2);
@@ -35,55 +47,29 @@ const SleepScoreBreakdown: React.FC<SleepScoreBreakdownProps> = ({
     return 'Poor';
   };
 
-  const FactorCard: React.FC<{
-    title: string;
-    score: number;
-    weight: number;
-    description: string;
-    details: string;
-    icon: string;
-  }> = ({ title, score, weight, description, details, icon }) => (
-    <View style={styles.factorCard}>
-      <View style={styles.factorHeader}>
-        <Text style={styles.factorIcon}>{icon}</Text>
-        <View style={styles.factorTitleContainer}>
-          <Text style={styles.factorTitle}>{title}</Text>
-          <Text style={styles.factorWeight}>({weight}% weight)</Text>
-        </View>
-        <View style={styles.factorScoreContainer}>
-          <Text style={[styles.factorScore, { color: getScoreColor(score) }]}>
-            {formatValue(score)}
-          </Text>
-          <Text style={[styles.factorStatus, { color: getScoreColor(score) }]}>
-            {getScoreStatus(score)}
-          </Text>
-        </View>
-      </View>
-      <Text style={styles.factorDescription}>{description}</Text>
-      <Text style={styles.factorDetails}>{details}</Text>
-    </View>
-  );
+  const factorItems = [
+    { key: 'Duration', score: duration, weight: 37.5, icon: '⏰', description: 'Total sleep duration vs baseline' },
+    { key: 'Efficiency', score: efficiency, weight: 15, icon: '📊', description: 'Asleep / In bed' },
+    { key: 'Restfulness', score: restfulness, weight: 12.5, icon: '😴', description: 'Fragmentation' },
+    { key: 'Stage Balance', score: stageBalance, weight: 10, icon: '🔄', description: 'REM/Deep vs targets' },
+    { key: 'Timing', score: timing, weight: 17.5, icon: '🕐', description: 'Consistency vs chronotype' },
+    { key: 'Restoration', score: restoration, weight: 20, icon: '❤️', description: 'HRV & RHR vs baseline' },
+    ...(modifiers && modifiers !== 0 ? [{ key: 'Modifiers', score: modifiers, weight: 5, icon: '⚡', description: 'Physiological markers' }] : []),
+  ];
 
-  const FormulaStep: React.FC<{
-    component: string;
-    score: number;
-    weight: number;
-    contribution: number;
-  }> = ({ component, score, weight, contribution }) => (
-    <View style={styles.formulaStep}>
-      <Text style={styles.formulaText}>
-        {weight}% × {formatValue(score)} = {formatValue(contribution)}
-      </Text>
-      <Text style={styles.formulaComponent}>{component}</Text>
-    </View>
-  );
+  const formulaSteps = [
+    { component: 'Duration', score: duration, weight: 0.375 },
+    { component: 'Efficiency', score: efficiency, weight: 0.15 },
+    { component: 'Restfulness', score: restfulness, weight: 0.125 },
+    { component: 'Stage Balance', score: stageBalance, weight: 0.10 },
+    { component: 'Timing', score: timing, weight: 0.175 },
+    { component: 'Restoration', score: restoration, weight: 0.20 },
+    ...(modifiers && modifiers !== 0 ? [{ component: 'Modifiers', score: modifiers, weight: 0.05 }] : []),
+  ].map(s => ({ ...s, contribution: s.weight * s.score }));
 
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.header}>
-        <TouchableOpacity onPress={onClose} style={styles.closeButton}>
-          <Text style={styles.closeButtonText}>✕</Text>
-        </TouchableOpacity>
         <Text style={styles.headerTitle}>Sleep Score Breakdown</Text>
         <View style={styles.finalScoreContainer}>
           <Text style={[styles.finalScore, { color: getScoreColor(final) }]}>
@@ -93,75 +79,20 @@ const SleepScoreBreakdown: React.FC<SleepScoreBreakdownProps> = ({
             {getScoreStatus(final)}
           </Text>
         </View>
+        <Button title="Done" variant="secondary" onPress={onClose} />
       </View>
 
       <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
         <Text style={styles.sectionTitle}>Contributing Factors</Text>
-        
-        <FactorCard
-          title="Duration"
-          score={duration}
-          weight={37.5}
-          description="Total sleep duration compared to your personal baseline need"
-          details="Scored against 60-day median sleep duration. Optimal range: 7.0-8.5 hours"
-          icon="⏰"
-        />
-
-        <FactorCard
-          title="Efficiency"
-          score={efficiency}
-          weight={15}
-          description="Sleep efficiency ratio (time asleep / time in bed)"
-          details="≥90% = Excellent, 85% = Good, <80% = Poor"
-          icon="📊"
-        />
-
-        <FactorCard
-          title="Restfulness"
-          score={restfulness}
-          description="Sleep fragmentation based on awakenings and wake time"
-          details="Penalties: Mild (-5), Moderate (-10), Severe (-20)"
-          icon="😴"
-          weight={12.5}
-        />
-
-        <FactorCard
-          title="Stage Balance"
-          score={stageBalance}
-          weight={10}
-          description="REM and Deep sleep percentages vs healthy targets"
-          details="Targets: 20-25% REM, 15-20% Deep sleep"
-          icon="🔄"
-        />
-
-        <FactorCard
-          title="Timing"
-          score={timing}
-          weight={17.5}
-          description="Bedtime consistency vs personal chronotype"
-          details="±30min = Excellent, ±60min = Good, >120min = Poor"
-          icon="🕐"
-        />
-
-        <FactorCard
-          title="Restoration"
-          score={restoration}
-          weight={20}
-          description="Heart rate variability and resting heart rate vs baselines"
-          details="Lower RHR and higher SDNN compared to 60-day baselines"
-          icon="❤️"
-        />
-
-        {modifiers && modifiers !== 0 && (
-          <FactorCard
-            title="Modifiers"
-            score={modifiers}
-            weight={5}
-            description="Optional factors: SpO₂, respiration, wrist temperature"
-            details="Penalties for suboptimal physiological markers"
-            icon="⚡"
-          />
-        )}
+        <ListSection>
+          {factorItems.map(item => (
+            <ListItem
+              key={item.key}
+              label={`${item.icon} ${item.key} (${item.weight}%) — ${item.description}`}
+              value={`${formatValue(item.score)} (${getScoreStatus(item.score)})`}
+            />
+          ))}
+        </ListSection>
 
         <Text style={styles.sectionTitle}>Formula Calculation</Text>
         <View style={styles.formulaContainer}>
@@ -170,24 +101,19 @@ const SleepScoreBreakdown: React.FC<SleepScoreBreakdownProps> = ({
             SleepScore = clamp(0.375·Duration + 0.15·Efficiency + 0.125·Restfulness + 
             0.10·StageBalance + 0.175·Timing + 0.20·Restoration, 0, 100)
           </Text>
-          
           <Text style={styles.formulaSubtitle}>Step-by-step calculation:</Text>
-          
-          <FormulaStep component="Duration" score={duration} weight={0.375} contribution={0.375 * duration} />
-          <FormulaStep component="Efficiency" score={efficiency} weight={0.15} contribution={0.15 * efficiency} />
-          <FormulaStep component="Restfulness" score={restfulness} weight={0.125} contribution={0.125 * restfulness} />
-          <FormulaStep component="Stage Balance" score={stageBalance} weight={0.10} contribution={0.10 * stageBalance} />
-          <FormulaStep component="Timing" score={timing} weight={0.175} contribution={0.175 * timing} />
-          <FormulaStep component="Restoration" score={restoration} weight={0.20} contribution={0.20 * restoration} />
-          
-          {modifiers && modifiers !== 0 && (
-            <FormulaStep component="Modifiers" score={modifiers} weight={0.05} contribution={0.05 * modifiers} />
-          )}
-          
+          <ListSection>
+            {formulaSteps.map(step => (
+              <ListItem
+                key={step.component}
+                label={`${step.component} (${Math.round(step.weight * 100)}%) × ${formatValue(step.score)}`}
+                value={`= ${formatValue(step.contribution)}`}
+              />
+            ))}
+          </ListSection>
           <View style={styles.formulaTotal}>
             <Text style={styles.formulaTotalText}>
-              Total: {formatValue(0.375 * duration + 0.15 * efficiency + 0.125 * restfulness + 
-              0.10 * stageBalance + 0.175 * timing + 0.20 * restoration + (modifiers || 0))}%
+              Total: {formatValue(formulaSteps.reduce((acc, s) => acc + s.contribution, 0))}%
             </Text>
             <Text style={styles.formulaClamp}>Clamped to: {formatValue(final)}%</Text>
           </View>

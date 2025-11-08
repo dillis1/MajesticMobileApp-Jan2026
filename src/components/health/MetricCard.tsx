@@ -3,6 +3,7 @@ import { View, Text, StyleSheet } from 'react-native';
 import { MetricCardProps } from '../../types/health';
 import { HEALTH_COLORS } from '../../constants/healthConstants';
 import CircularMetric from './CircularMetric';
+import SFIcon, { SFIconName } from '../ui/SFIcon';
 
 const MetricCard: React.FC<MetricCardProps> = memo(({ 
   title, 
@@ -26,9 +27,26 @@ const MetricCard: React.FC<MetricCardProps> = memo(({
     );
   }
 
+  const renderIcon = () => {
+    if (typeof icon === 'string' && icon.length === 1) {
+      // Legacy emoji support
+      return <Text style={styles.metricIcon}>{icon}</Text>;
+    }
+    // SF Symbol support - monochrome, max 24pt, regular weight, functional not decorative
+    return (
+      <SFIcon 
+        name={icon as SFIconName} 
+        size={24} 
+        color={HEALTH_COLORS.text.primary}
+        weight="regular"
+        baselineAlign={true}
+      />
+    );
+  };
+
   return (
     <View style={styles.metricCard}>
-      <Text style={styles.metricIcon}>{icon}</Text>
+      {renderIcon()}
       <Text style={styles.metricValue}>{value}</Text>
       <Text style={styles.metricUnit}>{unit}</Text>
       <Text style={styles.metricTitle}>{title}</Text>

@@ -9,6 +9,8 @@ import {
   Dimensions,
 } from 'react-native';
 import { HEALTH_COLORS } from '../constants/healthConstants';
+import Button from './ui/Button';
+import { ListSection, ListItem } from './ui/List';
 import { StressData } from '../services/StressService';
 
 interface StressScoreDetailsScreenProps {
@@ -106,11 +108,8 @@ const StressScoreDetailsScreen: React.FC<StressScoreDetailsScreenProps> = ({
       <View style={styles.container}>
         {/* Header */}
         <View style={styles.header}>
-          <TouchableOpacity onPress={onClose} style={styles.closeButton}>
-            <Text style={styles.closeButtonText}>✕</Text>
-          </TouchableOpacity>
           <Text style={styles.title}>Stress Score Details</Text>
-          <View style={styles.placeholder} />
+          <Button title="Done" variant="secondary" onPress={onClose} />
         </View>
 
         <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
@@ -129,30 +128,30 @@ const StressScoreDetailsScreen: React.FC<StressScoreDetailsScreenProps> = ({
           {/* Input Data */}
           <View style={styles.section}>
             <Text style={styles.sectionTitle}>Input Data</Text>
-            <View style={styles.dataGrid}>
-              <View style={styles.dataItem}>
-                <Text style={styles.dataLabel}>Heart Rate</Text>
-                <Text style={styles.dataValue}>{heartRate} bpm</Text>
-              </View>
-              <View style={styles.dataItem}>
-                <Text style={styles.dataLabel}>HRV</Text>
-                <Text style={styles.dataValue}>{formatValue(hrv)} ms</Text>
-              </View>
-              <View style={styles.dataItem}>
-                <Text style={styles.dataLabel}>Temperature</Text>
-                <Text style={styles.dataValue}>{formatValue(temperature, 1)}°C</Text>
-              </View>
-              <View style={styles.dataItem}>
-                <Text style={styles.dataLabel}>Steps</Text>
-                <Text style={styles.dataValue}>{steps.toLocaleString()}</Text>
-              </View>
-            </View>
+            <ListSection>
+              <ListItem label="Heart Rate" value={`${heartRate} bpm`} />
+              <ListItem label="HRV" value={`${formatValue(hrv)} ms`} />
+              <ListItem label="Temperature" value={`${formatValue(temperature, 1)}°C`} />
+              <ListItem label="Steps" value={`${steps.toLocaleString()}`} />
+            </ListSection>
           </View>
 
           {/* Calculation Breakdown */}
           <View style={styles.section}>
             <Text style={styles.sectionTitle}>Calculation Breakdown</Text>
+
+            {/* Summary (iOS-style grouped list) */}
+            <ListSection>
+              <ListItem label="Base Score" value={`${calculation.baseScore}`} />
+              <ListItem label="Heart Rate Component" value={`+${formatValue(calculation.hrComponent)}`} />
+              <ListItem label="HRV Component" value={`+${formatValue(calculation.hrvComponent)}`} />
+              <ListItem label="Temperature Component" value={`+${formatValue(calculation.tempComponent)}`} />
+              <ListItem label="Steps Component" value={`+${formatValue(calculation.stepsComponent)}`} />
+              <ListItem label="Total Components" value={`+${formatValue(calculation.totalComponents)}`} />
+              <ListItem label="Final Score" value={`${calculation.finalScore}`} />
+            </ListSection>
             
+            {/* Detailed Steps */}
             {/* Base Score */}
             <View style={styles.calculationItem}>
               <View style={styles.calculationLeft}>
@@ -383,7 +382,7 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   realDataBadge: {
-    backgroundColor: '#00FF88',
+    backgroundColor: HEALTH_COLORS.success,
     paddingHorizontal: 12,
     paddingVertical: 4,
     borderRadius: 12,
@@ -394,7 +393,7 @@ const styles = StyleSheet.create({
     color: '#000',
   },
   sampleDataBadge: {
-    backgroundColor: '#FFB800',
+    backgroundColor: HEALTH_COLORS.warning,
     paddingHorizontal: 12,
     paddingVertical: 4,
     borderRadius: 12,

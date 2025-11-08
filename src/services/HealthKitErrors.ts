@@ -53,7 +53,9 @@ export function parseHealthKitError(error: any, metric: string): HealthKitError 
     errorMessage = String(error || 'Unknown error');
   }
   
-  if (errorMessage.includes('Authorization not determined') || errorMessage.includes('Code=5')) {
+  const lower = errorMessage.toLowerCase();
+  // Authorization errors commonly surface as Code=5 or the phrase below
+  if (lower.includes('authorization not determined') || lower.includes('code=5') || lower.includes('not authorized') || lower.includes('authorization')) {
     return new HealthKitAuthorizationError(metric, error);
   }
   

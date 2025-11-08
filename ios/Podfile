@@ -29,6 +29,7 @@ target 'majestic' do
   pod 'react-native-document-picker', :path => '../node_modules/react-native-document-picker'
   pod 'react-native-image-picker', :path => '../node_modules/react-native-image-picker'
   pod 'react-native-safe-area-context', :path => '../node_modules/react-native-safe-area-context'
+  pod 'RNSVG', :path => '../node_modules/react-native-svg'
 
   post_install do |installer|
     # https://github.com/facebook/react-native/blob/main/packages/react-native/scripts/react_native_pods.rb#L197-L202

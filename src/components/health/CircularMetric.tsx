@@ -1,12 +1,13 @@
 import React, { memo, useMemo } from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import { HEALTH_COLORS } from '../../constants/healthConstants';
+import SFIcon, { SFIconName } from '../ui/SFIcon';
 
 interface CircularMetricProps {
   title: string;
   value: string;
   unit: string;
-  icon: string;
+  icon: SFIconName | string; // Support both SFIconName and legacy string icons
   progress: number; // 0-100
   color: string;
   size?: number;
@@ -86,7 +87,19 @@ const CircularMetric: React.FC<CircularMetricProps> = memo(({
       
       {/* Content overlay */}
       <View style={styles.content}>
-        <Text style={styles.icon}>{icon}</Text>
+        {typeof icon === 'string' && icon.length === 1 ? (
+          // Legacy emoji support
+          <Text style={styles.icon}>{icon}</Text>
+        ) : (
+          // SF Symbol support - monochrome, max 24pt, regular weight, aligned with baseline
+          <SFIcon 
+            name={icon as SFIconName} 
+            size={Math.min(size * 0.15, 24)} 
+            color={HEALTH_COLORS.text.primary}
+            weight="regular"
+            baselineAlign={true}
+          />
+        )}
         <Text style={styles.value}>{value}</Text>
         <Text style={styles.unit}>{unit}</Text>
         <Text style={styles.title}>{title}</Text>

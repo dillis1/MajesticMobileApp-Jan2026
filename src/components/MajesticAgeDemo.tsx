@@ -80,7 +80,7 @@ export const MajesticAgeDemo: React.FC<MajesticAgeDemoProps> = ({ onPress }) => 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#0A0A0A',
+    backgroundColor: HEALTH_COLORS.background,
     padding: 20,
     alignItems: 'center',
   },
@@ -137,8 +137,10 @@ const styles = StyleSheet.create({
     borderRadius: 8,
   },
   buttonText: {
-    color: '#000',
+    color: '#FFFFFF',
     fontSize: 16,
     fontWeight: '600',
   },
 });
+
+

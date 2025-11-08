@@ -3,6 +3,7 @@ import { View, Text, StyleSheet } from 'react-native';
 import { HEALTH_COLORS } from '../../constants/healthConstants';
 import { MetricCalculationService } from '../../services/MetricCalculationService';
 import MetricCard from './MetricCard';
+import SFIcon from '../ui/SFIcon';
 
 interface SecondaryMetricsProps {
   heartRate: number;
@@ -21,7 +22,7 @@ const SecondaryMetrics: React.FC<SecondaryMetricsProps> = memo(({ heartRate, ste
           title="Heart Rate"
           value={heartRate.toString()}
           unit="bpm"
-          icon="❤️"
+          icon="heart.fill"
           type="card"
           color="heart"
         />
@@ -30,7 +31,7 @@ const SecondaryMetrics: React.FC<SecondaryMetricsProps> = memo(({ heartRate, ste
           title="Steps"
           value={MetricCalculationService.formatLargeNumber(steps)}
           unit="steps"
-          icon="👟"
+          icon="shoe.fill"
           type="card"
           color="activity"
         />
@@ -39,7 +40,7 @@ const SecondaryMetrics: React.FC<SecondaryMetricsProps> = memo(({ heartRate, ste
           title="Calories"
           value={MetricCalculationService.formatLargeNumber(calories)}
           unit="kcal"
-          icon="🔥"
+          icon="flame.fill"
           type="card"
           color="energy"
         />

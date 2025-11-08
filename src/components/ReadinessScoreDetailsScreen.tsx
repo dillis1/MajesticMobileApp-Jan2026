@@ -9,6 +9,8 @@ import {
   Dimensions,
 } from 'react-native';
 import { HEALTH_COLORS } from '../constants/healthConstants';
+import Button from './ui/Button';
+import { ListSection, ListItem } from './ui/List';
 import { ReadinessData, ReadinessComponents } from '../types/health';
 import { calculateReadiness, clamp } from '../services/ReadinessService';
 
@@ -150,6 +152,36 @@ const ReadinessScoreDetailsScreen: React.FC<ReadinessScoreDetailsScreenProps> = 
     return value.toFixed(decimals);
   };
 
+  const getTemperaturePenaltyDescription = (deltaT: number): string => {
+    if (deltaT >= 0.20 && deltaT < 0.50) return '-5 (mild fever)';
+    if (deltaT >= 0.50 && deltaT <= 1.0) return '-10 (moderate fever)';
+    if (deltaT > 1.0) return '-15 (high fever)';
+    return '0 (normal)';
+  };
+
+  const getAcuteActivityDescription = (metYesterday: number, load60Avg: number): string => {
+    if (metYesterday >= 2.0 * load60Avg) return '-5 (overtraining)';
+    if (metYesterday >= 1.5 * load60Avg) return '-3 (high load)';
+    if (metYesterday >= 1.25 * load60Avg) return '-1 (moderate)';
+    return '0 (normal)';
+  };
+
+  const getTTNScoreDescription = (ttn: number, ttnBase: number): string => {
+    if (ttn <= ttnBase - 0.5) return '100 (optimal)';
+    if (ttn <= ttnBase) return '100 - 50 × ((TTN - (TTN_base - 0.5)) / 0.5)';
+    if (ttn <= ttnBase + 2.0) return '75 - 50 × ((TTN - TTN_base) / 2.0)';
+    return '0 (too high)';
+  };
+
+  const getSleepBalanceDescription = (r_s: number): string => {
+    if (r_s >= 1.05) return '100 (excellent)';
+    if (r_s >= 1.00) return `75 + 500 × (${formatValue(r_s)} - 1.00)`;
+    if (r_s >= 0.95) return `60 + 300 × (${formatValue(r_s)} - 0.95)`;
+    if (r_s >= 0.90) return `30 + 600 × (${formatValue(r_s)} - 0.90)`;
+    if (r_s >= 0.80) return `10 + 200 × (${formatValue(r_s)} - 0.80)`;
+    return '0 (insufficient)';
+  };
+
   return (
     <Modal
       visible={visible}
@@ -159,11 +191,8 @@ const ReadinessScoreDetailsScreen: React.FC<ReadinessScoreDetailsScreenProps> = 
       <View style={styles.container}>
         {/* Header */}
         <View style={styles.header}>
-          <TouchableOpacity onPress={onClose} style={styles.closeButton}>
-            <Text style={styles.closeButtonText}>✕</Text>
-          </TouchableOpacity>
           <Text style={styles.title}>Readiness Score Details</Text>
-          <View style={styles.placeholder} />
+          <Button title="Done" variant="secondary" onPress={onClose} />
         </View>
 
         <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
@@ -187,46 +216,33 @@ const ReadinessScoreDetailsScreen: React.FC<ReadinessScoreDetailsScreenProps> = 
           {/* Input Data */}
           <View style={styles.section}>
             <Text style={styles.sectionTitle}>Input Data</Text>
-            <View style={styles.dataGrid}>
-              <View style={styles.dataItem}>
-                <Text style={styles.dataLabel}>RHR (min)</Text>
-                <Text style={styles.dataValue}>{formatValue(readinessData.RHR_min)} bpm</Text>
-              </View>
-              <View style={styles.dataItem}>
-                <Text style={styles.dataLabel}>RHR Base</Text>
-                <Text style={styles.dataValue}>{formatValue(readinessData.RHR_min_base)} bpm</Text>
-              </View>
-              <View style={styles.dataItem}>
-                <Text style={styles.dataLabel}>TTN</Text>
-                <Text style={styles.dataValue}>{formatValue(readinessData.TTN)} hrs</Text>
-              </View>
-              <View style={styles.dataItem}>
-                <Text style={styles.dataLabel}>TTN Base</Text>
-                <Text style={styles.dataValue}>{formatValue(readinessData.TTN_base)} hrs</Text>
-              </View>
-              <View style={styles.dataItem}>
-                <Text style={styles.dataLabel}>RMSSD</Text>
-                <Text style={styles.dataValue}>{formatValue(readinessData.RMSSD)} ms</Text>
-              </View>
-              <View style={styles.dataItem}>
-                <Text style={styles.dataLabel}>RMSSD Base</Text>
-                <Text style={styles.dataValue}>{formatValue(readinessData.RMSSD_base)} ms</Text>
-              </View>
-              <View style={styles.dataItem}>
-                <Text style={styles.dataLabel}>Sleep (14d)</Text>
-                <Text style={styles.dataValue}>{formatValue(readinessData.sleep14)} hrs</Text>
-              </View>
-              <View style={styles.dataItem}>
-                <Text style={styles.dataLabel}>Sleep (60d median)</Text>
-                <Text style={styles.dataValue}>{formatValue(readinessData.sleep60_median)} hrs</Text>
-              </View>
-            </View>
+            <ListSection>
+              <ListItem label="RHR (min)" value={`${formatValue(readinessData.RHR_min)} bpm`} />
+              <ListItem label="RHR Base" value={`${formatValue(readinessData.RHR_min_base)} bpm`} />
+              <ListItem label="TTN" value={`${formatValue(readinessData.TTN)} hrs`} />
+              <ListItem label="TTN Base" value={`${formatValue(readinessData.TTN_base)} hrs`} />
+              <ListItem label="RMSSD" value={`${formatValue(readinessData.RMSSD)} ms`} />
+              <ListItem label="RMSSD Base" value={`${formatValue(readinessData.RMSSD_base)} ms`} />
+              <ListItem label="Sleep (14d)" value={`${formatValue(readinessData.sleep14)} hrs`} />
+              <ListItem label="Sleep (60d median)" value={`${formatValue(readinessData.sleep60_median)} hrs`} />
+            </ListSection>
           </View>
 
           {/* Calculation Breakdown */}
           <View style={styles.section}>
             <Text style={styles.sectionTitle}>Calculation Breakdown</Text>
+
+            {/* Summary (iOS-style grouped list) */}
+            <ListSection>
+              <ListItem label="Recovery Sub" value={`${formatValue(calculation.Recovery_sub)}`} />
+              <ListItem label="Sleep Balance" value={`${formatValue(calculation.SleepBalance)}`} />
+              <ListItem label="Activity Balance" value={`${formatValue(calculation.ActivityBalance)}`} />
+              <ListItem label="Acute Activity" value={`${calculation.AcuteActivity >= 0 ? '+' : ''}${calculation.AcuteActivity}`} />
+              <ListItem label="Temperature Penalty" value={`-${calculation.TempPenalty}`} />
+              <ListItem label="Final Score" value={`${calculation.final}`} />
+            </ListSection>
             
+            {/* Detailed Steps */}
             {/* Recovery Component */}
             <View style={styles.componentSection}>
               <Text style={styles.componentSectionTitle}>Recovery (45% weight)</Text>
@@ -255,9 +271,7 @@ const ReadinessScoreDetailsScreen: React.FC<ReadinessScoreDetailsScreenProps> = 
                 <View style={styles.calculationLeft}>
                   <Text style={styles.calculationLabel}>TTN Score</Text>
                   <Text style={styles.calculationFormula}>
-                    {readinessData.TTN <= readinessData.TTN_base - 0.5 ? '100 (optimal)' :
-                     readinessData.TTN <= readinessData.TTN_base ? '100 - 50 × ((TTN - (TTN_base - 0.5)) / 0.5)' :
-                     readinessData.TTN <= readinessData.TTN_base + 2.0 ? '75 - 50 × ((TTN - TTN_base) / 2.0)' : '0 (too high)'}
+                    {getTTNScoreDescription(readinessData.TTN, readinessData.TTN_base)}
                   </Text>
                   <Text style={styles.calculationDetail}>
                     Time to heart rate nadir
@@ -376,11 +390,7 @@ const ReadinessScoreDetailsScreen: React.FC<ReadinessScoreDetailsScreenProps> = 
                 <View style={styles.calculationLeft}>
                   <Text style={styles.calculationLabel}>Sleep Balance</Text>
                   <Text style={styles.calculationFormula}>
-                    {calculation.r_s >= 1.05 ? '100 (excellent)' :
-                     calculation.r_s >= 1.00 ? `75 + 500 × (${formatValue(calculation.r_s)} - 1.00)` :
-                     calculation.r_s >= 0.95 ? `60 + 300 × (${formatValue(calculation.r_s)} - 0.95)` :
-                     calculation.r_s >= 0.90 ? `30 + 600 × (${formatValue(calculation.r_s)} - 0.90)` :
-                     calculation.r_s >= 0.80 ? `10 + 200 × (${formatValue(calculation.r_s)} - 0.80)` : '0 (insufficient)'}
+                    {getSleepBalanceDescription(calculation.r_s)}
                   </Text>
                 </View>
                 <Text style={[
@@ -432,9 +442,7 @@ const ReadinessScoreDetailsScreen: React.FC<ReadinessScoreDetailsScreenProps> = 
                 <View style={styles.calculationLeft}>
                   <Text style={styles.calculationLabel}>Acute Activity</Text>
                   <Text style={styles.calculationFormula}>
-                    {readinessData.metYesterday >= 2.0 * readinessData.load60_avg ? '-5 (overtraining)' :
-                     readinessData.metYesterday >= 1.5 * readinessData.load60_avg ? '-3 (high load)' :
-                     readinessData.metYesterday >= 1.25 * readinessData.load60_avg ? '-1 (moderate)' : '0 (normal)'}
+                    {getAcuteActivityDescription(readinessData.metYesterday, readinessData.load60_avg)}
                   </Text>
                   <Text style={styles.calculationDetail}>
                     Yesterday: {formatValue(readinessData.metYesterday)} vs avg: {formatValue(readinessData.load60_avg)}
@@ -452,9 +460,7 @@ const ReadinessScoreDetailsScreen: React.FC<ReadinessScoreDetailsScreenProps> = 
                 <View style={styles.calculationLeft}>
                   <Text style={styles.calculationLabel}>Temperature Penalty</Text>
                   <Text style={styles.calculationFormula}>
-                    {calculation.DeltaT >= 0.20 && calculation.DeltaT < 0.50 ? '-5 (mild fever)' :
-                     calculation.DeltaT >= 0.50 && calculation.DeltaT <= 1.0 ? '-10 (moderate fever)' :
-                     calculation.DeltaT > 1.0 ? '-15 (high fever)' : '0 (normal)'}
+                    {getTemperaturePenaltyDescription(calculation.DeltaT)}
                   </Text>
                   <Text style={styles.calculationDetail}>
                     ΔT: {formatValue(calculation.DeltaT)}°C ({formatValue(readinessData.tempNight)}°C - {formatValue(readinessData.tempBase)}°C)
@@ -605,7 +611,7 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   sampleDataBadge: {
-    backgroundColor: '#FFB800',
+    backgroundColor: HEALTH_COLORS.warning,
     paddingHorizontal: 12,
     paddingVertical: 4,
     borderRadius: 12,

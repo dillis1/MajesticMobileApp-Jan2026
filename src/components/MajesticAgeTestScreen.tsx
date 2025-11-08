@@ -3,6 +3,7 @@
 
 import React, { useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Alert } from 'react-native';
+import Button from './ui/Button';
 import { useMajesticAge } from '../hooks/useMajesticAge';
 import { HEALTH_COLORS } from '../constants/healthConstants';
 
@@ -59,12 +60,12 @@ export const MajesticAgeTestScreen: React.FC = () => {
         
         <View style={styles.inputRow}>
           <Text style={styles.label}>Age:</Text>
-          <TouchableOpacity
-            style={styles.ageButton}
+          <Button
+            title={testAge}
+            variant="secondary"
             onPress={() => setTestAge(testAge === '35' ? '25' : '35')}
-          >
-            <Text style={styles.ageButtonText}>{testAge}</Text>
-          </TouchableOpacity>
+            style={{ flex: 0 }}
+          />
         </View>
 
         <View style={styles.inputRow}>
@@ -89,15 +90,13 @@ export const MajesticAgeTestScreen: React.FC = () => {
           </View>
         </View>
 
-        <TouchableOpacity 
-          style={[styles.calculateButton, loading && styles.calculateButtonDisabled]}
+        <Button 
+          title={loading ? 'Calculating...' : 'Calculate Majestic Age'}
           onPress={handleCalculate}
           disabled={loading}
-        >
-          <Text style={styles.calculateButtonText}>
-            {loading ? 'Calculating...' : 'Calculate Majestic Age'}
-          </Text>
-        </TouchableOpacity>
+          variant="primary"
+          style={{ marginTop: 8 }}
+        />
       </View>
 
       {/* Results Section */}
@@ -219,7 +218,7 @@ const styles = StyleSheet.create({
     borderRadius: 6,
   },
   ageButtonText: {
-    color: '#000',
+    color: '#FFFFFF',
     fontSize: 16,
     fontWeight: '600',
   },
@@ -244,7 +243,7 @@ const styles = StyleSheet.create({
     color: HEALTH_COLORS.text.secondary,
   },
   sexButtonTextActive: {
-    color: '#000',
+    color: '#FFFFFF',
     fontWeight: '600',
   },
   calculateButton: {
@@ -258,7 +257,7 @@ const styles = StyleSheet.create({
     opacity: 0.6,
   },
   calculateButtonText: {
-    color: '#000',
+    color: '#FFFFFF',
     fontSize: 16,
     fontWeight: '600',
   },
@@ -338,3 +337,5 @@ const styles = StyleSheet.create({
     lineHeight: 20,
   },
 });
+
+

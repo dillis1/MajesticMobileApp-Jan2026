@@ -138,6 +138,17 @@ const StabilityMetricScreen: React.FC<StabilityMetricScreenProps> = ({
     }
   };
 
+  const getItemDescription = (label: string): string => {
+    if (label === 'HRV Variability') return 'Higher variability = less stable';
+    if (label === 'RHR Variability') return 'Higher variability = less stable';
+    if (label === 'Sleep Efficiency') return 'Higher variability = less stable';
+    if (label === 'Sleep Timing') return 'Higher variability = less stable';
+    if (label === 'Week-to-Week Swing') return 'Higher swing = less stable';
+    if (label === 'Out-of-Range Nights') return 'More out-of-range nights = less stable';
+    if (label === 'Multi-Signal Disruptions') return 'More disruptions = less stable';
+    return '';
+  };
+
   return (
     <Modal
       visible={visible}
@@ -271,13 +282,7 @@ const StabilityMetricScreen: React.FC<StabilityMetricScreenProps> = ({
                     Weight: {item.weight}
                   </Text>
                   <Text style={styles.calculationDetail}>
-                    {item.label === 'HRV Variability' && 'Higher variability = less stable'}
-                    {item.label === 'RHR Variability' && 'Higher variability = less stable'}
-                    {item.label === 'Sleep Efficiency' && 'Higher variability = less stable'}
-                    {item.label === 'Sleep Timing' && 'Higher variability = less stable'}
-                    {item.label === 'Week-to-Week Swing' && 'Higher swing = less stable'}
-                    {item.label === 'Out-of-Range Nights' && 'More out-of-range nights = less stable'}
-                    {item.label === 'Multi-Signal Disruptions' && 'More disruptions = less stable'}
+                    {getItemDescription(item.label)}
                   </Text>
                 </View>
                 <View style={styles.calculationRight}>

@@ -355,6 +355,19 @@ class HealthKitService {
         return;
       }
 
+      // If not initialized, attempt a best-effort initialization with app defaults
+      if (!this.isInitialized) {
+        try {
+          // Lazy import to avoid circular dependencies
+          const { HEALTH_PERMISSIONS } = require('../constants/healthConstants');
+          this.initialize(HEALTH_PERMISSIONS).then(() => {
+            // no-op; we'll proceed with the request regardless of init result
+          });
+        } catch (e) {
+          // Proceed; we'll rely on error parsing below
+        }
+      }
+
       const options = {
         startDate: new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString(),
         endDate: new Date().toISOString(),

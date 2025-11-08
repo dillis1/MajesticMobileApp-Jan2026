@@ -117,6 +117,27 @@ const TrainingLoadScoreDetailsScreen: React.FC<TrainingLoadScoreDetailsScreenPro
             {getDataQualityBadge()}
           </View>
 
+          {/* Contributors Section */}
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>Contributors</Text>
+            <View style={styles.contributorsContainer}>
+              <View style={[styles.contributorItem, styles.contributorItemFirst]}>
+                <Text style={styles.contributorLabel}>Total Load (7 days)</Text>
+                <Text style={styles.contributorValue}>{Math.round(acuteLoad).toLocaleString()}</Text>
+              </View>
+              <View style={styles.contributorItem}>
+                <Text style={styles.contributorLabel}>Balance (x your usual level)</Text>
+                <Text style={styles.contributorValue}>{loadRatio.toFixed(2)}x</Text>
+              </View>
+              <View style={[styles.contributorItem, styles.contributorItemLast]}>
+                <Text style={styles.contributorLabel}>Training Mix</Text>
+                <Text style={styles.contributorValue}>
+                  {Math.round(loadFocus.lowAerobicPct)}% Low • {Math.round(loadFocus.highAerobicPct)}% High • {Math.round(loadFocus.anaerobicPct)}% Anaerobic
+                </Text>
+              </View>
+            </View>
+          </View>
+
           {/* Input Data */}
           <View style={styles.section}>
             <Text style={styles.sectionTitle}>Training Load Metrics</Text>
@@ -492,6 +513,40 @@ const styles = StyleSheet.create({
     color: HEALTH_COLORS.text.primary,
     marginBottom: 8,
     lineHeight: 20,
+  },
+  contributorsContainer: {
+    backgroundColor: HEALTH_COLORS.cardBackground,
+    padding: 16,
+    borderRadius: 12,
+  },
+  contributorItem: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: HEALTH_COLORS.cardBorder,
+  },
+  contributorItemFirst: {
+    paddingTop: 0,
+  },
+  contributorItemLast: {
+    borderBottomWidth: 0,
+    paddingBottom: 0,
+  },
+  contributorLabel: {
+    fontSize: 14,
+    fontWeight: '500',
+    color: HEALTH_COLORS.text.secondary,
+    flex: 1,
+    marginRight: 16,
+  },
+  contributorValue: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: HEALTH_COLORS.text.primary,
+    textAlign: 'right',
+    flex: 1,
   },
 });
 

@@ -9,6 +9,7 @@ import {
   Dimensions,
 } from 'react-native';
 import { HEALTH_COLORS } from '../constants/healthConstants';
+import { ListSection, ListItem } from './ui/List';
 import { FitnessData, FitnessBand } from '../types/health';
 
 interface FitnessDetailsScreenProps {
@@ -49,15 +50,15 @@ const FitnessDetailsScreen: React.FC<FitnessDetailsScreenProps> = ({
   const getStatusColor = (status: string) => {
     switch (status) {
       case 'stable':
-        return '#00FF88';
+        return HEALTH_COLORS.success;
       case 'provisional':
-        return '#FFB800';
+        return HEALTH_COLORS.warning;
       case 'collecting':
-        return '#8E8E93';
+        return HEALTH_COLORS.text.secondary;
       case 'frozen_due_to_gap':
-        return '#FF3B30';
+        return HEALTH_COLORS.error;
       default:
-        return '#8E8E93';
+        return HEALTH_COLORS.text.secondary;
     }
   };
 
@@ -152,24 +153,12 @@ const FitnessDetailsScreen: React.FC<FitnessDetailsScreenProps> = ({
           {/* Input Data */}
           <View style={styles.section}>
             <Text style={styles.sectionTitle}>Input Data</Text>
-            <View style={styles.dataGrid}>
-              <View style={styles.dataItem}>
-                <Text style={styles.dataLabel}>VO₂ max</Text>
-                <Text style={styles.dataValue}>{formatValue(vo2MaxSmoothed)} ml/kg/min</Text>
-              </View>
-              <View style={styles.dataItem}>
-                <Text style={styles.dataLabel}>ACSM Percentile</Text>
-                <Text style={styles.dataValue}>{Math.round(acsmPercentile)}th</Text>
-              </View>
-              <View style={styles.dataItem}>
-                <Text style={styles.dataLabel}>30-day Samples</Text>
-                <Text style={styles.dataValue}>{validSamples30d}</Text>
-              </View>
-              <View style={styles.dataItem}>
-                <Text style={styles.dataLabel}>90-day Samples</Text>
-                <Text style={styles.dataValue}>{validSamples90d}</Text>
-              </View>
-            </View>
+            <ListSection>
+              <ListItem label="VO₂ max" value={`${formatValue(vo2MaxSmoothed)} ml/kg/min`} />
+              <ListItem label="ACSM Percentile" value={`${Math.round(acsmPercentile)}th`} />
+              <ListItem label="30-day Samples" value={`${validSamples30d}`} />
+              <ListItem label="90-day Samples" value={`${validSamples90d}`} />
+            </ListSection>
           </View>
 
           {/* Calculation Breakdown */}
@@ -399,7 +388,7 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   realDataBadge: {
-    backgroundColor: '#00FF88',
+    backgroundColor: HEALTH_COLORS.success,
     paddingHorizontal: 12,
     paddingVertical: 4,
     borderRadius: 12,
@@ -410,7 +399,7 @@ const styles = StyleSheet.create({
     color: '#000',
   },
   sampleDataBadge: {
-    backgroundColor: '#FFB800',
+    backgroundColor: HEALTH_COLORS.warning,
     paddingHorizontal: 12,
     paddingVertical: 4,
     borderRadius: 12,

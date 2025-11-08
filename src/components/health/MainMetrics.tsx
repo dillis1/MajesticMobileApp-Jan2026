@@ -1,5 +1,5 @@
 import React, { memo, useCallback } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Animated } from 'react-native';
 import { useMetricCalculations } from '../../hooks/useMetricCalculations';
 import { HEALTH_COLORS } from '../../constants/healthConstants';
 import { TrainingLoadMetrics } from '../../types/trainingLoad';
@@ -24,9 +24,10 @@ interface MainMetricsProps {
   onFitnessPress?: () => void;
   onMajesticAgePress?: () => void;
   isReadinessDataLoaded?: boolean;
+  scrollY?: Animated.Value;
 }
 
-const MainMetrics: React.FC<MainMetricsProps> = memo(({ recovery, strain, sleep, readiness, stressScore, stabilityScore, fitnessScore, trainingLoadMetrics, majesticAge, chronologicalAge, onStressPress, onReadinessPress, onSleepPress, onStabilityPress, onTrainingLoadPress, onFitnessPress, onMajesticAgePress, isReadinessDataLoaded = false }) => {
+const MainMetrics: React.FC<MainMetricsProps> = memo(({ recovery, strain, sleep, readiness, stressScore, stabilityScore, fitnessScore, trainingLoadMetrics, majesticAge, chronologicalAge, onStressPress, onReadinessPress, onSleepPress, onStabilityPress, onTrainingLoadPress, onFitnessPress, onMajesticAgePress, isReadinessDataLoaded = false, scrollY }) => {
   const { calculations, strainProgress, sleepProgress } = useMetricCalculations({
     recovery,
     strain,
@@ -89,18 +90,30 @@ const MainMetrics: React.FC<MainMetricsProps> = memo(({ recovery, strain, sleep,
     onMajesticAgePress?.();
   }, [onMajesticAgePress]);
 
+  // Hide title when scrolling
+  const titleOpacity = scrollY
+    ? scrollY.interpolate({
+        inputRange: [0, 50],
+        outputRange: [1, 0],
+        extrapolate: 'clamp',
+      })
+    : 1;
+
+  // Make rings smaller when scrolling using scale transform
+  const ringScale = scrollY
+    ? scrollY.interpolate({
+        inputRange: [0, 50],
+        outputRange: [1, 0.77], // Scale from 100% to 77% (130 -> 100)
+        extrapolate: 'clamp',
+      })
+    : 1;
+
   return (
     <View style={styles.container}>
       <View style={styles.headerContainer}>
-        <Text style={styles.sectionTitle}>Today's Metrics</Text>
-        {!majesticAge && !chronologicalAge && (
-          <TouchableOpacity 
-            style={styles.majesticAgeButton}
-            onPress={onMajesticAgePress}
-          >
-            <Text style={styles.majesticAgeButtonText}>🧬 Test Majestic Age</Text>
-          </TouchableOpacity>
-        )}
+        <Animated.Text style={[styles.sectionTitle, { opacity: titleOpacity }]}>
+          Today's Metrics
+        </Animated.Text>
       </View>
       
       <ScrollView 
@@ -114,45 +127,51 @@ const MainMetrics: React.FC<MainMetricsProps> = memo(({ recovery, strain, sleep,
           onPress={handleReadinessPress}
           activeOpacity={0.7}
         >
-          <CircularMetric
-            title="Readiness"
-            value={readiness.toString()}
-            unit="%"
-            icon="🎯"
-            progress={readiness}
-            color="readiness"
-            size={160}
-          />
+          <Animated.View style={{ transform: [{ scale: ringScale }] }}>
+            <CircularMetric
+              title="Readiness"
+              value={readiness.toString()}
+              unit="%"
+              icon="target"
+              progress={readiness}
+              color="readiness"
+              size={130}
+            />
+          </Animated.View>
           <Text style={[styles.statusText, { color: calculations.readiness.color }]}>
             {calculations.readiness.status}
           </Text>
         </TouchableOpacity>
 
         <View style={styles.metricContainer}>
-          <CircularMetric
-            title="Recovery"
-            value={recovery.toString()}
-            unit="%"
-            icon="🔄"
-            progress={recovery}
-            color="recovery"
-            size={160}
-          />
+          <Animated.View style={{ transform: [{ scale: ringScale }] }}>
+            <CircularMetric
+              title="Recovery"
+              value={recovery.toString()}
+              unit="%"
+              icon="arrow.clockwise"
+              progress={recovery}
+              color="recovery"
+              size={130}
+            />
+          </Animated.View>
           <Text style={[styles.statusText, { color: calculations.recovery.color }]}>
             {calculations.recovery.status}
           </Text>
         </View>
 
         <View style={styles.metricContainer}>
-          <CircularMetric
-            title="Strain"
-            value={strain.toString()}
-            unit="/21"
-            icon="⚡"
-            progress={strainProgress}
-            color="strain"
-            size={160}
-          />
+          <Animated.View style={{ transform: [{ scale: ringScale }] }}>
+            <CircularMetric
+              title="Strain"
+              value={strain.toString()}
+              unit="/21"
+              icon="bolt.fill"
+              progress={strainProgress}
+              color="strain"
+              size={130}
+            />
+          </Animated.View>
           <Text style={[styles.statusText, { color: calculations.strain.color }]}>
             {calculations.strain.status}
           </Text>
@@ -163,15 +182,17 @@ const MainMetrics: React.FC<MainMetricsProps> = memo(({ recovery, strain, sleep,
           onPress={handleSleepPress}
           activeOpacity={0.7}
         >
-          <CircularMetric
-            title="Sleep"
-            value={sleep.toFixed(1)}
-            unit="hrs"
-            icon="😴"
-            progress={sleepProgress}
-            color="sleep"
-            size={160}
-          />
+          <Animated.View style={{ transform: [{ scale: ringScale }] }}>
+            <CircularMetric
+              title="Sleep"
+              value={sleep.toFixed(1)}
+              unit="hrs"
+              icon="moon.zzz.fill"
+              progress={sleepProgress}
+              color="sleep"
+              size={130}
+            />
+          </Animated.View>
           <Text style={[styles.statusText, { color: calculations.sleep.color }]}>
             {calculations.sleep.status}
           </Text>
@@ -183,22 +204,24 @@ const MainMetrics: React.FC<MainMetricsProps> = memo(({ recovery, strain, sleep,
             onPress={handleStressPress}
             activeOpacity={0.7}
           >
-            <CircularMetric
-              title="Stress"
-              value={stressScore.toString()}
-              unit="%"
-              icon="🧠"
-              progress={stressScore}
-              color="stress"
-              size={160}
-            />
+            <Animated.View style={{ transform: [{ scale: ringScale }] }}>
+              <CircularMetric
+                title="Stress"
+                value={stressScore.toString()}
+                unit="%"
+                icon="brain.head.profile"
+                progress={stressScore}
+                color="stress"
+                size={130}
+              />
+            </Animated.View>
             <Text style={[styles.statusText, { color: calculations.stress.color }]}>
               {calculations.stress.status}
             </Text>
           </TouchableOpacity>
         )}
 
-        {stabilityScore !== undefined && stabilityScore > 0 && (
+        {stabilityScore !== undefined && (
           <TouchableOpacity 
             style={styles.metricContainer}
             onPress={() => {
@@ -207,15 +230,17 @@ const MainMetrics: React.FC<MainMetricsProps> = memo(({ recovery, strain, sleep,
             }}
             activeOpacity={0.7}
           >
-            <CircularMetric
-              title="Stability"
-              value={stabilityScore.toString()}
-              unit="%"
-              icon="📊"
-              progress={stabilityScore}
-              color="stability"
-              size={160}
-            />
+            <Animated.View style={{ transform: [{ scale: ringScale }] }}>
+              <CircularMetric
+                title="Stability"
+                value={stabilityScore.toString()}
+                unit="%"
+                icon="chart.bar.fill"
+                progress={stabilityScore}
+                color="stability"
+                size={130}
+              />
+            </Animated.View>
             <Text style={[styles.statusText, { color: HEALTH_COLORS.stability.stable }]}>
               Stable
             </Text>
@@ -228,15 +253,17 @@ const MainMetrics: React.FC<MainMetricsProps> = memo(({ recovery, strain, sleep,
             onPress={handleTrainingLoadPress}
             activeOpacity={0.7}
           >
-            <CircularMetric
-              title="Training Load"
-              value={trainingLoadMetrics.loadRatio.toFixed(1)}
-              unit="ratio"
-              icon="💪"
-              progress={Math.min(trainingLoadMetrics.loadRatio * 50, 100)}
-              color="training"
-              size={160}
-            />
+            <Animated.View style={{ transform: [{ scale: ringScale }] }}>
+              <CircularMetric
+                title="Training Load"
+                value={trainingLoadMetrics.loadRatio.toFixed(1)}
+                unit="ratio"
+                icon="dumbbell.fill"
+                progress={Math.min(trainingLoadMetrics.loadRatio * 50, 100)}
+                color="training"
+                size={130}
+              />
+            </Animated.View>
             <Text style={[styles.statusText, { color: getTrainingLoadColor(trainingLoadMetrics.loadRatio) }]}>
               {getTrainingLoadStatus(trainingLoadMetrics.loadRatio)}
             </Text>
@@ -249,15 +276,17 @@ const MainMetrics: React.FC<MainMetricsProps> = memo(({ recovery, strain, sleep,
             onPress={handleFitnessPress}
             activeOpacity={0.7}
           >
-            <CircularMetric
-              title="Fitness"
-              value={fitnessScore.toFixed(1)}
-              unit="%"
-              icon="🏃"
-              progress={fitnessScore}
-              color="fitness"
-              size={160}
-            />
+            <Animated.View style={{ transform: [{ scale: ringScale }] }}>
+              <CircularMetric
+                title="Fitness"
+                value={fitnessScore.toFixed(1)}
+                unit="%"
+                icon="figure.run"
+                progress={fitnessScore}
+                color="fitness"
+                size={130}
+              />
+            </Animated.View>
             <Text style={[styles.statusText, { color: HEALTH_COLORS.fitness.good }]}>
               Good
             </Text>
@@ -270,15 +299,17 @@ const MainMetrics: React.FC<MainMetricsProps> = memo(({ recovery, strain, sleep,
             onPress={handleMajesticAgePress}
             activeOpacity={0.7}
           >
-            <CircularMetric
-              title="Majestic Age"
-              value={majesticAge.toFixed(1)}
-              unit="years"
-              icon="🧬"
-              progress={Math.min(Math.max(majesticAge / chronologicalAge * 50, 0), 100)}
-              color="majesticAge"
-              size={160}
-            />
+            <Animated.View style={{ transform: [{ scale: ringScale }] }}>
+              <CircularMetric
+                title="Majestic Age"
+                value={majesticAge.toFixed(1)}
+                unit="years"
+                icon="dna"
+                progress={Math.min(Math.max(majesticAge / chronologicalAge * 50, 0), 100)}
+                color="majesticAge"
+                size={130}
+              />
+            </Animated.View>
             <Text style={[styles.statusText, { color: getMajesticAgeColor(majesticAge, chronologicalAge) }]}>
               {getMajesticAgeStatus(majesticAge, chronologicalAge)}
             </Text>
@@ -291,30 +322,20 @@ const MainMetrics: React.FC<MainMetricsProps> = memo(({ recovery, strain, sleep,
 
 const styles = StyleSheet.create({
   container: {
-    paddingVertical: 20,
+    paddingVertical: 0,
+    backgroundColor: 'transparent',
   },
   headerContainer: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     paddingHorizontal: 24,
-    marginBottom: 24,
+    marginBottom: 16,
   },
   sectionTitle: {
     fontSize: 20,
     fontWeight: '700',
     color: HEALTH_COLORS.text.primary,
-  },
-  majesticAgeButton: {
-    backgroundColor: HEALTH_COLORS.primary,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 6,
-  },
-  majesticAgeButtonText: {
-    color: '#000',
-    fontSize: 12,
-    fontWeight: '600',
   },
   scrollView: {
     height: 200,
@@ -326,7 +347,7 @@ const styles = StyleSheet.create({
   metricContainer: {
     alignItems: 'center',
     marginHorizontal: 20,
-    minWidth: 160,
+    minWidth: 130,
   },
   statusText: {
     fontSize: 12,

@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, Modal } from 'react-native';
+import Button from './ui/Button';
 import { HEALTH_COLORS } from '../constants/healthConstants';
 import AppsScreen from './AppsScreen';
 import SampleDataScreen from './SampleDataScreen';
@@ -16,10 +17,8 @@ const ProfileScreen: React.FC<ProfileScreenProps> = ({ onClose, onTrainingLoadSt
   return (
     <View style={styles.container}>
       <View style={styles.header}>
-        <TouchableOpacity onPress={onClose} style={styles.closeButton}>
-          <Text style={styles.closeButtonText}>✕</Text>
-        </TouchableOpacity>
         <Text style={styles.title}>Profile</Text>
+        <Button title="Done" variant="secondary" onPress={onClose} />
       </View>
       
       <View style={styles.content}>
@@ -140,14 +139,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     backgroundColor: HEALTH_COLORS.cardBackground,
     borderRadius: 12,
-    shadowColor: '#000',
-    shadowOffset: {
-      width: 0,
-      height: 1,
-    },
-    shadowOpacity: 0.05,
-    shadowRadius: 3,
-    elevation: 2,
     marginBottom: 12,
   },
   settingItemText: {

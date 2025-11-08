@@ -1,5 +1,5 @@
-import React, { useState, useEffect, useCallback } from 'react';
-import { ScrollView, StyleSheet, Modal, TouchableOpacity, Text, View } from 'react-native';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { ScrollView, StyleSheet, Modal, TouchableOpacity, Text, View, Animated } from 'react-native';
 import { useHealthDataConsolidated } from '../hooks/useHealthDataConsolidated';
 import { useTrainingLoad } from '../hooks/useTrainingLoad';
 import { useHealthStability } from '../hooks/useHealthStability';
@@ -16,6 +16,8 @@ import {
   RefreshButton,
   HealthFooter,
 } from './health';
+import MainMetrics from './health/MainMetrics';
+import SecondaryMetrics from './health/SecondaryMetrics';
 import ProfileScreen from './ProfileScreen';
 import StressScoreDetailsScreen from './StressScoreDetailsScreen';
 import ReadinessScoreDetailsScreen from './ReadinessScoreDetailsScreen';
@@ -24,6 +26,14 @@ import TrainingLoadScoreDetailsScreen from './TrainingLoadScoreDetailsScreen';
 import StabilityMetricScreen from './StabilityMetricScreen';
 import FitnessDetailsScreen from './FitnessDetailsScreen';
 import { MajesticAgeBreakdownScreen } from './MajesticAgeBreakdownScreen';
+import SleepScoreCard from './SleepScoreCard';
+import ReadinessScoreCard from './ReadinessScoreCard';
+import FitnessScoreCard from './FitnessScoreCard';
+import TrainingLoadScoreCard from './TrainingLoadScoreCard';
+import StressScoreCard from './StressScoreCard';
+import StrainScoreCard from './StrainScoreCard';
+import StabilityScoreCard from './StabilityScoreCard';
+import MajesticAgeScoreCard from './MajesticAgeScoreCard';
 
 interface HealthMetricsComponentProps {
   onUploadPress?: () => void;
@@ -107,11 +117,15 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
   const [showTrainingLoadDetails, setShowTrainingLoadDetails] = useState(false);
   const [showFitnessDetails, setShowFitnessDetails] = useState(false);
   const [showMajesticAgeDetails, setShowMajesticAgeDetails] = useState(false);
-  const [testMajesticAge, setTestMajesticAge] = useState(false);
+  const scrollY = useRef(new Animated.Value(0)).current;
   
   // Check if readiness sample data is loaded
   const readinessState = sampleDataService.getReadinessState();
   const isReadinessDataLoaded = readinessState.isReadinessLoaded;
+  const isReadinessRealData = !isReadinessDataLoaded;
+  
+  // Check if sleep score is using sample data
+  const isSleepScoreRealData = !sampleDataService.shouldUseSleepScoreSampleData();
 
   // Initialize training load when component mounts
   useEffect(() => {
@@ -122,6 +136,16 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
       });
     }
   }, [trainingLoadInitialized, initializeTrainingLoad]);
+
+  // Auto-calculate Majestic Age on mount if not already calculated
+  useEffect(() => {
+    if (!majesticAge && !chronologicalAge && !majesticAgeLoading) {
+      // Auto-calculate with default values (same as training load)
+      calculateMajesticAge(30, 'male').catch((error) => {
+        console.error('Failed to auto-calculate Majestic Age:', error);
+      });
+    }
+  }, [majesticAge, chronologicalAge, majesticAgeLoading, calculateMajesticAge]);
 
   // Combined refresh function that refreshes health data, training load, stability, and fitness data
   const handleRefresh = useCallback(async () => {
@@ -149,10 +173,26 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
 
   return (
     <>
-      <ScrollView style={styles.container} showsVerticalScrollIndicator={false}>
+      <ScrollView 
+        style={styles.container} 
+        showsVerticalScrollIndicator={false}
+        stickyHeaderIndices={[1]}
+        onScroll={Animated.event(
+          [{ nativeEvent: { contentOffset: { y: scrollY } } }],
+          { useNativeDriver: false }
+        )}
+        scrollEventThrottle={16}
+      >
         <HealthHeader onProfilePress={() => setShowProfile(true)} />
-        <MetricsGrid 
-          metrics={enhancedMetrics} 
+        <View style={styles.stickyMainMetrics}>
+          <MainMetrics 
+          recovery={enhancedMetrics?.recovery || 0}
+          strain={enhancedMetrics?.strain || 0}
+          sleep={enhancedMetrics?.sleep || 0}
+          readiness={enhancedMetrics?.readiness || 0}
+          stressScore={enhancedMetrics?.stressScore}
+          stabilityScore={enhancedMetrics?.stabilityScore}
+          fitnessScore={enhancedMetrics?.fitnessScore}
           trainingLoadMetrics={trainingLoadMetrics}
           majesticAge={majesticAge}
           chronologicalAge={chronologicalAge}
@@ -179,7 +219,16 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
             }
           }}
           isReadinessDataLoaded={isReadinessDataLoaded}
-        />
+          scrollY={scrollY}
+          />
+        </View>
+        {enhancedMetrics && (
+          <SecondaryMetrics
+            heartRate={enhancedMetrics.heartRate || 0}
+            steps={enhancedMetrics.steps || 0}
+            calories={enhancedMetrics.calories || 0}
+          />
+        )}
         {readinessComponents && metrics?.readiness && (
           <ReadinessBreakdown 
             readinessComponents={readinessComponents}
@@ -187,30 +236,99 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
           />
         )}
         
-        <RefreshButton onPress={handleRefresh} />
-        
-        {/* Test Majestic Age Button */}
-        {!majesticAge && !majesticAgeLoading && (
-          <View style={styles.testButtonContainer}>
-            <TouchableOpacity 
-              style={styles.testButton}
-              onPress={async () => {
-                setTestMajesticAge(true);
-                try {
-                  await calculateMajesticAge(35, 'male'); // Test with sample data
-                } catch (error) {
-                  console.error('Failed to calculate Majestic Age:', error);
-                } finally {
-                  setTestMajesticAge(false);
-                }
-              }}
-            >
-              <Text style={styles.testButtonText}>
-                {testMajesticAge ? 'Calculating...' : 'Test Majestic Age (35, Male)'}
-              </Text>
-            </TouchableOpacity>
+        {/* Rank 1: Sleep / Recharge */}
+        {sleepScoreComponents && (
+          <View style={styles.cardContainer}>
+            <SleepScoreCard 
+              sleepScoreComponents={sleepScoreComponents}
+              isRealData={isSleepScoreRealData}
+              onPress={() => setShowSleepDetails(true)}
+            />
           </View>
         )}
+        
+        {/* Rank 2: Readiness / Recovery Capacity */}
+        {readinessComponents && (
+          <View style={styles.cardContainer}>
+            <ReadinessScoreCard 
+              readinessComponents={readinessComponents}
+              isRealData={isReadinessRealData}
+              onPress={() => setShowReadinessDetails(true)}
+            />
+          </View>
+        )}
+        
+        {/* Rank 3: Stress */}
+        {stressData && stressData.stressScore !== undefined && (
+          <View style={styles.cardContainer}>
+            <StressScoreCard 
+              stressScore={stressData.stressScore}
+              isRealData={stressData.isRealData}
+              onPress={() => setShowStressDetails(true)}
+            />
+          </View>
+        )}
+        
+        {/* Health Stability Monitor - after Stress */}
+        {enhancedMetrics && (
+          <View style={styles.cardContainer}>
+            <StabilityScoreCard 
+              stabilityScore={enhancedMetrics.stabilityScore || 0}
+              stabilityBand={stabilityBand || 'Unknown'}
+              isRealData={true}
+              onPress={() => {
+                console.log('🔍 Setting showStabilityDetails to true');
+                setShowStabilityDetails(true);
+              }}
+            />
+          </View>
+        )}
+        
+        {/* Rank 5: Fitness */}
+        {fitnessScore !== undefined && fitnessScore > 0 && fitnessBand && (
+          <View style={styles.cardContainer}>
+            <FitnessScoreCard 
+              fitnessScore={fitnessScore}
+              fitnessBand={fitnessBand}
+              vo2Max={vo2MaxValue}
+              isRealData={fitnessIsRealData}
+              onPress={() => setShowFitnessDetails(true)}
+            />
+          </View>
+        )}
+        
+        {/* Rank 6: Majestic Age / Pace of Aging */}
+        {majesticAge !== null && chronologicalAge !== null && (
+          <View style={styles.cardContainer}>
+            <MajesticAgeScoreCard 
+              majesticAge={majesticAge}
+              chronologicalAge={chronologicalAge}
+              paceOfAging={paceOfAging}
+              isRealData={true}
+              onPress={() => setShowMajesticAgeDetails(true)}
+            />
+          </View>
+        )}
+        
+        {/* Rank 7: Training Load */}
+        {trainingLoadMetrics && (
+          <View style={styles.cardContainer}>
+            <TrainingLoadScoreCard 
+              trainingLoadMetrics={trainingLoadMetrics}
+              onPress={() => setShowTrainingLoadDetails(true)}
+            />
+          </View>
+        )}
+        
+        {metrics && metrics.strain !== undefined && metrics.strain > 0 && (
+          <View style={styles.cardContainer}>
+            <StrainScoreCard 
+              strainScore={metrics.strain}
+            />
+          </View>
+        )}
+        
+        <RefreshButton onPress={handleRefresh} />
         
         <HealthFooter onUploadPress={onUploadPress} />
       </ScrollView>
@@ -299,23 +417,13 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: HEALTH_COLORS.background,
   },
-  testButtonContainer: {
-    paddingHorizontal: 24,
-    paddingVertical: 16,
-    alignItems: 'center',
+  stickyMainMetrics: {
+    backgroundColor: HEALTH_COLORS.background,
+    paddingVertical: 8,
   },
-  testButton: {
-    backgroundColor: HEALTH_COLORS.primary,
+  cardContainer: {
     paddingHorizontal: 20,
-    paddingVertical: 12,
-    borderRadius: 8,
-    minWidth: 200,
-    alignItems: 'center',
-  },
-  testButtonText: {
-    color: '#000',
-    fontSize: 16,
-    fontWeight: '600',
+    paddingVertical: 8,
   },
 });
 

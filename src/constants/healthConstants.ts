@@ -116,73 +116,73 @@ export const HEALTH_PERMISSIONS = {
 } as const;
 
 export const HEALTH_COLORS = {
-  // Whoop-inspired dark theme
-  background: '#0A0A0A',
-  cardBackground: '#1A1A1A',
-  cardBorder: '#2A2A2A',
-  
-  // Primary colors
-  primary: '#00D4FF', // Whoop cyan
+  // Apple Developer Dark Mode aesthetic
+  background: '#1C1C1E', // --bg-primary
+  cardBackground: '#2C2C2E', // --bg-surface
+  cardBorder: '#3A3A3C', // subtle separation on dark surfaces
+
+  // Primary accent
+  primary: '#0A84FF', // --accent-blue
   secondary: '#FFFFFF',
-  
+
   // Status colors
-  success: '#00FF88', // Bright green
-  warning: '#FFB800', // Yellow
-  error: '#FF3B30', // Red
-  
+  success: '#30D158', // --success
+  warning: '#FFA50A', // --warning
+  error: '#FF453A',   // --error
+
   // Metric-specific colors
   recovery: {
-    high: '#00FF88', // Green
-    medium: '#FFB800', // Yellow
-    low: '#FF3B30', // Red
+    high: '#30D158', // Green
+    medium: '#FFA50A', // Yellow/Orange
+    low: '#FF453A', // Red
   },
   strain: {
-    high: '#FF3B30', // Red
-    medium: '#FFB800', // Yellow
-    low: '#00FF88', // Green
+    high: '#FF453A', // Red
+    medium: '#FFA50A', // Yellow/Orange
+    low: '#30D158', // Green
   },
-  sleep: '#00D4FF', // Cyan
+  sleep: '#0A84FF', // Blue accent for primary data
   readiness: {
-    high: '#00FF88', // Green
-    medium: '#00D4FF', // Cyan
-    low: '#FFB800', // Yellow
-    poor: '#FF3B30', // Red
+    high: '#30D158', // Green
+    medium: '#0A84FF', // Blue
+    low: '#FFA50A', // Yellow/Orange
+    poor: '#FF453A', // Red
   },
   stress: {
-    recovered: '#00FF88', // Green
-    calm: '#00D4FF', // Cyan
-    engaged: '#FFB800', // Yellow
-    stressed: '#FF3B30', // Red
+    recovered: '#30D158', // Green
+    calm: '#0A84FF', // Blue
+    engaged: '#FFA50A', // Yellow/Orange
+    stressed: '#FF453A', // Red
   },
   stability: {
-    stable: '#00FF88', // Green
-    watchlist: '#FFB800', // Yellow
-    variable: '#FF3B30', // Red
+    stable: '#30D158', // Green
+    watchlist: '#FFA50A', // Yellow/Orange
+    variable: '#FF453A', // Red
   },
   fitness: {
-    excellent: '#4ECDC4', // Teal
+    excellent: '#4ECDC4', // Desaturated teal for secondary visuals
     good: '#6BCF7F', // Green
     fair: '#FFD93D', // Yellow
     low: '#FF6B6B', // Red
   },
   majesticAge: {
     younger: '#4ECDC4', // Teal - younger than chronological age
-    same: '#00D4FF', // Cyan - same as chronological age
+    same: '#0A84FF', // Blue - same as chronological age
     older: '#FF6B6B', // Red - older than chronological age
   },
   
   // Text colors
   text: {
-    primary: '#FFFFFF',
-    secondary: '#8E8E93',
-    muted: '#48484A',
-    accent: '#00D4FF',
+    primary: '#FFFFFF', // --text-primary
+    secondary: '#A1A1A1', // --text-secondary
+    muted: '#5A5A5E', // disabled/muted
+    accent: '#0A84FF',
   },
   
   // Circular progress colors
   circular: {
-    background: '#2A2A2A',
-    progress: '#00D4FF',
+    background: '#3A3A3C',
+    progress: '#0A84FF',
     text: '#FFFFFF',
   },
 } as const;
