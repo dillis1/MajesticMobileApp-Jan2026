@@ -290,7 +290,7 @@
 					"-lc++",
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = app.majestichealth.individual.;
-				PRODUCT_NAME = majestic;
+				PRODUCT_NAME = "Majestic Health";
 				PROVISIONING_PROFILE_SPECIFIER = "";
 				"PROVISIONING_PROFILE_SPECIFIER[sdk=iphoneos*]" = "Majestic Health";
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
@@ -325,7 +325,7 @@
 					"-lc++",
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = app.majestichealth.individual.;
-				PRODUCT_NAME = majestic;
+				PRODUCT_NAME = "Majestic Health";
 				PROVISIONING_PROFILE_SPECIFIER = "";
 				"PROVISIONING_PROFILE_SPECIFIER[sdk=iphoneos*]" = "Majestic Health";
 				SWIFT_VERSION = 5.0;
