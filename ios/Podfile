@@ -14,7 +14,7 @@ if linkage != nil
   use_frameworks! :linkage => linkage.to_sym
 end
 
-target 'majestic' do
+target 'Majestic Health' do
   # Temporarily disable autolinking to fix CLI issue
   # config = use_native_modules!
 
@@ -22,7 +22,8 @@ target 'majestic' do
     :path => '../node_modules/react-native',
     # An absolute path to your application root.
     :app_path => "#{Pod::Config.instance.installation_root}/..",
-    :hermes_enabled => false
+    :hermes_enabled => false,
+    :new_arch_enabled => false
   )
   
   # Manually specify native modules
@@ -31,7 +32,6 @@ target 'majestic' do
   pod 'react-native-image-picker', :path => '../node_modules/react-native-image-picker'
   pod 'react-native-safe-area-context', :path => '../node_modules/react-native-safe-area-context'
   pod 'RNSVG', :path => '../node_modules/react-native-svg'
-
   post_install do |installer|
     # https://github.com/facebook/react-native/blob/main/packages/react-native/scripts/react_native_pods.rb#L197-L202
     react_native_post_install(
