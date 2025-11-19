@@ -72,7 +72,7 @@ const StabilityMonitorCard: React.FC<StabilityMonitorCardProps> = memo(({
     return `${validNights30d}/30 nights`;
   }, [validNights30d]);
 
-  const CardContent = (
+  const CardContent: React.FC = () => (
     <View style={styles.container}>
       <CircularMetric
         title="Stability"
@@ -139,14 +139,14 @@ const StabilityMonitorCard: React.FC<StabilityMonitorCardProps> = memo(({
         onPress={onPress}
         activeOpacity={0.7}
       >
-        {CardContent}
+        <CardContent />
       </TouchableOpacity>
     );
   }
 
   return (
     <View style={styles.metricContainer}>
-      {CardContent}
+      <CardContent />
     </View>
   );
 });

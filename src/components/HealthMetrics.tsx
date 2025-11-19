@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useRef, ReactNode } from 'react';
 import { ScrollView, StyleSheet, Modal, TouchableOpacity, Text, View, Animated } from 'react-native';
 import { useHealthDataConsolidated } from '../hooks/useHealthDataConsolidated';
 import { useTrainingLoad } from '../hooks/useTrainingLoad';
@@ -38,6 +38,50 @@ import MajesticAgeScoreCard from './MajesticAgeScoreCard';
 interface HealthMetricsComponentProps {
   onUploadPress?: () => void;
 }
+
+let reportedRawTextMessage: string | null = null;
+
+const reportRawText = (message: string) => {
+  if (!__DEV__) {
+    return;
+  }
+  if (reportedRawTextMessage === message) {
+    return;
+  }
+  reportedRawTextMessage = message;
+  setTimeout(() => {
+    reportedRawTextMessage = null;
+    throw new Error(message);
+  }, 0);
+};
+
+const logRawTextNodes = (children: ReactNode, path: string) => {
+  React.Children.forEach(children, (child, index) => {
+    const typeOfChild = typeof child;
+    if (typeOfChild === 'string' || typeOfChild === 'number') {
+      const text = String(child);
+      if (text.trim().length > 0) {
+        const message = `[raw-text] ${path}[${index}] -> "${text}"`;
+        reportRawText(message);
+      }
+    } else if (React.isValidElement(child) && child.props) {
+      const childType =
+        typeof child.type === 'string'
+          ? child.type
+          : child.type?.displayName || child.type?.name || 'Anonymous';
+      if (child.props.children) {
+        logRawTextNodes(child.props.children, `${path}/${childType}`);
+      }
+    }
+  });
+};
+
+const DebugRawTextGuard: React.FC<{ label: string; children: ReactNode }> = ({ label, children }) => {
+  if (__DEV__) {
+    logRawTextNodes(children, label);
+  }
+  return <>{children}</>;
+};
 
 const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploadPress }) => {
   
@@ -147,6 +191,16 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
     }
   }, [majesticAge, chronologicalAge, majesticAgeLoading, calculateMajesticAge]);
 
+  // Derived booleans to avoid accidentally rendering raw numbers as children
+  const readinessScoreValue =
+    typeof metrics?.readiness === 'number' ? metrics.readiness : null;
+  const shouldShowReadinessBreakdown =
+    Boolean(readinessComponents && readinessScoreValue !== null);
+  const shouldShowFitnessCard =
+    typeof fitnessScore === 'number' && fitnessScore > 0 && Boolean(fitnessBand);
+  const shouldShowStrainCard =
+    typeof metrics?.strain === 'number' && metrics.strain > 0;
+
   // Combined refresh function that refreshes health data, training load, stability, and fitness data
   const handleRefresh = useCallback(async () => {
     try {
@@ -175,162 +229,166 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
     <>
       <ScrollView 
         style={styles.container} 
+        contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
-        stickyHeaderIndices={[1]}
         onScroll={Animated.event(
           [{ nativeEvent: { contentOffset: { y: scrollY } } }],
           { useNativeDriver: false }
         )}
         scrollEventThrottle={16}
       >
-        <HealthHeader onProfilePress={() => setShowProfile(true)} />
-        <View style={styles.stickyMainMetrics}>
-          <MainMetrics 
-          recovery={enhancedMetrics?.recovery || 0}
-          strain={enhancedMetrics?.strain || 0}
-          sleep={enhancedMetrics?.sleep || 0}
-          readiness={enhancedMetrics?.readiness || 0}
-          stressScore={enhancedMetrics?.stressScore}
-          stabilityScore={enhancedMetrics?.stabilityScore}
-          fitnessScore={enhancedMetrics?.fitnessScore}
-          trainingLoadMetrics={trainingLoadMetrics}
-          majesticAge={majesticAge}
-          chronologicalAge={chronologicalAge}
-          onStressPress={() => setShowStressDetails(true)}
-          onReadinessPress={() => setShowReadinessDetails(true)}
-          onSleepPress={() => setShowSleepDetails(true)}
-          onStabilityPress={() => {
-            console.log('🔍 Setting showStabilityDetails to true');
-            setShowStabilityDetails(true);
-          }}
-          onTrainingLoadPress={() => setShowTrainingLoadDetails(true)}
-          onFitnessPress={() => setShowFitnessDetails(true)}
-          onMajesticAgePress={async () => {
-            if (majesticAge === null || chronologicalAge === null) {
-              // Calculate Majestic Age if not already calculated
-              try {
-                await calculateMajesticAge(35, 'male'); // Test with sample data
-              } catch (error) {
-                console.error('Failed to calculate Majestic Age:', error);
-              }
-            } else {
-              // Show breakdown screen if already calculated
-              setShowMajesticAgeDetails(true);
-            }
-          }}
-          isReadinessDataLoaded={isReadinessDataLoaded}
-          scrollY={scrollY}
-          />
-        </View>
-        {enhancedMetrics && (
-          <SecondaryMetrics
-            heartRate={enhancedMetrics.heartRate || 0}
-            steps={enhancedMetrics.steps || 0}
-            calories={enhancedMetrics.calories || 0}
-          />
-        )}
-        {readinessComponents && metrics?.readiness && (
-          <ReadinessBreakdown 
-            readinessComponents={readinessComponents}
-            readinessScore={metrics.readiness}
-          />
-        )}
-        
-        {/* Rank 1: Sleep / Recharge */}
-        {sleepScoreComponents && (
-          <View style={styles.cardContainer}>
-            <SleepScoreCard 
-              sleepScoreComponents={sleepScoreComponents}
-              isRealData={isSleepScoreRealData}
-              onPress={() => setShowSleepDetails(true)}
-            />
+        <DebugRawTextGuard label="HealthMetrics.ScrollView">
+          <View>
+            <HealthHeader onProfilePress={() => setShowProfile(true)} />
+            <View style={styles.stickyMainMetrics}>
+              <MainMetrics 
+                recovery={enhancedMetrics?.recovery || 0}
+                strain={enhancedMetrics?.strain || 0}
+                sleep={enhancedMetrics?.sleep || 0}
+                readiness={enhancedMetrics?.readiness || 0}
+                stressScore={enhancedMetrics?.stressScore}
+                stabilityScore={enhancedMetrics?.stabilityScore}
+                fitnessScore={enhancedMetrics?.fitnessScore}
+                trainingLoadMetrics={trainingLoadMetrics}
+                majesticAge={majesticAge}
+                chronologicalAge={chronologicalAge}
+                onStressPress={() => setShowStressDetails(true)}
+                onReadinessPress={() => setShowReadinessDetails(true)}
+                onSleepPress={() => setShowSleepDetails(true)}
+                onStabilityPress={() => {
+                  console.log('🔍 Setting showStabilityDetails to true');
+                  setShowStabilityDetails(true);
+                }}
+                onTrainingLoadPress={() => setShowTrainingLoadDetails(true)}
+                onFitnessPress={() => setShowFitnessDetails(true)}
+                onMajesticAgePress={async () => {
+                  if (majesticAge === null || chronologicalAge === null) {
+                    // Calculate Majestic Age if not already calculated
+                    try {
+                      await calculateMajesticAge(35, 'male'); // Test with sample data
+                    } catch (error) {
+                      console.error('Failed to calculate Majestic Age:', error);
+                    }
+                  } else {
+                    // Show breakdown screen if already calculated
+                    setShowMajesticAgeDetails(true);
+                  }
+                }}
+                isReadinessDataLoaded={isReadinessDataLoaded}
+                scrollY={scrollY}
+              />
+            </View>
+            {enhancedMetrics && (
+              <SecondaryMetrics
+                heartRate={enhancedMetrics.heartRate || 0}
+                steps={enhancedMetrics.steps || 0}
+                calories={enhancedMetrics.calories || 0}
+              />
+            )}
+            {shouldShowReadinessBreakdown ? (
+              <ReadinessBreakdown 
+                readinessComponents={readinessComponents!}
+                readinessScore={readinessScoreValue as number}
+              />
+            ) : null}
+          
+          {/* Rank 1: Sleep / Recharge */}
+            {sleepScoreComponents && (
+              <View style={styles.cardContainer}>
+                <SleepScoreCard 
+                  sleepScoreComponents={sleepScoreComponents}
+                  isRealData={isSleepScoreRealData}
+                  onPress={() => setShowSleepDetails(true)}
+                />
+              </View>
+            )}
+          
+          {/* Rank 2: Readiness / Recovery Capacity */}
+            {readinessComponents && (
+              <View style={styles.cardContainer}>
+                <ReadinessScoreCard 
+                  readinessComponents={readinessComponents}
+                  isRealData={isReadinessRealData}
+                  onPress={() => setShowReadinessDetails(true)}
+                />
+              </View>
+            )}
+          
+          {/* Rank 3: Stress */}
+            {stressData && stressData.stressScore !== undefined && (
+              <View style={styles.cardContainer}>
+                <StressScoreCard 
+                  stressScore={stressData.stressScore}
+                  isRealData={stressData.isRealData}
+                  onPress={() => setShowStressDetails(true)}
+                />
+              </View>
+            )}
+          
+          {/* Health Stability Monitor - after Stress */}
+            {enhancedMetrics && (
+              <View style={styles.cardContainer}>
+                <StabilityScoreCard 
+                  stabilityScore={enhancedMetrics.stabilityScore || 0}
+                  stabilityBand={stabilityBand || 'Unknown'}
+                  isRealData={true}
+                  onPress={() => {
+                    console.log('🔍 Setting showStabilityDetails to true');
+                    setShowStabilityDetails(true);
+                  }}
+                />
+              </View>
+            )}
+          
+          {/* Rank 5: Fitness */}
+            {shouldShowFitnessCard ? (
+              <View style={styles.cardContainer}>
+                <FitnessScoreCard 
+                  fitnessScore={fitnessScore as number}
+                  fitnessBand={fitnessBand!}
+                  vo2Max={vo2MaxValue}
+                  isRealData={fitnessIsRealData}
+                  onPress={() => setShowFitnessDetails(true)}
+                />
+              </View>
+            ) : null}
+          
+          {/* Rank 6: Majestic Age / Pace of Aging */}
+            {majesticAge !== null && chronologicalAge !== null && (
+              <View style={styles.cardContainer}>
+                <MajesticAgeScoreCard 
+                  majesticAge={majesticAge}
+                  chronologicalAge={chronologicalAge}
+                  paceOfAging={paceOfAging}
+                  isRealData={true}
+                  onPress={() => setShowMajesticAgeDetails(true)}
+                />
+              </View>
+            )}
+          
+          {/* Rank 7: Training Load */}
+            {trainingLoadMetrics && (
+              <View style={styles.cardContainer}>
+                <TrainingLoadScoreCard 
+                  trainingLoadMetrics={trainingLoadMetrics}
+                  onPress={() => setShowTrainingLoadDetails(true)}
+                />
+              </View>
+            )}
+          
+            {shouldShowStrainCard ? (
+              <View style={styles.cardContainer}>
+                <StrainScoreCard 
+                  strainScore={metrics?.strain ?? 0}
+                />
+              </View>
+            ) : null}
+          
+            <RefreshButton onPress={handleRefresh} />
+            
+            <HealthFooter onUploadPress={onUploadPress} />
           </View>
-        )}
-        
-        {/* Rank 2: Readiness / Recovery Capacity */}
-        {readinessComponents && (
-          <View style={styles.cardContainer}>
-            <ReadinessScoreCard 
-              readinessComponents={readinessComponents}
-              isRealData={isReadinessRealData}
-              onPress={() => setShowReadinessDetails(true)}
-            />
-          </View>
-        )}
-        
-        {/* Rank 3: Stress */}
-        {stressData && stressData.stressScore !== undefined && (
-          <View style={styles.cardContainer}>
-            <StressScoreCard 
-              stressScore={stressData.stressScore}
-              isRealData={stressData.isRealData}
-              onPress={() => setShowStressDetails(true)}
-            />
-          </View>
-        )}
-        
-        {/* Health Stability Monitor - after Stress */}
-        {enhancedMetrics && (
-          <View style={styles.cardContainer}>
-            <StabilityScoreCard 
-              stabilityScore={enhancedMetrics.stabilityScore || 0}
-              stabilityBand={stabilityBand || 'Unknown'}
-              isRealData={true}
-              onPress={() => {
-                console.log('🔍 Setting showStabilityDetails to true');
-                setShowStabilityDetails(true);
-              }}
-            />
-          </View>
-        )}
-        
-        {/* Rank 5: Fitness */}
-        {fitnessScore !== undefined && fitnessScore > 0 && fitnessBand && (
-          <View style={styles.cardContainer}>
-            <FitnessScoreCard 
-              fitnessScore={fitnessScore}
-              fitnessBand={fitnessBand}
-              vo2Max={vo2MaxValue}
-              isRealData={fitnessIsRealData}
-              onPress={() => setShowFitnessDetails(true)}
-            />
-          </View>
-        )}
-        
-        {/* Rank 6: Majestic Age / Pace of Aging */}
-        {majesticAge !== null && chronologicalAge !== null && (
-          <View style={styles.cardContainer}>
-            <MajesticAgeScoreCard 
-              majesticAge={majesticAge}
-              chronologicalAge={chronologicalAge}
-              paceOfAging={paceOfAging}
-              isRealData={true}
-              onPress={() => setShowMajesticAgeDetails(true)}
-            />
-          </View>
-        )}
-        
-        {/* Rank 7: Training Load */}
-        {trainingLoadMetrics && (
-          <View style={styles.cardContainer}>
-            <TrainingLoadScoreCard 
-              trainingLoadMetrics={trainingLoadMetrics}
-              onPress={() => setShowTrainingLoadDetails(true)}
-            />
-          </View>
-        )}
-        
-        {metrics && metrics.strain !== undefined && metrics.strain > 0 && (
-          <View style={styles.cardContainer}>
-            <StrainScoreCard 
-              strainScore={metrics.strain}
-            />
-          </View>
-        )}
-        
-        <RefreshButton onPress={handleRefresh} />
-        
-        <HealthFooter onUploadPress={onUploadPress} />
+        </DebugRawTextGuard>
       </ScrollView>
 
       <Modal
@@ -416,6 +474,9 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: HEALTH_COLORS.background,
+  },
+  scrollContent: {
+    flexGrow: 1,
   },
   stickyMainMetrics: {
     backgroundColor: HEALTH_COLORS.background,
