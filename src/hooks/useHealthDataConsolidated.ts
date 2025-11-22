@@ -1,16 +1,30 @@
 import { useState, useCallback, useEffect, useRef } from 'react';
 import { Alert } from 'react-native';
-import { HealthDataState, HealthMetrics, ReadinessComponents, SleepScoreComponents, StressScoreComponents, ReadinessData } from '../types/health';
+import { HealthDataState, HealthMetrics, SleepScoreComponents, StressScoreComponents } from '../types/health';
 import { StressData } from '../services/StressService';
 import HealthKitService from '../services/HealthKitBridge';
-import { HealthKitAuthorizationError, HealthKitNoDataError } from '../services/HealthKitErrors';
-import { ReadinessService } from '../services/ReadinessService';
+import { HealthKitAuthorizationError } from '../services/HealthKitErrors';
 import { SleepScoreService } from '../services/SleepScoreService';
 import { StressService } from '../services/StressService';
 import { HEALTH_PERMISSIONS } from '../constants/healthConstants';
 import HealthKitDataMapper from '../utils/HealthKitDataMapper';
 
 export type PermissionState = 'checking' | 'granted' | 'denied' | 'not_requested';
+
+interface DetailedSleepStats {
+  coreSleep: number;
+  asleepSleep: number;
+  deepSleep: number;
+  remSleep: number;
+  awakeTime: number;
+  timeInBed: number;
+  sleepEfficiency: number;
+  sleepStartTime: string;
+  sleepEndTime: string;
+  sleepStartDate: string;
+  sleepEndDate: string;
+  awakenings: number;
+}
 
 interface UseHealthDataReturn extends HealthDataState {
   permissionState: PermissionState;
@@ -118,28 +132,44 @@ export const useHealthDataConsolidated = (): UseHealthDataReturn => {
     }
   }, []);
 
-  const calculateSleepScore = useCallback(async (): Promise<SleepScoreComponents> => {
+  const calculateSleepScore = useCallback(async (): Promise<{
+    components: SleepScoreComponents;
+    detailedSleepData: DetailedSleepStats;
+  }> => {
     try {
       // Fetch detailed sleep data and map it properly
       const detailedSleepData = await HealthKitService.getDetailedSleepData();
-      
+      console.log('🔍 Detailed sleep data:', detailedSleepData);
       // Map the data to the expected SleepScoreData format
       const sleepScoreData = HealthKitDataMapper.mapDetailedSleepToSleepScoreData(detailedSleepData);
       
-      console.log('✅ Consolidated hook - Sleep data mapped successfully:', {
-        coreSleep: `${sleepScoreData.stages.asleepCore} min`,
-        deepSleep: `${sleepScoreData.stages.asleepDeep} min`,
-        remSleep: `${sleepScoreData.stages.asleepREM} min`,
-        awakenings: sleepScoreData.fragmentation.awakenings,
-      });
+
       
-      return SleepScoreService.calculateSleepScore(sleepScoreData);
+      return {
+        components: SleepScoreService.calculateSleepScore(sleepScoreData),
+        detailedSleepData,
+      };
     } catch (error) {
       console.error('Sleep score calculation failed:', error);
       
-      // Use fallback data if sleep data fetch fails
-      const fallbackSleepData = HealthKitDataMapper.createFallbackSleepScoreData();
-      return SleepScoreService.calculateSleepScore(fallbackSleepData);
+      const fallbackDetailedData: DetailedSleepStats = {
+        coreSleep: 0,
+        asleepSleep: 0,
+        deepSleep: 0,
+        remSleep: 0,
+        awakeTime: 0,
+        timeInBed: 0,
+        sleepEfficiency: 0,
+        sleepStartTime: 'N/A',
+        sleepEndTime: 'N/A',
+        sleepStartDate: 'N/A',
+        sleepEndDate: 'N/A',
+        awakenings: 0,
+      };
+      return {
+        components: SleepScoreService.createEmptyComponents(),
+        detailedSleepData: fallbackDetailedData,
+      };
     }
   }, []);
 
@@ -192,11 +222,13 @@ export const useHealthDataConsolidated = (): UseHealthDataReturn => {
       ]);
 
       // Calculate complex metrics
-      const [readinessComponents, sleepScoreComponents, stressData] = await Promise.all([
+      const [readinessComponents, sleepScoreResult, stressData] = await Promise.all([
         HealthKitService.getReadinessComponents(),
         calculateSleepScore(),
         calculateStressScore(),
       ]);
+      const { components: sleepScoreComponents, detailedSleepData } = sleepScoreResult;
+      const totalSleepHours = detailedSleepData.coreSleep + detailedSleepData.asleepSleep + detailedSleepData.deepSleep + detailedSleepData.remSleep;
 
       // Get readiness score from components
       const readiness = readinessComponents.final;
@@ -219,11 +251,23 @@ export const useHealthDataConsolidated = (): UseHealthDataReturn => {
         bloodPressureDiastolic: 80,
         heartRateVariability: heartRateVariability.status === 'fulfilled' ? heartRateVariability.value : 0,
         bodyTemperature: bodyTemperature.status === 'fulfilled' ? bodyTemperature.value : 0,
-        sleepDuration: sleepScoreComponents.final,
-        sleepStages: sleepScoreComponents.stages ? [sleepScoreComponents.stages] : [],
+        sleepDuration: totalSleepHours,
+        sleepStages: [],
         sleepDebt: 0, // TODO: Calculate from historical sleep data
         activityLoad: calories.status === 'fulfilled' ? calories.value : 0,
         restingHeartRate: 0, // TODO: Calculate from historical heart rate data
+        coreSleep: detailedSleepData.coreSleep,
+        asleepSleep: detailedSleepData.asleepSleep,
+        deepSleep: detailedSleepData.deepSleep,
+        remSleep: detailedSleepData.remSleep,
+        awakeTime: detailedSleepData.awakeTime,
+        timeInBed: detailedSleepData.timeInBed,
+        sleepEfficiency: detailedSleepData.sleepEfficiency,
+        sleepStartTime: detailedSleepData.sleepStartTime,
+        sleepEndTime: detailedSleepData.sleepEndTime,
+        sleepStartDate: detailedSleepData.sleepStartDate,
+        sleepEndDate: detailedSleepData.sleepEndDate,
+        awakenings: detailedSleepData.awakenings,
         bloodOxygen: bloodOxygen.status === 'fulfilled' ? bloodOxygen.value : undefined,
         wristTemperature: wristTemperature.status === 'fulfilled' ? wristTemperature.value : undefined,
         respirationRate: respirationRate.status === 'fulfilled' ? respirationRate.value : undefined,

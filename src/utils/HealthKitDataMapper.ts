@@ -13,6 +13,7 @@ export class HealthKitDataMapper {
   static mapDetailedSleepToSleepScoreData(
     detailedData: {
       coreSleep: number;
+      asleepSleep: number;
       deepSleep: number;
       remSleep: number;
       awakeTime: number;
@@ -20,6 +21,8 @@ export class HealthKitDataMapper {
       sleepEfficiency: number;
       sleepStartTime: string;
       sleepEndTime: string;
+      sleepStartDate?: string;
+      sleepEndDate?: string;
       awakenings: number;
     },
     additionalData?: {
@@ -31,7 +34,9 @@ export class HealthKitDataMapper {
     }
   ): SleepScoreData {
     // Convert hours to minutes for sleep stages (SleepScoreService expects minutes)
-    const coreSleepMinutes = detailedData.coreSleep * 60;
+    // Combine coreSleep and asleepSleep into asleepCore for sleep score calculation
+    // (ASLEEP is unspecified sleep, treated as core sleep for scoring purposes)
+    const coreSleepMinutes = (detailedData.coreSleep + detailedData.asleepSleep) * 60;
     const deepSleepMinutes = detailedData.deepSleep * 60;
     const remSleepMinutes = detailedData.remSleep * 60;
     const inBedMinutes = detailedData.timeInBed * 60;

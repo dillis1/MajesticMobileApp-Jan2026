@@ -2,56 +2,78 @@ import React, { memo, useMemo } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
 import { HEALTH_COLORS } from '../constants/healthConstants';
-import { SleepScoreComponents } from '../types/health';
+import { HealthMetrics, SleepScoreComponents } from '../types/health';
 import SFIcon from './ui/SFIcon';
-import { SleepScoreService } from '../services/SleepScoreService';
+
+type SleepCardSource = 'real' | 'missing';
+
+interface SleepCardData {
+  deepSleepMinutes: number;
+  remSleepMinutes: number;
+  totalSleepMinutes: number;
+  sleepStartTime: string;
+  sleepEndTime: string;
+  source: SleepCardSource;
+}
 
 interface SleepScoreCardProps {
   sleepScoreComponents: SleepScoreComponents;
   isRealData?: boolean;
+  sleepMetrics?: Pick<
+    HealthMetrics,
+    | 'sleepDuration'
+    | 'deepSleep'
+    | 'remSleep'
+    | 'coreSleep'
+    | 'sleepStartTime'
+    | 'sleepEndTime'
+  > | null;
   onPress?: () => void;
 }
 
 const SleepScoreCard: React.FC<SleepScoreCardProps> = memo(({
   sleepScoreComponents,
   isRealData = false,
+  sleepMetrics = null,
   onPress,
 }) => {
   const { final } = sleepScoreComponents;
 
-  // Get sleep data for display
-  const sleepData = useMemo(() => {
-    // Try to get sample data for display (includes stages and times)
-    try {
-      const sampleData = SleepScoreService.generateSampleSleepData();
-      const bedtime = sampleData.timing.bedtime;
-      // Calculate end time from bedtime + sleep duration
-      const totalSleepMinutes = sampleData.stages.asleepCore + sampleData.stages.asleepDeep + sampleData.stages.asleepREM;
-      const [bedHour, bedMin] = bedtime.split(':').map(Number);
-      const bedMinutes = bedHour * 60 + bedMin;
-      const wakeMinutes = bedMinutes + totalSleepMinutes;
-      const wakeHour = Math.floor(wakeMinutes / 60) % 24;
-      const wakeMin = wakeMinutes % 60;
-      const sleepEndTime = `${wakeHour.toString().padStart(2, '0')}:${wakeMin.toString().padStart(2, '0')}`;
-      
-      return {
-        deepSleepMinutes: sampleData.stages.asleepDeep,
-        remSleepMinutes: sampleData.stages.asleepREM,
-        totalSleepMinutes: totalSleepMinutes,
-        sleepStartTime: bedtime,
-        sleepEndTime: sleepEndTime,
-      };
-    } catch {
-      // Fallback values - using wider, more centered sleep times (11 PM to 7 AM)
-      return {
-        deepSleepMinutes: 90,
-        remSleepMinutes: 120,
-        totalSleepMinutes: 480, // 8 hours - wider segment
-        sleepStartTime: '23:00', // 11 PM - more centered
-        sleepEndTime: '07:00', // 7 AM
-      };
+  // Convert hours to minutes safely
+  const hoursToMinutes = (hours?: number | null) =>
+    typeof hours === 'number' && !Number.isNaN(hours) ? Math.max(0, Math.round(hours * 60)) : null;
+
+  // Get sleep data for display (real data when available, otherwise zeros)
+  const sleepData = useMemo<SleepCardData>(() => {
+    const fallback: SleepCardData = {
+      deepSleepMinutes: 0,
+      remSleepMinutes: 0,
+      totalSleepMinutes: 0,
+      sleepStartTime: 'N/A',
+      sleepEndTime: 'N/A',
+      source: 'missing',
+    };
+
+    if (!sleepMetrics) {
+      return fallback;
     }
-  }, []);
+
+    const deepSleepMinutes = hoursToMinutes(sleepMetrics.deepSleep) ?? 0;
+    const remSleepMinutes = hoursToMinutes(sleepMetrics.remSleep) ?? 0;
+    const totalSleepMinutes = hoursToMinutes(sleepMetrics.sleepDuration) ?? 0;
+    const sleepStartTime = sleepMetrics.sleepStartTime ?? 'N/A';
+    const sleepEndTime = sleepMetrics.sleepEndTime ?? 'N/A';
+    const hasRealDuration = totalSleepMinutes > 0;
+
+    return {
+      deepSleepMinutes,
+      remSleepMinutes,
+      totalSleepMinutes,
+      sleepStartTime,
+      sleepEndTime,
+      source: hasRealDuration && isRealData ? 'real' : 'missing',
+    };
+  }, [sleepMetrics, isRealData]);
 
   // Calculate progress percentage (0-100)
   const progressPercentage = useMemo(() => {
@@ -90,29 +112,41 @@ const SleepScoreCard: React.FC<SleepScoreCardProps> = memo(({
     try {
       const [hours, minutes] = timeString.split(':');
       const hour = parseInt(hours, 10);
-      const ampm = hour >= 12 ? 'am' : 'am'; // Fix: should check if >= 12 for pm
+      const ampm = hour >= 12 ? 'pm' : 'am';
       const hour12 = hour % 12 || 12;
-      if (hour >= 12) {
-        return `${hour12}:${minutes} pm`;
-      }
-      return `${hour12}:${minutes} am`;
+      return `${hour12}:${minutes} ${ampm}`;
     } catch {
       return timeString;
     }
   };
 
+  const isValidTimeString = (timeString: string) => {
+    if (!timeString || timeString === 'N/A') return false;
+    const parts = timeString.split(':');
+    if (parts.length < 2) return false;
+    return !Number.isNaN(Number(parts[0])) && !Number.isNaN(Number(parts[1]));
+  };
+
   // Convert time string (HH:MM) to minutes from midnight
   const timeToMinutes = (timeString: string): number => {
-    try {
-      const [hours, minutes] = timeString.split(':');
-      return parseInt(hours, 10) * 60 + parseInt(minutes, 10);
-    } catch {
+    if (!isValidTimeString(timeString)) {
       return 0;
     }
+    const [hours, minutes] = timeString.split(':');
+    return parseInt(hours, 10) * 60 + parseInt(minutes, 10);
   };
+
+  const hasSleepSchedule =
+    sleepData.totalSleepMinutes > 0 &&
+    isValidTimeString(sleepData.sleepStartTime) &&
+    isValidTimeString(sleepData.sleepEndTime);
 
   // Calculate time bar position and width
   const timeBarMetrics = useMemo(() => {
+    if (!hasSleepSchedule) {
+      return null;
+    }
+
     const startMinutes = timeToMinutes(sleepData.sleepStartTime);
     let endMinutes = timeToMinutes(sleepData.sleepEndTime);
     
@@ -170,7 +204,7 @@ const SleepScoreCard: React.FC<SleepScoreCardProps> = memo(({
       width: Math.max(widthPercent, 2), // Minimum 2% width for visibility
       endPosition: Math.max(0, Math.min(100, endPosition)), // End position for label
     };
-  }, [sleepData.sleepStartTime, sleepData.sleepEndTime]);
+  }, [hasSleepSchedule, sleepData.sleepStartTime, sleepData.sleepEndTime]);
 
   // Calculate progress ring rotation (0-360 degrees based on score 0-100)
   const progressRotation = useMemo(() => {
@@ -188,6 +222,16 @@ const SleepScoreCard: React.FC<SleepScoreCardProps> = memo(({
               <Text style={styles.arrow}>→</Text>
             </TouchableOpacity>
           )}
+        </View>
+        <View style={styles.dataBadgeWrapper}>
+          <Text
+            style={[
+              styles.dataBadge,
+              sleepData.source === 'real' ? styles.realBadge : styles.missingBadge,
+            ]}
+          >
+            {sleepData.source === 'real' ? 'REAL DATA' : 'NO DATA'}
+          </Text>
         </View>
 
         {/* Circular Progress Ring with Score */}
@@ -231,44 +275,54 @@ const SleepScoreCard: React.FC<SleepScoreCardProps> = memo(({
 
         {/* Time Range Bar */}
         <View style={styles.timeBarContainer}>
-          <View style={styles.timeBar}>
-            {/* Background bar (full width, gray) */}
-            <View style={styles.timeBarBackground} />
-            {/* Sleep period bar (blue, only between sleep times) */}
-            <View 
-              style={[
-                styles.timeBarSegment, 
-                { 
-                  left: `${timeBarMetrics.left}%`,
-                  width: `${timeBarMetrics.width}%`,
-                }
-              ]} 
-            />
-            {/* Start dot - positioned at start of blue segment, centered vertically on bar */}
-            <View style={[styles.timeDot, { 
-              left: `${timeBarMetrics.left}%`, 
-              position: 'absolute', 
-              top: -2,
-              transform: [{ translateX: -4 }], // Center the dot horizontally
-            }]} />
-            {/* End dot - positioned at end of blue segment, centered vertically on bar */}
-            <View style={[styles.timeDot, { 
-              left: `${timeBarMetrics.endPosition}%`, 
-              position: 'absolute', 
-              top: -2,
-              transform: [{ translateX: -4 }], // Center the dot horizontally
-            }]} />
-          </View>
-          <View style={styles.timeLabelsContainer}>
-            {/* Start time label - positioned at sleep start */}
-            <View style={[styles.timeLabel, { left: `${timeBarMetrics.left}%` }]}>
-              <Text style={styles.timeText}>{formatTime(sleepData.sleepStartTime)}</Text>
-            </View>
-            {/* End time label - positioned at sleep end */}
-            <View style={[styles.timeLabel, { left: `${timeBarMetrics.endPosition}%` }]}>
-              <Text style={styles.timeText}>{formatTime(sleepData.sleepEndTime)}</Text>
-            </View>
-          </View>
+          {hasSleepSchedule && timeBarMetrics ? (
+            <>
+              <View style={styles.timeBar}>
+                <View style={styles.timeBarBackground} />
+                <View
+                  style={[
+                    styles.timeBarSegment,
+                    {
+                      left: `${timeBarMetrics.left}%`,
+                      width: `${timeBarMetrics.width}%`,
+                    },
+                  ]}
+                />
+                <View
+                  style={[
+                    styles.timeDot,
+                    {
+                      left: `${timeBarMetrics.left}%`,
+                      position: 'absolute',
+                      top: -2,
+                      transform: [{ translateX: -4 }],
+                    },
+                  ]}
+                />
+                <View
+                  style={[
+                    styles.timeDot,
+                    {
+                      left: `${timeBarMetrics.endPosition}%`,
+                      position: 'absolute',
+                      top: -2,
+                      transform: [{ translateX: -4 }],
+                    },
+                  ]}
+                />
+              </View>
+              <View style={styles.timeLabelsContainer}>
+                <View style={[styles.timeLabel, { left: `${timeBarMetrics.left}%` }]}>
+                  <Text style={styles.timeText}>{formatTime(sleepData.sleepStartTime)}</Text>
+                </View>
+                <View style={[styles.timeLabel, { left: `${timeBarMetrics.endPosition}%` }]}>
+                  <Text style={styles.timeText}>{formatTime(sleepData.sleepEndTime)}</Text>
+                </View>
+              </View>
+            </>
+          ) : (
+            <Text style={styles.noSleepDataText}>No sleep session recorded</Text>
+          )}
         </View>
 
         {/* Bottom Metrics */}
@@ -351,6 +405,26 @@ const styles = StyleSheet.create({
     fontSize: 20,
     color: HEALTH_COLORS.text.primary,
   },
+  dataBadgeWrapper: {
+    alignItems: 'flex-start',
+    marginBottom: 8,
+  },
+  dataBadge: {
+    fontSize: 11,
+    fontWeight: '600',
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 12,
+    overflow: 'hidden',
+  },
+  realBadge: {
+    color: '#0f172a',
+    backgroundColor: '#34d399',
+  },
+  missingBadge: {
+    color: HEALTH_COLORS.text.secondary,
+    backgroundColor: 'rgba(148, 163, 184, 0.2)',
+  },
   scoreRingContainer: {
     width: 180,
     height: 180,
@@ -381,6 +455,13 @@ const styles = StyleSheet.create({
   },
   timeBarContainer: {
     marginBottom: 20,
+  },
+  noSleepDataText: {
+    fontSize: 12,
+    fontWeight: '500',
+    color: HEALTH_COLORS.text.secondary,
+    textAlign: 'center',
+    paddingVertical: 12,
   },
   timeBar: {
     height: 4,

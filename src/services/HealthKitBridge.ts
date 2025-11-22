@@ -37,6 +37,22 @@ class HealthKitService {
     this.initializeHealthKit();
   }
 
+  /**
+   * Returns ISO timestamps covering the previous calendar day up to now.
+   * This captures an entire night's sleep even if the user opens the app late.
+   */
+  private getPreviousMidnightWindow(): { startDate: string; endDate: string } {
+    const endDate = new Date();
+    const startDate = new Date(endDate);
+    startDate.setHours(0, 0, 0, 0);
+    startDate.setDate(startDate.getDate() - 1);
+
+    return {
+      startDate: startDate.toISOString(),
+      endDate: endDate.toISOString(),
+    };
+  }
+
   private initializeHealthKit() {
     console.log('🔍 Initializing HealthKit service...');
     console.log('Platform:', Platform.OS);
@@ -496,10 +512,7 @@ class HealthKitService {
         return;
       }
 
-      const options = {
-        startDate: new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString(),
-        endDate: new Date().toISOString(),
-      };
+      const options = this.getPreviousMidnightWindow();
 
       this.healthKit.getSleepSamples(options, (error: string, results: any[]) => {
         if (error) {
@@ -515,6 +528,7 @@ class HealthKitService {
               totalSleep += (end.getTime() - start.getTime()) / (1000 * 60 * 60); // Convert to hours
             });
           }
+          console.log('🔍 Total sleep results:', results);
           resolve({ totalSleep, sleepStages: results || [] });
         }
       });
@@ -524,6 +538,7 @@ class HealthKitService {
   // Enhanced sleep analysis with detailed sleep stages
   async getDetailedSleepData(): Promise<{
     coreSleep: number;
+    asleepSleep: number;
     deepSleep: number;
     remSleep: number;
     awakeTime: number;
@@ -531,12 +546,15 @@ class HealthKitService {
     sleepEfficiency: number;
     sleepStartTime: string;
     sleepEndTime: string;
+    sleepStartDate: string;
+    sleepEndDate: string;
     awakenings: number;
   }> {
     return new Promise((resolve) => {
       if (!this.healthKit) {
         resolve({
           coreSleep: 0,
+          asleepSleep: 0,
           deepSleep: 0,
           remSleep: 0,
           awakeTime: 0,
@@ -544,21 +562,21 @@ class HealthKitService {
           sleepEfficiency: 0,
           sleepStartTime: 'N/A',
           sleepEndTime: 'N/A',
+          sleepStartDate: 'N/A',
+          sleepEndDate: 'N/A',
           awakenings: 0,
         });
         return;
       }
 
-      const options = {
-        startDate: new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString(),
-        endDate: new Date().toISOString(),
-      };
+      const options = this.getPreviousMidnightWindow();
 
       this.healthKit.getSleepSamples(options, (error: string, results: any[]) => {
         if (error) {
           console.log('Error getting detailed sleep data:', error);
           resolve({
             coreSleep: 0,
+            asleepSleep: 0,
             deepSleep: 0,
             remSleep: 0,
             awakeTime: 0,
@@ -566,10 +584,13 @@ class HealthKitService {
             sleepEfficiency: 0,
             sleepStartTime: 'N/A',
             sleepEndTime: 'N/A',
+          sleepStartDate: 'N/A',
+          sleepEndDate: 'N/A',
             awakenings: 0,
           });
         } else {
           const sleepAnalysis = this.parseSleepStages(results || []);
+          console.log('🔍 Sleep analysis results:', results);
           resolve(sleepAnalysis);
         }
       });
@@ -579,6 +600,7 @@ class HealthKitService {
   // Parse sleep stages from HealthKit sleep samples
   private parseSleepStages(samples: any[]): {
     coreSleep: number;
+    asleepSleep: number;
     deepSleep: number;
     remSleep: number;
     awakeTime: number;
@@ -586,9 +608,12 @@ class HealthKitService {
     sleepEfficiency: number;
     sleepStartTime: string;
     sleepEndTime: string;
+    sleepStartDate: string;
+    sleepEndDate: string;
     awakenings: number;
   } {
     let coreSleep = 0;
+    let asleepSleep = 0;
     let deepSleep = 0;
     let remSleep = 0;
     let awakeTime = 0;
@@ -596,6 +621,8 @@ class HealthKitService {
     let awakenings = 0;
     let sleepStartTime = 'N/A';
     let sleepEndTime = 'N/A';
+    let sleepStartDate = 'N/A';
+    let sleepEndDate = 'N/A';
 
     if (samples && samples.length > 0) {
       // Sort samples by start time
@@ -604,16 +631,51 @@ class HealthKitService {
       );
 
       // Get overall sleep start and end times
-      sleepStartTime = new Date(sortedSamples[0].startDate).toLocaleTimeString('en-US', {
+      const startDateObj = new Date(sortedSamples[0].startDate);
+      const endDateObj = new Date(sortedSamples[sortedSamples.length - 1].endDate);
+
+      sleepStartTime = startDateObj.toLocaleTimeString('en-US', {
         hour: '2-digit',
         minute: '2-digit',
         hour12: false
       });
-      sleepEndTime = new Date(sortedSamples[sortedSamples.length - 1].endDate).toLocaleTimeString('en-US', {
+      sleepEndTime = endDateObj.toLocaleTimeString('en-US', {
         hour: '2-digit',
         minute: '2-digit',
         hour12: false
       });
+      sleepStartDate = startDateObj.toISOString();
+      sleepEndDate = endDateObj.toISOString();
+
+      const normalizeSleepValue = (value: number | string): number | null => {
+        if (typeof value === 'number') {
+          return value;
+        }
+
+        // HealthKit returns only these exact 6 sleep stage values:
+        // 'INBED', 'AWAKE', 'CORE', 'ASLEEP', 'DEEP', 'REM'
+        // Note: 'ASLEEP' and 'CORE' are different values in Health app
+        const normalized = value.toString().toUpperCase();
+
+        switch (normalized) {
+          case 'INBED':
+            return 0;
+          case 'AWAKE':
+            return 2;
+          case 'CORE':
+            return 3;
+          case 'ASLEEP':
+            return 1; // Unspecified asleep (separate from CORE)
+          case 'DEEP':
+            return 4;
+          case 'REM':
+            return 5;
+          default:
+            // Unknown value - log warning and ignore
+            console.warn(`Unknown sleep stage value: ${value}`);
+            return null;
+        }
+      };
 
       // Parse each sleep stage
       sortedSamples.forEach((sample: any) => {
@@ -621,35 +683,55 @@ class HealthKitService {
         const end = new Date(sample.endDate);
         const duration = (end.getTime() - start.getTime()) / (1000 * 60 * 60); // Convert to hours
 
-        // HKCategoryValueSleepAnalysis values:
-        // 0 = InBed, 1 = AsleepCore, 2 = AsleepDeep, 3 = AsleepREM, 4 = Awake
-        switch (sample.value) {
-          case 1: // Core Sleep
-            coreSleep += duration;
+        /**
+         * Sleep stage values - only these 6 exact values from HealthKit:
+         * 0 = InBed ('INBED')
+         * 1 = Asleep ('ASLEEP') - unspecified sleep, separate from CORE
+         * 2 = Awake ('AWAKE')
+         * 3 = Core Sleep ('CORE')
+         * 4 = Deep Sleep ('DEEP')
+         * 5 = REM Sleep ('REM')
+         *
+         * Note: 'ASLEEP' and 'CORE' are different values and must be kept separate.
+         */
+        const stageValue = normalizeSleepValue(sample.value);
+
+        // Ignore unknown values
+        if (stageValue === null) {
+          return;
+        }
+
+        switch (stageValue) {
+          case 0: // In Bed ('INBED')
+            timeInBed += duration;
             break;
-          case 2: // Deep Sleep
-            deepSleep += duration;
-            break;
-          case 3: // REM Sleep
-            remSleep += duration;
-            break;
-          case 4: // Awake
+          case 2: // Awake ('AWAKE')
             awakeTime += duration;
             awakenings++; // Each awake period counts as an awakening
             break;
-          case 0: // In Bed
-            timeInBed += duration;
+          case 3: // Core Sleep ('CORE')
+            coreSleep += duration;
+            break;
+          case 1: // ASLEEP (unspecified sleep, separate from CORE)
+            asleepSleep += duration;
+            break;
+          case 4: // Deep Sleep ('DEEP')
+            deepSleep += duration;
+            break;
+          case 5: // REM Sleep ('REM')
+            remSleep += duration;
             break;
         }
       });
     }
 
-    // Calculate sleep efficiency
-    const totalSleep = coreSleep + deepSleep + remSleep;
+    // Calculate sleep efficiency (total sleep includes all asleep stages)
+    const totalSleep = coreSleep + asleepSleep + deepSleep + remSleep;
     const sleepEfficiency = timeInBed > 0 ? (totalSleep / timeInBed) * 100 : 0;
 
     return {
       coreSleep: Math.round(coreSleep * 10) / 10, // Round to 1 decimal
+      asleepSleep: Math.round(asleepSleep * 10) / 10,
       deepSleep: Math.round(deepSleep * 10) / 10,
       remSleep: Math.round(remSleep * 10) / 10,
       awakeTime: Math.round(awakeTime * 10) / 10,
@@ -657,6 +739,8 @@ class HealthKitService {
       sleepEfficiency: Math.round(sleepEfficiency * 10) / 10,
       sleepStartTime,
       sleepEndTime,
+      sleepStartDate,
+      sleepEndDate,
       awakenings,
     };
   }

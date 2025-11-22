@@ -80,3 +80,135 @@ Run with 'cursor -' to read from stdin (e.g. 'ps aux | grep code | cursor -').
  BUNDLE  ./index.js 
  INFO  Connection established to app='app.majestichealth.individual.' on device='iPhone 16 Pro'.
  INFO  Connection closed to device='iPhone 16 Pro' for app='app.majestichealth.individual.' with code='1006' and reason=''.
+ BUNDLE  ./index.js ░░░░░░░░░░░░░░░░ 0.0% (0/1)
+transform[stderr]: [baseline-browser-mapping] The data in this module is over two months old.  To ensure accurate Baseline data, please update: `npm i baseline-browser-mapping@latest -D`
+transform[stderr]: [baseline-browser-mapping] The data in this module is over two months old.  To ensure accurate Baseline data, please update: `npm i baseline-browser-mapping@latest -D`
+transform[stderr]: [baseline-browser-mapping] The data in this module is over two months old.  To ensure accurate Baseline data, please update: `npm i baseline-browser-mapping@latest -D`
+transform[stderr]: [baseline-browser-mapping] The data in this module is over two months old.  To ensure accurate Baseline data, please update: `npm i baseline-browser-mapping@latest -D`
+transform[stderr]: [baseline-browser-mapping] The data in this module is over two months old.  To ensure accurate Baseline data, please update: `npm i baseline-browser-mapping@latest -D`
+transform[stderr]: [baseline-browser-mapping] The data in this module is over two months old.  To ensure accurate Baseline data, please update: `npm i baseline-browser-mapping@latest -D`
+transform[stderr]: [baseline-browser-mapping] The data in this module is over two months old.  To ensure accurate Baseline data, please update: `npm i baseline-browser-mapping@latest -D`
+transform[stderr]: (node:53654) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+transform[stderr]: (Use `node --trace-warnings ...` to show where the warning was created)
+transform[stderr]: (node:53655) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+transform[stderr]: (Use `node --trace-warnings ...` to show where the warning was created)
+transform[stderr]: (node:53657) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+transform[stderr]: (Use `node --trace-warnings ...` to show where the warning was created)
+transform[stderr]: (node:53659) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+transform[stderr]: (Use `node --trace-warnings ...` to show where the warning was created)
+transform[stderr]: (node:53660) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+transform[stderr]: (Use `node --trace-warnings ...` to show where the warning was created)
+transform[stderr]: (node:53656) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+transform[stderr]: (Use `node --trace-warnings ...` to show where the warning was created)
+transform[stderr]: (node:53658) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+transform[stderr]: (Use `node --trace-warnings ...` to show where the warning was created)
+ BUNDLE  ./index.js ░░░░░░░░░░░░░░░░ 0.0% (0/1)
+ BUNDLE  ./index.js 
+ BUNDLE  ./index.js ░░░░░░░░░░░░░░░░ 0.0% (0/1)
+ INFO  Connection established to app='app.majestichealth.individual.' on device='iPhone 16 Pro'.
+ ERROR  [timeout] connection terminated with Device for app='app.majestichealth.individual.' on device='iPhone 16 Pro' after not responding for 60 seconds.
+ INFO  Connection closed to device='iPhone 16 Pro' for app='app.majestichealth.individual.' with code='1006' and reason=''.
+ INFO  Connection established to app='app.majestichealth.individual.' on device='iPhone 16 Pro'.
+ ERROR  [timeout] connection terminated with Device for app='app.majestichealth.individual.' on device='iPhone 16 Pro' after not responding for 60 seconds.
+ INFO  Connection closed to device='iPhone 16 Pro' for app='app.majestichealth.individual.' with code='1006' and reason=''.
+ INFO  Connection established to app='app.majestichealth.individual.' on device='iPhone 16 Pro'.
+ ERROR  [timeout] connection terminated with Device for app='app.majestichealth.individual.' on device='iPhone 16 Pro' after not responding for 60 seconds.
+ INFO  Connection closed to device='iPhone 16 Pro' for app='app.majestichealth.individual.' with code='1006' and reason=''.
+ INFO  Connection established to app='app.majestichealth.individual.' on device='iPhone 16 Pro'.
+ ERROR  [timeout] connection terminated with Device for app='app.majestichealth.individual.' on device='iPhone 16 Pro' after not responding for 60 seconds.
+ INFO  Connection closed to device='iPhone 16 Pro' for app='app.majestichealth.individual.' with code='1006' and reason=''.
+ INFO  Connection established to app='app.majestichealth.individual.' on device='iPhone 16 Pro'.
+ ERROR  [timeout] connection terminated with Device for app='app.majestichealth.individual.' on device='iPhone 16 Pro' after not responding for 60 seconds.
+ INFO  Connection closed to device='iPhone 16 Pro' for app='app.majestichealth.individual.' with code='1006' and reason=''.
+ INFO  Connection established to app='app.majestichealth.individual.' on device='iPhone 16 Pro'.
+ ERROR  [timeout] connection terminated with Device for app='app.majestichealth.individual.' on device='iPhone 16 Pro' after not responding for 60 seconds.
+ INFO  Connection closed to device='iPhone 16 Pro' for app='app.majestichealth.individual.' with code='1006' and reason=''.
+ INFO  Connection established to app='app.majestichealth.individual.' on device='iPhone 16 Pro'.
+ ERROR  [timeout] connection terminated with Device for app='app.majestichealth.individual.' on device='iPhone 16 Pro' after not responding for 60 seconds.
+ INFO  Connection closed to device='iPhone 16 Pro' for app='app.majestichealth.individual.' with code='1006' and reason=''.
+ INFO  Connection established to app='app.majestichealth.individual.' on device='iPhone 16 Pro'.
+ ERROR  [timeout] connection terminated with Device for app='app.majestichealth.individual.' on device='iPhone 16 Pro' after not responding for 60 seconds.
+ INFO  Connection closed to device='iPhone 16 Pro' for app='app.majestichealth.individual.' with code='1006' and reason=''.
+ INFO  Connection established to app='app.majestichealth.individual.' on device='iPhone 16 Pro'.
+ ERROR  [timeout] connection terminated with Device for app='app.majestichealth.individual.' on device='iPhone 16 Pro' after not responding for 60 seconds.
+ INFO  Connection closed to device='iPhone 16 Pro' for app='app.majestichealth.individual.' with code='1006' and reason=''.
+ INFO  Connection established to app='app.majestichealth.individual.' on device='iPhone 16 Pro'.
+ ERROR  [timeout] connection terminated with Device for app='app.majestichealth.individual.' on device='iPhone 16 Pro' after not responding for 60 seconds.
+ INFO  Connection closed to device='iPhone 16 Pro' for app='app.majestichealth.individual.' with code='1006' and reason=''.
+ INFO  Connection established to app='app.majestichealth.individual.' on device='iPhone 16 Pro'.
+ ERROR  [timeout] connection terminated with Device for app='app.majestichealth.individual.' on device='iPhone 16 Pro' after not responding for 60 seconds.
+ INFO  Connection closed to device='iPhone 16 Pro' for app='app.majestichealth.individual.' with code='1006' and reason=''.
+ INFO  Connection established to app='app.majestichealth.individual.' on device='iPhone 16 Pro'.
+ ERROR  [timeout] connection terminated with Device for app='app.majestichealth.individual.' on device='iPhone 16 Pro' after not responding for 60 seconds.
+ INFO  Connection closed to device='iPhone 16 Pro' for app='app.majestichealth.individual.' with code='1006' and reason=''.
+ INFO  Connection established to app='app.majestichealth.individual.' on device='iPhone 16 Pro'.
+ ERROR  [timeout] connection terminated with Device for app='app.majestichealth.individual.' on device='iPhone 16 Pro' after not responding for 60 seconds.
+ INFO  Connection closed to device='iPhone 16 Pro' for app='app.majestichealth.individual.' with code='1006' and reason=''.
+ INFO  Connection established to app='app.majestichealth.individual.' on device='iPhone 16 Pro'.
+ ERROR  [timeout] connection terminated with Device for app='app.majestichealth.individual.' on device='iPhone 16 Pro' after not responding for 60 seconds.
+ INFO  Connection closed to device='iPhone 16 Pro' for app='app.majestichealth.individual.' with code='1006' and reason=''.
+ INFO  Connection established to app='app.majestichealth.individual.' on device='iPhone 16 Pro'.
+ ERROR  [timeout] connection terminated with Device for app='app.majestichealth.individual.' on device='iPhone 16 Pro' after not responding for 60 seconds.
+ INFO  Connection closed to device='iPhone 16 Pro' for app='app.majestichealth.individual.' with code='1006' and reason=''.
+ INFO  Connection established to app='app.majestichealth.individual.' on device='iPhone 16 Pro'.
+ ERROR  [timeout] connection terminated with Device for app='app.majestichealth.individual.' on device='iPhone 16 Pro' after not responding for 60 seconds.
+ INFO  Connection closed to device='iPhone 16 Pro' for app='app.majestichealth.individual.' with code='1006' and reason=''.
+ INFO  Connection established to app='app.majestichealth.individual.' on device='iPhone 16 Pro'.
+ ERROR  [timeout] connection terminated with Device for app='app.majestichealth.individual.' on device='iPhone 16 Pro' after not responding for 60 seconds.
+ INFO  Connection closed to device='iPhone 16 Pro' for app='app.majestichealth.individual.' with code='1006' and reason=''.
+ INFO  Connection established to app='app.majestichealth.individual.' on device='iPhone 16 Pro'.
+ ERROR  [timeout] connection terminated with Device for app='app.majestichealth.individual.' on device='iPhone 16 Pro' after not responding for 60 seconds.
+ INFO  Connection closed to device='iPhone 16 Pro' for app='app.majestichealth.individual.' with code='1006' and reason=''.
+ INFO  Connection established to app='app.majestichealth.individual.' on device='iPhone 16 Pro'.
+ ERROR  [timeout] connection terminated with Device for app='app.majestichealth.individual.' on device='iPhone 16 Pro' after not responding for 60 seconds.
+ INFO  Connection closed to device='iPhone 16 Pro' for app='app.majestichealth.individual.' with code='1006' and reason=''.
+ INFO  Connection established to app='app.majestichealth.individual.' on device='iPhone 16 Pro'.
+ ERROR  [timeout] connection terminated with Device for app='app.majestichealth.individual.' on device='iPhone 16 Pro' after not responding for 60 seconds.
+ INFO  Connection closed to device='iPhone 16 Pro' for app='app.majestichealth.individual.' with code='1006' and reason=''.
+ INFO  Connection established to app='app.majestichealth.individual.' on device='iPhone 16 Pro'.
+ ERROR  [timeout] connection terminated with Device for app='app.majestichealth.individual.' on device='iPhone 16 Pro' after not responding for 60 seconds.
+ INFO  Connection closed to device='iPhone 16 Pro' for app='app.majestichealth.individual.' with code='1006' and reason=''.
+ INFO  Connection established to app='app.majestichealth.individual.' on device='iPhone 16 Pro'.
+ ERROR  [timeout] connection terminated with Device for app='app.majestichealth.individual.' on device='iPhone 16 Pro' after not responding for 60 seconds.
+ INFO  Connection closed to device='iPhone 16 Pro' for app='app.majestichealth.individual.' with code='1006' and reason=''.
+ INFO  Connection established to app='app.majestichealth.individual.' on device='iPhone 16 Pro'.
+ ERROR  [timeout] connection terminated with Device for app='app.majestichealth.individual.' on device='iPhone 16 Pro' after not responding for 60 seconds.
+ INFO  Connection closed to device='iPhone 16 Pro' for app='app.majestichealth.individual.' with code='1006' and reason=''.
+ INFO  Connection established to app='app.majestichealth.individual.' on device='iPhone 16 Pro'.
+ ERROR  [timeout] connection terminated with Device for app='app.majestichealth.individual.' on device='iPhone 16 Pro' after not responding for 60 seconds.
+ INFO  Connection closed to device='iPhone 16 Pro' for app='app.majestichealth.individual.' with code='1006' and reason=''.
+ INFO  Connection established to app='app.majestichealth.individual.' on device='iPhone 16 Pro'.
+ ERROR  [timeout] connection terminated with Device for app='app.majestichealth.individual.' on device='iPhone 16 Pro' after not responding for 60 seconds.
+ INFO  Connection closed to device='iPhone 16 Pro' for app='app.majestichealth.individual.' with code='1006' and reason=''.
+ INFO  Connection established to app='app.majestichealth.individual.' on device='iPhone 16 Pro'.
+ ERROR  [timeout] connection terminated with Device for app='app.majestichealth.individual.' on device='iPhone 16 Pro' after not responding for 60 seconds.
+ INFO  Connection closed to device='iPhone 16 Pro' for app='app.majestichealth.individual.' with code='1006' and reason=''.
+ INFO  Connection established to app='app.majestichealth.individual.' on device='iPhone 16 Pro'.
+ ERROR  [timeout] connection terminated with Device for app='app.majestichealth.individual.' on device='iPhone 16 Pro' after not responding for 60 seconds.
+ INFO  Connection closed to device='iPhone 16 Pro' for app='app.majestichealth.individual.' with code='1006' and reason=''.
+ INFO  Connection established to app='app.majestichealth.individual.' on device='iPhone 16 Pro'.
+ ERROR  [timeout] connection terminated with Device for app='app.majestichealth.individual.' on device='iPhone 16 Pro' after not responding for 60 seconds.
+ INFO  Connection closed to device='iPhone 16 Pro' for app='app.majestichealth.individual.' with code='1006' and reason=''.
+ INFO  Connection established to app='app.majestichealth.individual.' on device='iPhone 16 Pro'.
+ ERROR  [timeout] connection terminated with Device for app='app.majestichealth.individual.' on device='iPhone 16 Pro' after not responding for 60 seconds.
+ INFO  Connection closed to device='iPhone 16 Pro' for app='app.majestichealth.individual.' with code='1006' and reason=''.
+ INFO  Connection established to app='app.majestichealth.individual.' on device='iPhone 16 Pro'.
+ ERROR  [timeout] connection terminated with Device for app='app.majestichealth.individual.' on device='iPhone 16 Pro' after not responding for 60 seconds.
+ INFO  Connection closed to device='iPhone 16 Pro' for app='app.majestichealth.individual.' with code='1006' and reason=''.
+ INFO  Connection established to app='app.majestichealth.individual.' on device='iPhone 16 Pro'.
+ ERROR  [timeout] connection terminated with Device for app='app.majestichealth.individual.' on device='iPhone 16 Pro' after not responding for 60 seconds.
+ INFO  Connection closed to device='iPhone 16 Pro' for app='app.majestichealth.individual.' with code='1006' and reason=''.
+ INFO  Connection established to app='app.majestichealth.individual.' on device='iPhone 16 Pro'.
+ ERROR  [timeout] connection terminated with Device for app='app.majestichealth.individual.' on device='iPhone 16 Pro' after not responding for 60 seconds.
+ INFO  Connection closed to device='iPhone 16 Pro' for app='app.majestichealth.individual.' with code='1006' and reason=''.
+ INFO  Connection established to app='app.majestichealth.individual.' on device='iPhone 16 Pro'.
+ ERROR  [timeout] connection terminated with Device for app='app.majestichealth.individual.' on device='iPhone 16 Pro' after not responding for 60 seconds.
+ INFO  Connection closed to device='iPhone 16 Pro' for app='app.majestichealth.individual.' with code='1006' and reason=''.
+ INFO  Connection established to app='app.majestichealth.individual.' on device='iPhone 16 Pro'.
+ ERROR  [timeout] connection terminated with Device for app='app.majestichealth.individual.' on device='iPhone 16 Pro' after not responding for 60 seconds.
+ INFO  Connection closed to device='iPhone 16 Pro' for app='app.majestichealth.individual.' with code='1006' and reason=''.
+ INFO  Connection established to app='app.majestichealth.individual.' on device='iPhone 16 Pro'.
+ ERROR  [timeout] connection terminated with Device for app='app.majestichealth.individual.' on device='iPhone 16 Pro' after not responding for 60 seconds.
+ INFO  Connection closed to device='iPhone 16 Pro' for app='app.majestichealth.individual.' with code='1006' and reason=''.
+ INFO  Connection established to app='app.majestichealth.individual.' on device='iPhone 16 Pro'.
+ INFO  Connection closed to device='iPhone 16 Pro' for app='app.majestichealth.individual.' with code='1006' and reason=''.

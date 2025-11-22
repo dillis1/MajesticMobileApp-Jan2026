@@ -480,29 +480,80 @@ export class MajesticAgeHealthKitService {
         new Date(a.startDate).getTime() - new Date(b.startDate).getTime()
       );
       
+      // HealthKit returns only these exact 6 sleep stage values:
+      // 'INBED', 'AWAKE', 'CORE', 'ASLEEP', 'DEEP', 'REM'
+      // Note: 'ASLEEP' and 'CORE' are different values in Health app
+      const normalizeSleepValue = (value: number | string): number | null => {
+        if (typeof value === 'number') {
+          return value;
+        }
+
+        const normalized = value.toString().toUpperCase();
+
+        switch (normalized) {
+          case 'INBED':
+            return 0;
+          case 'AWAKE':
+            return 2;
+          case 'CORE':
+            return 3;
+          case 'ASLEEP':
+            return 1; // Unspecified asleep (separate from CORE)
+          case 'DEEP':
+            return 4;
+          case 'REM':
+            return 5;
+          default:
+            // Unknown value - log warning and ignore
+            console.warn(`Unknown sleep stage value: ${value}`);
+            return null;
+        }
+      };
+
       // Parse each sleep stage
       sortedSamples.forEach((sample: any) => {
         const start = new Date(sample.startDate);
         const end = new Date(sample.endDate);
         const duration = (end.getTime() - start.getTime()) / (1000 * 60 * 60); // Convert to hours
         
-        // HKCategoryValueSleepAnalysis values:
-        // 0 = InBed, 1 = AsleepCore, 2 = AsleepDeep, 3 = AsleepREM, 4 = Awake
-        switch (sample.value) {
-          case 1: // Core Sleep
-            coreSleep += duration;
+        /**
+         * Sleep stage values - only these 6 exact values from HealthKit:
+         * 0 = InBed ('INBED')
+         * 1 = Asleep ('ASLEEP') - unspecified sleep, separate from CORE
+         * 2 = Awake ('AWAKE')
+         * 3 = Core Sleep ('CORE')
+         * 4 = Deep Sleep ('DEEP')
+         * 5 = REM Sleep ('REM')
+         *
+         * Note: 'ASLEEP' and 'CORE' are different values in Health app.
+         * Both count toward total sleep (via coreSleep bucket) since 'ASLEEP' 
+         * represents unspecified sleep time.
+         */
+        const stageValue = normalizeSleepValue(sample.value);
+
+        // Ignore unknown values
+        if (stageValue === null) {
+          return;
+        }
+
+        switch (stageValue) {
+          case 0: // In Bed ('INBED')
+            timeInBed += duration;
             break;
-          case 2: // Deep Sleep
-            deepSleep += duration;
-            break;
-          case 3: // REM Sleep
-            remSleep += duration;
-            break;
-          case 4: // Awake
+          case 2: // Awake ('AWAKE')
             awakeTime += duration;
             break;
-          case 0: // In Bed
-            timeInBed += duration;
+          case 3: // Core Sleep ('CORE')
+            coreSleep += duration;
+            break;
+          case 1: // ASLEEP (unspecified) -> treat as core sleep
+            coreSleep += duration;
+            break;
+          case 4: // Deep Sleep ('DEEP')
+            deepSleep += duration;
+            break;
+          case 5: // REM Sleep ('REM')
+            remSleep += duration;
             break;
         }
       });

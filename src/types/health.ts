@@ -7,6 +7,7 @@ export interface HealthMetrics {
   sleep: number;
   readiness: number;
   stressScore: number;
+  stabilityScore?: number;
   heartRate: number;
   steps: number;
   calories: number;
@@ -25,6 +26,7 @@ export interface HealthMetrics {
   restingHeartRate: number;
   // Sleep Analysis (HealthKit)
   coreSleep?: number;
+  asleepSleep?: number;
   deepSleep?: number;
   remSleep?: number;
   awakeTime?: number;
@@ -33,6 +35,8 @@ export interface HealthMetrics {
   // Sleep Quality
   sleepStartTime?: string;
   sleepEndTime?: string;
+  sleepStartDate?: string;
+  sleepEndDate?: string;
   awakenings?: number;
   // Advanced Sleep Sensors (Device-Dependent)
   bloodOxygen?: number;

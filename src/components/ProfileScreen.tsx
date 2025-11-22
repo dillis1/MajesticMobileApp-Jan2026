@@ -1,18 +1,66 @@
-import React, { useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, Modal } from 'react-native';
+import React, { useCallback, useState } from 'react';
+import { View, Text, StyleSheet, TouchableOpacity, Modal, Alert } from 'react-native';
 import Button from './ui/Button';
 import { HEALTH_COLORS } from '../constants/healthConstants';
 import AppsScreen from './AppsScreen';
 import SampleDataScreen from './SampleDataScreen';
+import { PermissionState } from '../hooks/useHealthDataConsolidated';
 
 interface ProfileScreenProps {
   onClose: () => void;
   onTrainingLoadStateChange?: () => void;
+  onRequestHealthPermissions?: () => Promise<boolean>;
+  permissionState?: PermissionState;
 }
 
-const ProfileScreen: React.FC<ProfileScreenProps> = ({ onClose, onTrainingLoadStateChange }) => {
+const ProfileScreen: React.FC<ProfileScreenProps> = ({ 
+  onClose, 
+  onTrainingLoadStateChange,
+  onRequestHealthPermissions,
+  permissionState = 'not_requested',
+}) => {
   const [showApps, setShowApps] = useState(false);
   const [showSampleData, setShowSampleData] = useState(false);
+  const [requestingPermissions, setRequestingPermissions] = useState(false);
+
+  const permissionStatusLabel = (() => {
+    switch (permissionState) {
+      case 'granted':
+        return 'Granted';
+      case 'denied':
+        return 'Denied';
+      case 'checking':
+        return 'Checking...';
+      default:
+        return 'Not requested';
+    }
+  })();
+
+  const handleRequestPermissions = useCallback(async () => {
+    if (!onRequestHealthPermissions) {
+      Alert.alert('Unavailable', 'Requesting permissions is not available right now.');
+      return;
+    }
+
+    try {
+      setRequestingPermissions(true);
+      const granted = await onRequestHealthPermissions();
+      Alert.alert(
+        granted ? 'Permissions granted' : 'Permissions required',
+        granted
+          ? 'Majestic can now read your Health data.'
+          : 'Please enable all Health permissions for Majestic to fetch records.'
+      );
+    } catch (error) {
+      const message =
+        error instanceof Error
+          ? error.message
+          : 'Something went wrong while requesting Health permissions.';
+      Alert.alert('Permission error', message);
+    } finally {
+      setRequestingPermissions(false);
+    }
+  }, [onRequestHealthPermissions]);
 
   return (
     <View style={styles.container}>
@@ -47,6 +95,28 @@ const ProfileScreen: React.FC<ProfileScreenProps> = ({ onClose, onTrainingLoadSt
             <Text style={styles.settingItemText}>Sample Data</Text>
             <Text style={styles.settingItemArrow}>›</Text>
           </TouchableOpacity>
+
+          <View style={styles.permissionsCard}>
+            <Text style={styles.permissionsTitle}>Health App Permissions</Text>
+            <Text style={styles.permissionsDescription}>
+              Allow Majestic to access your Health records to fetch real-time insights.
+            </Text>
+            <Text
+              style={[
+                styles.permissionStatus,
+                permissionState === 'granted' && styles.permissionStatusGranted,
+                permissionState === 'denied' && styles.permissionStatusDenied,
+              ]}
+            >
+              Status: {permissionStatusLabel}
+            </Text>
+            <Button
+              title={requestingPermissions ? 'Requesting...' : 'Request Permissions'}
+              onPress={handleRequestPermissions}
+              disabled={requestingPermissions}
+              style={styles.permissionButton}
+            />
+          </View>
         </View>
       </View>
 
@@ -150,6 +220,41 @@ const styles = StyleSheet.create({
     fontSize: 20,
     color: HEALTH_COLORS.text.secondary,
     fontWeight: '300',
+  },
+  permissionsCard: {
+    paddingVertical: 20,
+    paddingHorizontal: 20,
+    backgroundColor: HEALTH_COLORS.cardBackground,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: HEALTH_COLORS.cardBorder,
+    marginTop: 8,
+  },
+  permissionsTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: HEALTH_COLORS.text.primary,
+    marginBottom: 8,
+  },
+  permissionsDescription: {
+    fontSize: 14,
+    color: HEALTH_COLORS.text.secondary,
+    lineHeight: 20,
+    marginBottom: 12,
+  },
+  permissionStatus: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: HEALTH_COLORS.text.secondary,
+  },
+  permissionStatusGranted: {
+    color: HEALTH_COLORS.success,
+  },
+  permissionStatusDenied: {
+    color: HEALTH_COLORS.error,
+  },
+  permissionButton: {
+    marginTop: 16,
   },
 });
 

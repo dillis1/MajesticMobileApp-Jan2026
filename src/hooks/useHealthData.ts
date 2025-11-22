@@ -122,87 +122,47 @@ export const useHealthData = () => {
     respirationRate: number
   ): Promise<SleepScoreComponents> => {
     try {
-      // Check if sleep score sample data is loaded
-      const sleepScoreState = sampleDataService.getSleepScoreState();
-      
-      if (sleepScoreState.isSleepScoreLoaded && sleepScoreState.sleepScoreComponents) {
-        // Use loaded sample data
-        console.log('🧠 Sleep score calculated with loaded sample data:', {
-          final: sleepScoreState.sleepScoreComponents.final,
-          duration: sleepScoreState.sleepScoreComponents.duration,
-          efficiency: sleepScoreState.sleepScoreComponents.efficiency,
-          restfulness: sleepScoreState.sleepScoreComponents.restfulness,
-          stageBalance: sleepScoreState.sleepScoreComponents.stageBalance,
-          timing: sleepScoreState.sleepScoreComponents.timing,
-          restoration: sleepScoreState.sleepScoreComponents.restoration
-        });
-        return sleepScoreState.sleepScoreComponents;
-      } else {
-        // Use real HealthKit data for sleep score calculation
-        console.log('🧠 Sleep score calculated with real HealthKit data');
-        
-        try {
-          // Fetch detailed sleep data
-          const detailedSleepData = await HealthKitService.getDetailedSleepData();
-          
-          // Map the data to the expected SleepScoreData format using our mapper
-          const sleepScoreData = HealthKitDataMapper.mapDetailedSleepToSleepScoreData(
-            detailedSleepData,
-            {
-              heartRate,
-              heartRateVariability,
-              bloodOxygen,
-              wristTemperature,
-              respirationRate,
-            }
-          );
-          
-          console.log('✅ Sleep data mapped successfully:', {
-            coreSleep: `${sleepScoreData.stages.asleepCore} min`,
-            deepSleep: `${sleepScoreData.stages.asleepDeep} min`,
-            remSleep: `${sleepScoreData.stages.asleepREM} min`,
-            awakenings: sleepScoreData.fragmentation.awakenings,
-          });
-          
-          const sleepScoreComponents = SleepScoreService.calculateSleepScore(sleepScoreData);
-          
-          console.log('🧠 Sleep score calculated with real HealthKit data:', {
-            coreSleep: `${detailedSleepData.coreSleep}h`,
-            deepSleep: `${detailedSleepData.deepSleep}h`,
-            remSleep: `${detailedSleepData.remSleep}h`,
-            sleepEfficiency: `${detailedSleepData.sleepEfficiency}%`,
-            awakenings: detailedSleepData.awakenings,
-            final: sleepScoreComponents.final,
-            duration: sleepScoreComponents.duration,
-            efficiency: sleepScoreComponents.efficiency,
-            restfulness: sleepScoreComponents.restfulness,
-            stageBalance: sleepScoreComponents.stageBalance,
-            timing: sleepScoreComponents.timing,
-            restoration: sleepScoreComponents.restoration
-          });
-
-          return sleepScoreComponents;
-        } catch (sleepDataError) {
-          console.log('❌ Error fetching sleep data, using fallback:', sleepDataError);
-          
-          // Use fallback data if sleep data fetch fails
-          const fallbackSleepData = HealthKitDataMapper.createFallbackSleepScoreData();
-          const sleepScoreComponents = SleepScoreService.calculateSleepScore(fallbackSleepData);
-          return sleepScoreComponents;
+      console.log('🧠 Sleep score calculated with real HealthKit data');
+      const detailedSleepData = await HealthKitService.getDetailedSleepData();
+      const sleepScoreData = HealthKitDataMapper.mapDetailedSleepToSleepScoreData(
+        detailedSleepData,
+        {
+          heartRate,
+          heartRateVariability,
+          bloodOxygen,
+          wristTemperature,
+          respirationRate,
         }
-      }
+      );
+
+      console.log('✅ Sleep data mapped successfully:', {
+        coreSleep: `${sleepScoreData.stages.asleepCore} min`,
+        deepSleep: `${sleepScoreData.stages.asleepDeep} min`,
+        remSleep: `${sleepScoreData.stages.asleepREM} min`,
+        awakenings: sleepScoreData.fragmentation.awakenings,
+      });
+
+      const sleepScoreComponents = SleepScoreService.calculateSleepScore(sleepScoreData);
+
+      console.log('🧠 Sleep score calculated with real HealthKit data:', {
+        coreSleep: `${detailedSleepData.coreSleep}h`,
+        deepSleep: `${detailedSleepData.deepSleep}h`,
+        remSleep: `${detailedSleepData.remSleep}h`,
+        sleepEfficiency: `${detailedSleepData.sleepEfficiency}%`,
+        awakenings: detailedSleepData.awakenings,
+        final: sleepScoreComponents.final,
+        duration: sleepScoreComponents.duration,
+        efficiency: sleepScoreComponents.efficiency,
+        restfulness: sleepScoreComponents.restfulness,
+        stageBalance: sleepScoreComponents.stageBalance,
+        timing: sleepScoreComponents.timing,
+        restoration: sleepScoreComponents.restoration
+      });
+
+      return sleepScoreComponents;
     } catch (error) {
       console.log('❌ Sleep score calculation failed:', error);
-      return {
-        duration: 0,
-        efficiency: 0,
-        restfulness: 0,
-        stageBalance: 0,
-        timing: 0,
-        restoration: 0,
-        modifiers: 0,
-        final: 0,
-      };
+      return SleepScoreService.createEmptyComponents();
     }
   }, []);
 
@@ -349,6 +309,7 @@ export const useHealthData = () => {
       // Fetch detailed sleep analysis data
       let detailedSleepData = {
         coreSleep: 0,
+        asleepSleep: 0,
         deepSleep: 0,
         remSleep: 0,
         awakeTime: 0,
@@ -356,6 +317,8 @@ export const useHealthData = () => {
         sleepEfficiency: 0,
         sleepStartTime: 'N/A',
         sleepEndTime: 'N/A',
+      sleepStartDate: 'N/A',
+      sleepEndDate: 'N/A',
         awakenings: 0,
       };
 
@@ -489,6 +452,7 @@ export const useHealthData = () => {
         restingHeartRate: 0, // TODO: Calculate from historical heart rate data
         // Sleep Analysis (HealthKit)
         coreSleep: detailedSleepData.coreSleep,
+        asleepSleep: detailedSleepData.asleepSleep,
         deepSleep: detailedSleepData.deepSleep,
         remSleep: detailedSleepData.remSleep,
         awakeTime: detailedSleepData.awakeTime,
@@ -497,6 +461,8 @@ export const useHealthData = () => {
         // Sleep Quality
         sleepStartTime: detailedSleepData.sleepStartTime,
         sleepEndTime: detailedSleepData.sleepEndTime,
+        sleepStartDate: detailedSleepData.sleepStartDate,
+        sleepEndDate: detailedSleepData.sleepEndDate,
         awakenings: detailedSleepData.awakenings,
         // Advanced Sleep Sensors (Device-Dependent)
         bloodOxygen: bloodOxygen > 0 ? bloodOxygen : undefined,

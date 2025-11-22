@@ -46,6 +46,22 @@ export class SleepScoreService {
   }
 
   /**
+   * Provide a zeroed-out SleepScoreComponents object for missing data scenarios
+   */
+  static createEmptyComponents(): SleepScoreComponents {
+    return {
+      duration: 0,
+      efficiency: 0,
+      restfulness: 0,
+      stageBalance: 0,
+      timing: 0,
+      restoration: 0,
+      modifiers: 0,
+      final: 0,
+    };
+  }
+
+  /**
    * Duration (37.5%): Total asleep vs baseline need (7.0-8.5 hrs)
    * Neutral = 75 points at baseline need
    */

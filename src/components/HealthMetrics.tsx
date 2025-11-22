@@ -85,7 +85,18 @@ const DebugRawTextGuard: React.FC<{ label: string; children: ReactNode }> = ({ l
 
 const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploadPress }) => {
   
-  const { metrics, readinessComponents, sleepScoreComponents, stressData, readinessData, loading, error, refetch } = useHealthDataConsolidated();
+  const { 
+    metrics, 
+    readinessComponents, 
+    sleepScoreComponents, 
+    stressData, 
+    readinessData, 
+    loading, 
+    error, 
+    refetch,
+    requestPermissions,
+    permissionState,
+  } = useHealthDataConsolidated();
   const { metrics: trainingLoadMetrics, initialize: initializeTrainingLoad, initialized: trainingLoadInitialized, forceRefresh: forceRefreshTrainingLoad, refresh: refreshTrainingLoad } = useTrainingLoad();
   const { 
     stabilityState, 
@@ -168,8 +179,8 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
   const isReadinessDataLoaded = readinessState.isReadinessLoaded;
   const isReadinessRealData = !isReadinessDataLoaded;
   
-  // Check if sleep score is using sample data
-  const isSleepScoreRealData = !sampleDataService.shouldUseSleepScoreSampleData();
+  // Sleep metrics are considered real when HealthKit returned a non-zero duration
+  const isSleepScoreRealData = Boolean(metrics?.sleepDuration && metrics.sleepDuration > 0);
 
   // Initialize training load when component mounts
   useEffect(() => {
@@ -298,6 +309,7 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
                 <SleepScoreCard 
                   sleepScoreComponents={sleepScoreComponents}
                   isRealData={isSleepScoreRealData}
+                  sleepMetrics={metrics}
                   onPress={() => setShowSleepDetails(true)}
                 />
               </View>
@@ -399,6 +411,8 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
         <ProfileScreen 
           onClose={() => setShowProfile(false)} 
           onTrainingLoadStateChange={forceRefreshTrainingLoad}
+          onRequestHealthPermissions={requestPermissions}
+          permissionState={permissionState}
         />
       </Modal>
 
@@ -422,6 +436,7 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
       {sleepScoreComponents && (
         <SleepScoreDetailsScreen
           sleepScoreComponents={sleepScoreComponents}
+          sleepMetrics={metrics}
           visible={showSleepDetails}
           onClose={() => setShowSleepDetails(false)}
         />
