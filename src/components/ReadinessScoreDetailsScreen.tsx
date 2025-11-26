@@ -15,7 +15,7 @@ import { ReadinessData, ReadinessComponents } from '../types/health';
 import { calculateReadiness, clamp } from '../services/ReadinessService';
 
 interface ReadinessScoreDetailsScreenProps {
-  readinessData: ReadinessData;
+  readinessData: ReadinessData | null;
   readinessComponents: ReadinessComponents;
   visible: boolean;
   onClose: () => void;
@@ -33,6 +33,29 @@ const ReadinessScoreDetailsScreen: React.FC<ReadinessScoreDetailsScreenProps> = 
 
   // Recreate the calculation steps for display
   const getReadinessCalculationBreakdown = () => {
+    if (!readinessData) {
+      // Return simplified breakdown when detailed data is not available
+      return {
+        RHR_score: readinessComponents.recovery || 0,
+        TTN_score: 0,
+        HRV_score: 0,
+        Recovery_block: readinessComponents.recovery || 0,
+        Recovery_sub: readinessComponents.recovery || 0,
+        Need_base: 0,
+        r_load7: 0,
+        Need: 0,
+        r_s: 0,
+        SleepBalance: readinessComponents.sleepBalance || 0,
+        r_a: 0,
+        ActivityBalance: readinessComponents.activityBalance || 0,
+        AcuteActivity: 0,
+        DeltaT: 0,
+        TempPenalty: 0,
+        readiness: readinessScore,
+        final: readinessScore,
+      };
+    }
+    
     const data = readinessData;
     
     // Recovery calculations
@@ -152,34 +175,38 @@ const ReadinessScoreDetailsScreen: React.FC<ReadinessScoreDetailsScreenProps> = 
     return value.toFixed(decimals);
   };
 
-  const getTemperaturePenaltyDescription = (deltaT: number): string => {
-    if (deltaT >= 0.20 && deltaT < 0.50) return '-5 (mild fever)';
-    if (deltaT >= 0.50 && deltaT <= 1.0) return '-10 (moderate fever)';
-    if (deltaT > 1.0) return '-15 (high fever)';
-    return '0 (normal)';
-  };
-
-  const getAcuteActivityDescription = (metYesterday: number, load60Avg: number): string => {
-    if (metYesterday >= 2.0 * load60Avg) return '-5 (overtraining)';
-    if (metYesterday >= 1.5 * load60Avg) return '-3 (high load)';
-    if (metYesterday >= 1.25 * load60Avg) return '-1 (moderate)';
-    return '0 (normal)';
-  };
-
-  const getTTNScoreDescription = (ttn: number, ttnBase: number): string => {
+  const getTTNScoreDescription = (ttn: number | null, ttnBase: number | null): string => {
+    if (ttn === null || ttnBase === null) return 'N/A';
     if (ttn <= ttnBase - 0.5) return '100 (optimal)';
     if (ttn <= ttnBase) return '100 - 50 × ((TTN - (TTN_base - 0.5)) / 0.5)';
     if (ttn <= ttnBase + 2.0) return '75 - 50 × ((TTN - TTN_base) / 2.0)';
     return '0 (too high)';
   };
 
-  const getSleepBalanceDescription = (r_s: number): string => {
+  const getSleepBalanceDescription = (r_s: number | null): string => {
+    if (r_s === null) return 'N/A';
     if (r_s >= 1.05) return '100 (excellent)';
     if (r_s >= 1.00) return `75 + 500 × (${formatValue(r_s)} - 1.00)`;
     if (r_s >= 0.95) return `60 + 300 × (${formatValue(r_s)} - 0.95)`;
     if (r_s >= 0.90) return `30 + 600 × (${formatValue(r_s)} - 0.90)`;
     if (r_s >= 0.80) return `10 + 200 × (${formatValue(r_s)} - 0.80)`;
     return '0 (insufficient)';
+  };
+
+  const getAcuteActivityDescription = (metYesterday: number | null, load60Avg: number | null): string => {
+    if (metYesterday === null || load60Avg === null) return '0 (normal)';
+    if (metYesterday >= 2.0 * load60Avg) return '-5 (overtraining)';
+    if (metYesterday >= 1.5 * load60Avg) return '-3 (high load)';
+    if (metYesterday >= 1.25 * load60Avg) return '-1 (moderate)';
+    return '0 (normal)';
+  };
+
+  const getTemperaturePenaltyDescription = (deltaT: number | null): string => {
+    if (deltaT === null) return '0 (normal)';
+    if (deltaT >= 0.20 && deltaT < 0.50) return '-5 (mild fever)';
+    if (deltaT >= 0.50 && deltaT <= 1.0) return '-10 (moderate fever)';
+    if (deltaT > 1.0) return '-15 (high fever)';
+    return '0 (normal)';
   };
 
   return (
@@ -208,25 +235,76 @@ const ReadinessScoreDetailsScreen: React.FC<ReadinessScoreDetailsScreenProps> = 
             <Text style={[styles.scoreDescription, { color: getReadinessColor(readinessScore) }]}>
               {getReadinessDescription(readinessScore)}
             </Text>
-            <View style={styles.sampleDataBadge}>
-              <Text style={styles.sampleDataText}>SAMPLE DATA</Text>
-            </View>
+            {readinessData && (
+              <View style={styles.sampleDataBadge}>
+                <Text style={styles.sampleDataText}>SAMPLE DATA</Text>
+              </View>
+            )}
           </View>
 
-          {/* Input Data */}
+          {/* Contributing Factors */}
           <View style={styles.section}>
-            <Text style={styles.sectionTitle}>Input Data</Text>
+            <Text style={styles.sectionTitle}>Contributing Factors</Text>
             <ListSection>
-              <ListItem label="RHR (min)" value={`${formatValue(readinessData.RHR_min)} bpm`} />
-              <ListItem label="RHR Base" value={`${formatValue(readinessData.RHR_min_base)} bpm`} />
-              <ListItem label="TTN" value={`${formatValue(readinessData.TTN)} hrs`} />
-              <ListItem label="TTN Base" value={`${formatValue(readinessData.TTN_base)} hrs`} />
-              <ListItem label="RMSSD" value={`${formatValue(readinessData.RMSSD)} ms`} />
-              <ListItem label="RMSSD Base" value={`${formatValue(readinessData.RMSSD_base)} ms`} />
-              <ListItem label="Sleep (14d)" value={`${formatValue(readinessData.sleep14)} hrs`} />
-              <ListItem label="Sleep (60d median)" value={`${formatValue(readinessData.sleep60_median)} hrs`} />
+              <ListItem
+                label="RHR Min"
+                value={
+                  readinessData
+                    ? `${formatValue(readinessData.RHR_min)} bpm (baseline: ${formatValue(readinessData.RHR_min_base)})`
+                    : 'N/A'
+                }
+              />
+              <ListItem
+                label="HRV (RMSSD)"
+                value={
+                  readinessData
+                    ? `${formatValue(readinessData.RMSSD)} ms (baseline: ${formatValue(readinessData.RMSSD_base)})`
+                    : 'N/A'
+                }
+              />
+              <ListItem
+                label="TTN"
+                value={
+                  readinessData
+                    ? `${formatValue(readinessData.TTN)} hrs (baseline: ${formatValue(readinessData.TTN_base)})`
+                    : 'N/A'
+                }
+              />
+              <ListItem
+                label="Sleep (14d avg)"
+                value={readinessData ? `${formatValue(readinessData.sleep14)} hrs` : 'N/A'}
+              />
+              <ListItem
+                label="Activity Load (7d)"
+                value={readinessData ? `${formatValue(readinessData.load7)} METs` : 'N/A'}
+              />
+              <ListItem
+                label="Temperature"
+                value={
+                  readinessData
+                    ? `${formatValue(readinessData.tempNight)}°C (baseline: ${formatValue(readinessData.tempBase)})`
+                    : 'N/A'
+                }
+              />
             </ListSection>
           </View>
+
+          {/* Input Data - Only show when detailed data is available */}
+          {readinessData && (
+            <View style={styles.section}>
+              <Text style={styles.sectionTitle}>Input Data</Text>
+              <ListSection>
+                <ListItem label="RHR (min)" value={`${formatValue(readinessData.RHR_min)} bpm`} />
+                <ListItem label="RHR Base" value={`${formatValue(readinessData.RHR_min_base)} bpm`} />
+                <ListItem label="TTN" value={`${formatValue(readinessData.TTN)} hrs`} />
+                <ListItem label="TTN Base" value={`${formatValue(readinessData.TTN_base)} hrs`} />
+                <ListItem label="RMSSD" value={`${formatValue(readinessData.RMSSD)} ms`} />
+                <ListItem label="RMSSD Base" value={`${formatValue(readinessData.RMSSD_base)} ms`} />
+                <ListItem label="Sleep (14d)" value={`${formatValue(readinessData.sleep14)} hrs`} />
+                <ListItem label="Sleep (60d median)" value={`${formatValue(readinessData.sleep60_median)} hrs`} />
+              </ListSection>
+            </View>
+          )}
 
           {/* Calculation Breakdown */}
           <View style={styles.section}>
@@ -242,29 +320,31 @@ const ReadinessScoreDetailsScreen: React.FC<ReadinessScoreDetailsScreenProps> = 
               <ListItem label="Final Score" value={`${calculation.final}`} />
             </ListSection>
             
-            {/* Detailed Steps */}
-            {/* Recovery Component */}
-            <View style={styles.componentSection}>
-              <Text style={styles.componentSectionTitle}>Recovery (45% weight)</Text>
-              
-              {/* RHR Score */}
-              <View style={styles.calculationItem}>
-                <View style={styles.calculationLeft}>
-                  <Text style={styles.calculationLabel}>RHR Score</Text>
-                  <Text style={styles.calculationFormula}>
-                    clamp(75 - 50 × tanh(({formatValue(readinessData.RHR_min)} - {formatValue(readinessData.RHR_min_base)}) / (0.08 × {formatValue(readinessData.RHR_min_base)})))
-                  </Text>
-                  <Text style={styles.calculationDetail}>
-                    Lower RHR = higher score
-                  </Text>
-                </View>
-                <Text style={[
-                  styles.calculationValue,
-                  { color: getComponentColor(calculation.RHR_score) }
-                ]}>
-                  {formatValue(calculation.RHR_score)}
-                </Text>
-              </View>
+            {/* Detailed Steps - Only show when detailed data is available */}
+            {readinessData && (
+              <>
+                {/* Recovery Component */}
+                <View style={styles.componentSection}>
+                  <Text style={styles.componentSectionTitle}>Recovery (45% weight)</Text>
+                  
+                  {/* RHR Score */}
+                  <View style={styles.calculationItem}>
+                    <View style={styles.calculationLeft}>
+                      <Text style={styles.calculationLabel}>RHR Score</Text>
+                      <Text style={styles.calculationFormula}>
+                        clamp(75 - 50 × tanh(({formatValue(readinessData.RHR_min)} - {formatValue(readinessData.RHR_min_base)}) / (0.08 × {formatValue(readinessData.RHR_min_base)})))
+                      </Text>
+                      <Text style={styles.calculationDetail}>
+                        Lower RHR = higher score
+                      </Text>
+                    </View>
+                    <Text style={[
+                      styles.calculationValue,
+                      { color: getComponentColor(calculation.RHR_score) }
+                    ]}>
+                      {formatValue(calculation.RHR_score)}
+                    </Text>
+                  </View>
 
               {/* TTN Score */}
               <View style={styles.calculationItem}>
@@ -474,6 +554,8 @@ const ReadinessScoreDetailsScreen: React.FC<ReadinessScoreDetailsScreenProps> = 
                 </Text>
               </View>
             </View>
+              </>
+            )}
 
             {/* Final Score */}
             <View style={[styles.calculationItem, styles.finalItem]}>

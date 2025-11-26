@@ -33,6 +33,9 @@ export class SleepScoreService {
       (modifiers || 0)
     ));
 
+    // Round final score to nearest tenth (1 decimal place)
+    const finalRounded = Math.round(final * 10) / 10;
+
     return {
       duration,
       efficiency,
@@ -41,7 +44,7 @@ export class SleepScoreService {
       timing,
       restoration,
       modifiers,
-      final
+      final: finalRounded
     };
   }
 

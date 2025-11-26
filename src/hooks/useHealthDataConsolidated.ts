@@ -140,6 +140,20 @@ export const useHealthDataConsolidated = (): UseHealthDataReturn => {
       // Fetch detailed sleep data and map it properly
       const detailedSleepData = await HealthKitService.getDetailedSleepData();
       console.log('🔍 Detailed sleep data:', detailedSleepData);
+      
+      // Check if there's actual sleep data (total sleep > 0)
+      const totalSleepHours = detailedSleepData.coreSleep + detailedSleepData.asleepSleep + 
+                              detailedSleepData.deepSleep + detailedSleepData.remSleep;
+      
+      // If no real sleep data, return empty components
+      if (totalSleepHours === 0 || detailedSleepData.timeInBed === 0) {
+        console.log('📊 No sleep data available - returning zero score');
+        return {
+          components: SleepScoreService.createEmptyComponents(),
+          detailedSleepData,
+        };
+      }
+      
       // Map the data to the expected SleepScoreData format
       const sleepScoreData = HealthKitDataMapper.mapDetailedSleepToSleepScoreData(detailedSleepData);
       

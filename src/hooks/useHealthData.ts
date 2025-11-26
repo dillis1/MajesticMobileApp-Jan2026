@@ -124,6 +124,17 @@ export const useHealthData = () => {
     try {
       console.log('🧠 Sleep score calculated with real HealthKit data');
       const detailedSleepData = await HealthKitService.getDetailedSleepData();
+      
+      // Check if there's actual sleep data (total sleep > 0)
+      const totalSleepHours = detailedSleepData.coreSleep + detailedSleepData.asleepSleep + 
+                              detailedSleepData.deepSleep + detailedSleepData.remSleep;
+      
+      // If no real sleep data, return empty components
+      if (totalSleepHours === 0 || detailedSleepData.timeInBed === 0) {
+        console.log('📊 No sleep data available - returning zero score');
+        return SleepScoreService.createEmptyComponents();
+      }
+      
       const sleepScoreData = HealthKitDataMapper.mapDetailedSleepToSleepScoreData(
         detailedSleepData,
         {

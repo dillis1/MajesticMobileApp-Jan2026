@@ -10,7 +10,6 @@ import { sampleDataService } from '../services/SampleDataService';
 import {
   HealthHeader,
   MetricsGrid,
-  ReadinessBreakdown,
   LoadingState,
   ErrorState,
   RefreshButton,
@@ -203,10 +202,6 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
   }, [majesticAge, chronologicalAge, majesticAgeLoading, calculateMajesticAge]);
 
   // Derived booleans to avoid accidentally rendering raw numbers as children
-  const readinessScoreValue =
-    typeof metrics?.readiness === 'number' ? metrics.readiness : null;
-  const shouldShowReadinessBreakdown =
-    Boolean(readinessComponents && readinessScoreValue !== null);
   const shouldShowFitnessCard =
     typeof fitnessScore === 'number' && fitnessScore > 0 && Boolean(fitnessBand);
   const shouldShowStrainCard =
@@ -296,12 +291,6 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
                 calories={enhancedMetrics.calories || 0}
               />
             )}
-            {shouldShowReadinessBreakdown ? (
-              <ReadinessBreakdown 
-                readinessComponents={readinessComponents!}
-                readinessScore={readinessScoreValue as number}
-              />
-            ) : null}
           
           {/* Rank 1: Sleep / Recharge */}
             {sleepScoreComponents && (
@@ -424,7 +413,7 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
         />
       )}
 
-      {isReadinessDataLoaded && readinessData && readinessComponents && (
+      {readinessComponents && (
         <ReadinessScoreDetailsScreen
           readinessData={readinessData}
           readinessComponents={readinessComponents}

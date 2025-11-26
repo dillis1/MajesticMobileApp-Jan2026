@@ -11,7 +11,8 @@
     "generate-icons": "node generate-icons-manual.js",
     "generate-icons-ios": "node generate-icons-manual.js",
     "generate-icons-android": "node generate-icons-manual.js",
-    "create-test-icon": "node create-test-icon.js"
+    "create-test-icon": "node create-test-icon.js",
+    "get-ip": "ipconfig getifaddr en0 || ipconfig getifaddr en1 || echo 'Could not find IP. Make sure your Mac is connected to Wi-Fi.'"
   },
   "dependencies": {
     "@react-native/new-app-screen": "0.81.4",

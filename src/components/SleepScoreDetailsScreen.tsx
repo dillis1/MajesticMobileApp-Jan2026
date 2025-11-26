@@ -671,7 +671,7 @@ const SleepStagesTimeline: React.FC<SleepStagesTimelineProps> = ({
     };
   };
 
-  // Generate time labels at each sleep phase transition
+  // Generate time labels at the beginning and end of every sleep stage
   const timeLabels = useMemo(() => {
     if (totalDuration <= 0) {
       return [];
@@ -679,10 +679,22 @@ const SleepStagesTimeline: React.FC<SleepStagesTimelineProps> = ({
 
     const labels: Array<{ time: string; ampm: string; position: number }> = [];
     
-    // Calculate phase boundaries as percentages
-    let currentPosition = 0;
+    // Helper function to add a time label at a specific position (in minutes from start)
+    const addLabel = (minutesFromStart: number, positionPercent: number) => {
+      const totalMinutes = startMinutes + minutesFromStart;
+      const hours = Math.floor(totalMinutes / 60) % 24;
+      const mins = Math.round(totalMinutes % 60);
+      const timeStr = `${hours.toString().padStart(2, '0')}:${mins.toString().padStart(2, '0')}`;
+      const formatted = formatTimeForDisplay(timeStr);
+      
+      labels.push({
+        time: formatted.time,
+        ampm: formatted.ampm,
+        position: positionPercent,
+      });
+    };
     
-    // Start time (beginning of awake phase)
+    // Always add start time label (beginning of sleep)
     const startTimeFormatted = formatTimeForDisplay(sleepStartTime);
     labels.push({
       time: startTimeFormatted.time,
@@ -690,83 +702,73 @@ const SleepStagesTimeline: React.FC<SleepStagesTimelineProps> = ({
       position: 0,
     });
     
-    // End of awake phase / Start of REM phase
+    let cumulativeMinutes = 0;
+    
+    // Awake phase: END label (start is already added above)
     if (awakeTime > 0) {
-      currentPosition = (awakeTime / totalDuration) * 100;
-      const awakeEndMinutes = startMinutes + awakeTime;
-      const hours = Math.floor(awakeEndMinutes / 60) % 24;
-      const mins = Math.round(awakeEndMinutes % 60);
-      const timeStr = `${hours.toString().padStart(2, '0')}:${mins.toString().padStart(2, '0')}`;
-      const formatted = formatTimeForDisplay(timeStr);
-      
-      // Only add if not too close to start
-      if (currentPosition > 5) {
-        labels.push({
-          time: formatted.time,
-          ampm: formatted.ampm,
-          position: currentPosition,
-        });
-      }
+      cumulativeMinutes += awakeTime;
+      const awakeEndPosition = (cumulativeMinutes / totalDuration) * 100;
+      addLabel(cumulativeMinutes, awakeEndPosition);
     }
     
-    // End of REM phase / Start of Light phase
+    // REM phase: START and END labels
     if (remSleep > 0) {
-      currentPosition = ((awakeTime + remSleep) / totalDuration) * 100;
-      const remEndMinutes = startMinutes + awakeTime + remSleep;
-      const hours = Math.floor(remEndMinutes / 60) % 24;
-      const mins = Math.round(remEndMinutes % 60);
-      const timeStr = `${hours.toString().padStart(2, '0')}:${mins.toString().padStart(2, '0')}`;
-      const formatted = formatTimeForDisplay(timeStr);
+      // START of REM - explicit label at this position
+      const remStartPosition = (cumulativeMinutes / totalDuration) * 100;
+      addLabel(cumulativeMinutes, remStartPosition);
       
-      const lastLabel = labels[labels.length - 1];
-      if (currentPosition - lastLabel.position > 3) {
-        labels.push({
-          time: formatted.time,
-          ampm: formatted.ampm,
-          position: currentPosition,
-        });
-      }
+      // END of REM
+      cumulativeMinutes += remSleep;
+      const remEndPosition = (cumulativeMinutes / totalDuration) * 100;
+      addLabel(cumulativeMinutes, remEndPosition);
     }
     
-    // End of Light phase / Start of Deep phase
+    // Light phase: START and END labels  
     if (lightSleep > 0) {
-      currentPosition = ((awakeTime + remSleep + lightSleep) / totalDuration) * 100;
-      const lightEndMinutes = startMinutes + awakeTime + remSleep + lightSleep;
-      const hours = Math.floor(lightEndMinutes / 60) % 24;
-      const mins = Math.round(lightEndMinutes % 60);
-      const timeStr = `${hours.toString().padStart(2, '0')}:${mins.toString().padStart(2, '0')}`;
-      const formatted = formatTimeForDisplay(timeStr);
+      // START of light - explicit label at this position
+      const lightStartPosition = (cumulativeMinutes / totalDuration) * 100;
+      addLabel(cumulativeMinutes, lightStartPosition);
       
-      const lastLabel = labels[labels.length - 1];
-      if (currentPosition - lastLabel.position > 3) {
-        labels.push({
-          time: formatted.time,
-          ampm: formatted.ampm,
-          position: currentPosition,
-        });
-      }
+      // END of light
+      cumulativeMinutes += lightSleep;
+      const lightEndPosition = (cumulativeMinutes / totalDuration) * 100;
+      addLabel(cumulativeMinutes, lightEndPosition);
     }
     
-    // End time (end of last phase)
+    // Deep phase: START and END labels
+    if (deepSleep > 0) {
+      // START of deep - explicit label at this position
+      const deepStartPosition = (cumulativeMinutes / totalDuration) * 100;
+      addLabel(cumulativeMinutes, deepStartPosition);
+      
+      // END of deep (will be same as final end time, but we add it explicitly)
+      cumulativeMinutes += deepSleep;
+      const deepEndPosition = (cumulativeMinutes / totalDuration) * 100;
+      addLabel(cumulativeMinutes, deepEndPosition);
+    }
+    
+    // Always add final end label (end of sleep) at position 100
     const endTimeFormatted = formatTimeForDisplay(sleepEndTime);
     const lastLabel = labels[labels.length - 1];
-    if (100 - lastLabel.position > 3) {
+    if (!lastLabel || lastLabel.position < 99.9) {
       labels.push({
         time: endTimeFormatted.time,
         ampm: endTimeFormatted.ampm,
         position: 100,
       });
-    } else {
-      // Replace last label with end time if too close
-      labels[labels.length - 1] = {
-        time: endTimeFormatted.time,
-        ampm: endTimeFormatted.ampm,
-        position: 100,
-      };
     }
     
-    return labels;
-  }, [sleepStartTime, sleepEndTime, startMinutes, totalDuration, awakeTime, remSleep, lightSleep]);
+    // Remove exact duplicates (same position, same time) but keep if positions differ slightly
+    const uniqueLabels = labels.filter((label, index, self) => 
+      index === self.findIndex(l => 
+        Math.abs(l.position - label.position) < 0.01 &&
+        l.time === label.time &&
+        l.ampm === label.ampm
+      )
+    );
+    
+    return uniqueLabels.sort((a, b) => a.position - b.position);
+  }, [sleepStartTime, sleepEndTime, startMinutes, totalDuration, awakeTime, remSleep, lightSleep, deepSleep]);
 
   // Calculate segment positions and widths based on time
   // Each phase gets its own row (y-position), and segments span across time (x-axis)

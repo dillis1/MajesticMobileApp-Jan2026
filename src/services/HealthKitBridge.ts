@@ -9,24 +9,137 @@ import {
 // Try to get the native module directly
 const { AppleHealthKit } = NativeModules;
 
+// ============================================================================
+// Type Definitions
+// ============================================================================
+
+export interface HealthKitDateRange {
+  startDate: string; // ISO string
+  endDate: string;   // ISO string
+  limit?: number;
+}
+
+export interface HealthKitSample {
+  value: number | string;
+  startDate: string;
+  endDate: string;
+  valueType?: string;
+  sourceRevision?: {
+    source: { name: string };
+  };
+  metadata?: Record<string, any>;
+}
+
+export interface HealthKitResult {
+  value: number;
+  startDate?: string;
+  endDate?: string;
+}
+
+export interface SleepAnalysisResult {
+  coreSleep: number;
+  asleepSleep: number;
+  deepSleep: number;
+  remSleep: number;
+  awakeTime: number;
+  timeInBed: number;
+  sleepEfficiency: number;
+  sleepStartTime: string;
+  sleepEndTime: string;
+  sleepStartDate: string;
+  sleepEndDate: string;
+  awakenings: number;
+}
+
+export interface SleepDataResult {
+  totalSleep: number;
+  sleepStages: HealthKitSample[];
+}
+
+export interface HealthKitPermissions {
+  [key: string]: boolean | string;
+}
+
+type HealthKitCallback<T> = (error: string, result: T) => void;
+type HealthKitSamplesCallback = HealthKitCallback<HealthKitSample[]>;
+type HealthKitResultCallback = HealthKitCallback<HealthKitResult>;
+
 export interface HealthKitBridge {
   isAvailable: (callback: (error: string, available: boolean) => void) => void;
-  initHealthKit: (permissions: any, callback: (error: string) => void) => void;
-  getStepCount: (options: any, callback: (error: string, result: any) => void) => void;
-  getDistanceWalkingRunning: (options: any, callback: (error: string, result: any) => void) => void;
-  getActiveEnergyBurned: (options: any, callback: (error: string, result: any) => void) => void;
-  getHeartRateSamples: (options: any, callback: (error: string, result: any[]) => void) => void;
-  getHeartRateVariabilitySamples: (options: any, callback: (error: string, result: any[]) => void) => void;
-  getSleepSamples: (options: any, callback: (error: string, result: any[]) => void) => void;
-  getBodyTemperatureSamples: (options: any, callback: (error: string, result: any[]) => void) => void;
-  getWeightSamples: (options: any, callback: (error: string, result: any[]) => void) => void;
-  getHeightSamples: (options: any, callback: (error: string, result: any[]) => void) => void;
-  getVO2MaxSamples: (options: any, callback: (error: string, result: any[]) => void) => void;
+  initHealthKit: (permissions: HealthKitPermissions, callback: (error: string) => void) => void;
+  getStepCount: (options: HealthKitDateRange, callback: HealthKitResultCallback) => void;
+  getDistanceWalkingRunning: (options: HealthKitDateRange, callback: HealthKitResultCallback) => void;
+  getActiveEnergyBurned: (options: HealthKitDateRange, callback: HealthKitResultCallback) => void;
+  getHeartRateSamples: (options: HealthKitDateRange, callback: HealthKitSamplesCallback) => void;
+  getHeartRateVariabilitySamples: (options: HealthKitDateRange, callback: HealthKitSamplesCallback) => void;
+  getSleepSamples: (options: HealthKitDateRange, callback: HealthKitSamplesCallback) => void;
+  getBodyTemperatureSamples: (options: HealthKitDateRange, callback: HealthKitSamplesCallback) => void;
+  getWeightSamples: (options: HealthKitDateRange, callback: HealthKitSamplesCallback) => void;
+  getHeightSamples: (options: HealthKitDateRange, callback: HealthKitSamplesCallback) => void;
+  getVO2MaxSamples: (options: HealthKitDateRange, callback: HealthKitSamplesCallback) => void;
   // Advanced sleep sensors (optional - may not be available on all devices)
-  getBloodOxygenSamples?: (options: any, callback: (error: string, result: any[]) => void) => void;
-  getWristTemperatureSamples?: (options: any, callback: (error: string, result: any[]) => void) => void;
-  getRespirationRateSamples?: (options: any, callback: (error: string, result: any[]) => void) => void;
+  getBloodOxygenSamples?: (options: HealthKitDateRange, callback: HealthKitSamplesCallback) => void;
+  getWristTemperatureSamples?: (options: HealthKitDateRange, callback: HealthKitSamplesCallback) => void;
+  getRespirationRateSamples?: (options: HealthKitDateRange, callback: HealthKitSamplesCallback) => void;
 }
+
+// ============================================================================
+// Constants
+// ============================================================================
+
+const MS_PER_DAY = 24 * 60 * 60 * 1000;
+const MS_PER_HOUR = 60 * 60 * 1000;
+
+const DEFAULT_DATE_RANGES = {
+  ALL_TIME: new Date(2024, 0, 1), // January 1, 2024
+  YEAR: 365,
+  DAYS_90: 90,
+  DAYS_60: 60,
+  DAYS_7: 7,
+  DAYS_1: 1,
+} as const;
+
+const SLEEP_STAGE_VALUES = {
+  INBED: 0,
+  ASLEEP: 1,
+  AWAKE: 2,
+  CORE: 3,
+  DEEP: 4,
+  REM: 5,
+} as const;
+
+const SLEEP_STAGE_STRINGS = {
+  INBED: 'INBED',
+  AWAKE: 'AWAKE',
+  CORE: 'CORE',
+  ASLEEP: 'ASLEEP',
+  DEEP: 'DEEP',
+  REM: 'REM',
+} as const;
+
+const RESTING_HEART_RATE_RANGE = {
+  MIN: 40,
+  MAX: 100,
+} as const;
+
+const DEFAULT_SLEEP_ANALYSIS: SleepAnalysisResult = {
+  coreSleep: 0,
+  asleepSleep: 0,
+  deepSleep: 0,
+  remSleep: 0,
+  awakeTime: 0,
+  timeInBed: 0,
+  sleepEfficiency: 0,
+  sleepStartTime: 'N/A',
+  sleepEndTime: 'N/A',
+  sleepStartDate: 'N/A',
+  sleepEndDate: 'N/A',
+  awakenings: 0,
+};
+
+// ============================================================================
+// HealthKitService Class
+// ============================================================================
 
 class HealthKitService {
   private healthKit: HealthKitBridge | null = null;
@@ -37,23 +150,11 @@ class HealthKitService {
     this.initializeHealthKit();
   }
 
-  /**
-   * Returns ISO timestamps covering the previous calendar day up to now.
-   * This captures an entire night's sleep even if the user opens the app late.
-   */
-  private getPreviousMidnightWindow(): { startDate: string; endDate: string } {
-    const endDate = new Date();
-    const startDate = new Date(endDate);
-    startDate.setHours(0, 0, 0, 0);
-    startDate.setDate(startDate.getDate() - 1);
+  // ============================================================================
+  // Initialization & Availability
+  // ============================================================================
 
-    return {
-      startDate: startDate.toISOString(),
-      endDate: endDate.toISOString(),
-    };
-  }
-
-  private initializeHealthKit() {
+  private initializeHealthKit(): void {
     console.log('🔍 Initializing HealthKit service...');
     console.log('Platform:', Platform.OS);
     console.log('Available native modules:', Object.keys(NativeModules));
@@ -93,7 +194,7 @@ class HealthKitService {
     });
   }
 
-  async initialize(permissions: any): Promise<boolean> {
+  async initialize(permissions: HealthKitPermissions): Promise<boolean> {
     return new Promise((resolve) => {
       if (!this.healthKit) {
         console.log('❌ Cannot initialize - HealthKit not available');
@@ -135,7 +236,6 @@ class HealthKitService {
    */
   async verifyPermissions(): Promise<boolean> {
     try {
-      // Try to fetch a simple data point
       const steps = await this.getSteps();
       console.log('✅ Successfully fetched data - permissions are working. Steps:', steps);
       return true;
@@ -145,32 +245,153 @@ class HealthKitService {
     }
   }
 
-  async getSteps(): Promise<number> {
-    return new Promise((resolve, reject) => {
-      if (!this.healthKit) {
-        console.log('❌ HealthKit not available for steps fetch');
-        reject(new HealthKitNotInitializedError());
-        return;
-      }
+  // ============================================================================
+  // Helper Methods
+  // ============================================================================
 
-      const options = {
-        startDate: new Date(2024, 0, 1).toISOString(),
+  /**
+   * Returns ISO timestamps covering the previous calendar day up to now.
+   * This captures an entire night's sleep even if the user opens the app late.
+   */
+  private getPreviousMidnightWindow(): HealthKitDateRange {
+    const endDate = new Date();
+    const startDate = new Date(endDate);
+    startDate.setHours(0, 0, 0, 0);
+    startDate.setDate(startDate.getDate() - 1);
+
+    return {
+      startDate: startDate.toISOString(),
+      endDate: endDate.toISOString(),
+    };
+  }
+
+  /**
+   * Create a date range for the last N days
+   */
+  private createDateRange(days: number): HealthKitDateRange {
+    return {
+      startDate: new Date(Date.now() - days * MS_PER_DAY).toISOString(),
         endDate: new Date().toISOString(),
       };
+  }
 
-      this.healthKit.getStepCount(options, (error: string, result: any) => {
+  /**
+   * Create a date range from a specific start date to now
+   */
+  private createDateRangeFromDate(startDate: Date): HealthKitDateRange {
+    return {
+      startDate: startDate.toISOString(),
+      endDate: new Date().toISOString(),
+    };
+  }
+
+  /**
+   * Check if HealthKit is available and initialized
+   */
+  private ensureHealthKitAvailable(): void {
+      if (!this.healthKit) {
+      throw new HealthKitNotInitializedError();
+    }
+  }
+
+  /**
+   * Wrap a callback-based HealthKit method in a Promise
+   */
+  private promisifyHealthKitCall<T>(
+    method: (options: HealthKitDateRange, callback: HealthKitCallback<T>) => void,
+    options: HealthKitDateRange,
+    errorMetric: string
+  ): Promise<T> {
+    return new Promise((resolve, reject) => {
+      this.ensureHealthKitAvailable();
+      
+      method.call(this.healthKit!, options, (error: string, result: T) => {
+        if (error) {
+          console.log(`❌ Error getting ${errorMetric}:`, error);
+          reject(parseHealthKitError(error, errorMetric));
+        } else {
+          resolve(result);
+        }
+      });
+    });
+  }
+
+  /**
+   * Wrap a callback-based HealthKit method that returns samples
+   */
+  private promisifySamplesCall(
+    method: (options: HealthKitDateRange, callback: HealthKitSamplesCallback) => void,
+    options: HealthKitDateRange,
+    errorMetric: string
+  ): Promise<HealthKitSample[]> {
+    return this.promisifyHealthKitCall(method, options, errorMetric);
+  }
+
+  /**
+   * Wrap a callback-based HealthKit method that returns a single result
+   */
+  private promisifyResultCall(
+    method: (options: HealthKitDateRange, callback: HealthKitResultCallback) => void,
+    options: HealthKitDateRange,
+    errorMetric: string
+  ): Promise<number> {
+    return new Promise((resolve, reject) => {
+      this.ensureHealthKitAvailable();
+      
+      method.call(this.healthKit!, options, (error: string, result: HealthKitResult) => {
+        if (error) {
+          console.log(`❌ Error getting ${errorMetric}:`, error);
+          reject(parseHealthKitError(error, errorMetric));
+        } else {
+          resolve(result?.value || 0);
+        }
+      });
+    });
+  }
+
+  /**
+   * Get latest value from samples array
+   */
+  private getLatestValue(samples: HealthKitSample[] | null | undefined): number {
+    if (!samples || samples.length === 0) {
+      return 0;
+    }
+    const latest = samples[0];
+    return typeof latest.value === 'number' ? latest.value : 0;
+  }
+
+  /**
+   * Check if error is a permission error
+   */
+  private isPermissionError(error: string): boolean {
+    if (!error || typeof error.toLowerCase !== 'function') {
+      return false;
+    }
+    const lower = error.toLowerCase();
+    return lower.includes('permission') || 
+           lower.includes('authorization') || 
+           lower.includes('not authorized');
+  }
+
+  // ============================================================================
+  // Basic Metrics - Steps, Distance, Calories
+  // ============================================================================
+
+  async getSteps(): Promise<number> {
+    return new Promise((resolve, reject) => {
+      this.ensureHealthKitAvailable();
+
+      const options = this.createDateRangeFromDate(DEFAULT_DATE_RANGES.ALL_TIME);
+
+      this.healthKit!.getStepCount(options, (error: string, result: HealthKitResult) => {
         if (error) {
           console.log('❌ Error getting steps:', error);
-          // Check if this is a permission error
-          if (error && error.toLowerCase && 
-              (error.toLowerCase().includes('permission') || 
-               error.toLowerCase().includes('authorization') ||
-               error.toLowerCase().includes('not authorized'))) {
+          if (this.isPermissionError(error)) {
             reject(new Error('HealthKit permissions required. Please grant access in Settings > Health > Data Access & Devices > Majestic'));
-          } else {
+        } else {
             reject(parseHealthKitError(error, 'steps'));
           }
-        } else {
+          } else {
           const steps = result?.value || 0;
           console.log('✅ REAL steps data from HealthKit:', steps);
           resolve(steps);
@@ -186,12 +407,9 @@ class HealthKitService {
         return;
       }
 
-      const options = {
-        startDate: new Date(2024, 0, 1).toISOString(),
-        endDate: new Date().toISOString(),
-      };
+      const options = this.createDateRangeFromDate(DEFAULT_DATE_RANGES.ALL_TIME);
 
-      this.healthKit.getDistanceWalkingRunning(options, (error: string, result: any) => {
+      this.healthKit.getDistanceWalkingRunning(options, (error: string, result: HealthKitResult) => {
         if (error) {
           console.log('Error getting distance:', error);
           resolve(0);
@@ -209,12 +427,9 @@ class HealthKitService {
         return;
       }
 
-      const options = {
-        startDate: new Date(2024, 0, 1).toISOString(),
-        endDate: new Date().toISOString(),
-      };
+      const options = this.createDateRangeFromDate(DEFAULT_DATE_RANGES.ALL_TIME);
 
-      this.healthKit.getActiveEnergyBurned(options, (error: string, result: any) => {
+      this.healthKit.getActiveEnergyBurned(options, (error: string, result: HealthKitResult) => {
         if (error) {
           console.log('Error getting calories:', error);
           resolve(0);
@@ -225,23 +440,20 @@ class HealthKitService {
     });
   }
 
+  // ============================================================================
+  // Heart Rate & HRV
+  // ============================================================================
+
   async getHeartRate(): Promise<number> {
     return new Promise((resolve, reject) => {
-      if (!this.healthKit) {
-        console.log('❌ HealthKit not available for heart rate fetch');
-        reject(new HealthKitNotInitializedError());
-        return;
-      }
+      this.ensureHealthKitAvailable();
 
-      const options = {
-        startDate: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString(), // Last 7 days
-        endDate: new Date().toISOString(),
-      };
+      const options = this.createDateRange(DEFAULT_DATE_RANGES.DAYS_7);
 
       console.log('🔍 Fetching heart rate with options:', options);
       console.log('📅 Time range: Last 7 days');
 
-      this.healthKit.getHeartRateSamples(options, (error: string, results: any[]) => {
+      this.healthKit!.getHeartRateSamples(options, (error: string, results: HealthKitSample[]) => {
         if (error) {
           console.log('❌ Error getting heart rate:', error);
           reject(parseHealthKitError(error, 'heart rate'));
@@ -249,105 +461,13 @@ class HealthKitService {
           console.log('📊 Heart rate samples received:', results?.length || 0, 'samples');
           if (results && results.length > 0) {
             console.log('📋 Real heart rate data from HealthKit:', results.slice(0, 3));
-            const latestHeartRate = results[0].value;
+            const latestHeartRate = typeof results[0].value === 'number' ? results[0].value : 0;
             console.log('💓 Latest REAL heart rate value:', latestHeartRate, 'bpm');
             resolve(latestHeartRate);
           } else {
             console.log('⚠️ No heart rate samples found in the last 7 days');
             reject(new HealthKitNoDataError('heart rate'));
           }
-        }
-      });
-    });
-  }
-
-  async getWeight(): Promise<number> {
-    return new Promise((resolve) => {
-      if (!this.healthKit) {
-        resolve(0);
-        return;
-      }
-
-      const options = {
-        startDate: new Date(Date.now() - 365 * 24 * 60 * 60 * 1000).toISOString(), // Last year for body measurements
-        endDate: new Date().toISOString(),
-      };
-
-      this.healthKit.getWeightSamples(options, (error: string, results: any[]) => {
-        if (error) {
-          console.log('Error getting weight:', error);
-          resolve(0);
-        } else {
-          const latestWeight = results && results.length > 0 ? results[0].value : 0;
-          resolve(latestWeight);
-        }
-      });
-    });
-  }
-
-  async getHeight(): Promise<number> {
-    return new Promise((resolve) => {
-      if (!this.healthKit) {
-        resolve(0);
-        return;
-      }
-
-      const options = {
-        startDate: new Date(Date.now() - 365 * 24 * 60 * 60 * 1000).toISOString(), // Last year for body measurements
-        endDate: new Date().toISOString(),
-      };
-
-      this.healthKit.getHeightSamples(options, (error: string, results: any[]) => {
-        if (error) {
-          console.log('Error getting height:', error);
-          resolve(0);
-        } else {
-          const latestHeight = results && results.length > 0 ? results[0].value : 0;
-          resolve(latestHeight);
-        }
-      });
-    });
-  }
-
-  async getVO2MaxSamples(days: number = 90): Promise<any[]> {
-    return new Promise((resolve, reject) => {
-      if (!this.healthKit) {
-        console.log('❌ HealthKit not available for VO₂ max samples');
-        reject(new HealthKitNotInitializedError());
-        return;
-      }
-
-      if (!this.isInitialized) {
-        console.log('❌ HealthKit not initialized for VO₂ max samples');
-        reject(new HealthKitNotInitializedError());
-        return;
-      }
-
-      const options = {
-        startDate: new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString(),
-        endDate: new Date().toISOString(),
-        limit: 1000, // Get up to 1000 samples
-      };
-
-      console.log(`🔍 Fetching VO₂ max samples for last ${days} days...`);
-
-      // Check if the method exists on the native module
-      if (typeof this.healthKit.getVO2MaxSamples !== 'function') {
-        console.log('⚠️ getVO2MaxSamples method not available in native HealthKit module');
-        console.log('📊 Falling back to sample data generation');
-        // Generate sample data instead - avoid circular dependency
-        const sampleData = this.generateFallbackVO2MaxData();
-        resolve(sampleData);
-        return;
-      }
-
-      this.healthKit.getVO2MaxSamples(options, (error: string, results: any[]) => {
-        if (error) {
-          console.log('❌ Error getting VO₂ max samples:', error);
-          reject(parseHealthKitError(error, 'VO2Max'));
-        } else {
-          console.log(`✅ Successfully fetched ${results?.length || 0} VO₂ max samples`);
-          resolve(results || []);
         }
       });
     });
@@ -366,15 +486,11 @@ class HealthKitService {
         }
       }
 
-      if (!this.healthKit) {
-        reject(new HealthKitNotInitializedError());
-        return;
-      }
+      this.ensureHealthKitAvailable();
 
       // If not initialized, attempt a best-effort initialization with app defaults
       if (!this.isInitialized) {
         try {
-          // Lazy import to avoid circular dependencies
           const { HEALTH_PERMISSIONS } = require('../constants/healthConstants');
           this.initialize(HEALTH_PERMISSIONS).then(() => {
             // no-op; we'll proceed with the request regardless of init result
@@ -384,17 +500,14 @@ class HealthKitService {
         }
       }
 
-      const options = {
-        startDate: new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString(),
-        endDate: new Date().toISOString(),
-      };
+      const options = this.createDateRange(DEFAULT_DATE_RANGES.DAYS_1);
 
-      this.healthKit.getHeartRateVariabilitySamples(options, (error: string, results: any[]) => {
+      this.healthKit!.getHeartRateVariabilitySamples(options, (error: string, results: HealthKitSample[]) => {
         if (error) {
           console.log('Error getting HRV:', error);
           reject(parseHealthKitError(error, 'HRV'));
         } else {
-          const latestHRV = results && results.length > 0 ? results[0].value : 0;
+          const latestHRV = this.getLatestValue(results);
           if (latestHRV > 0) {
             resolve(latestHRV);
           } else {
@@ -405,20 +518,17 @@ class HealthKitService {
     });
   }
 
-  async getHistoricalHeartRateData(days: number = 60): Promise<any[]> {
+  async getHistoricalHeartRateData(days: number = DEFAULT_DATE_RANGES.DAYS_60): Promise<HealthKitSample[]> {
     return new Promise((resolve) => {
       if (!this.healthKit) {
         resolve([]);
         return;
       }
 
-      const options = {
-        startDate: new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString(),
-        endDate: new Date().toISOString(),
-      };
-
+      const options = this.createDateRange(days);
       console.log(`🔍 Fetching ${days} days of heart rate data...`);
-      this.healthKit.getHeartRateSamples(options, (error: string, results: any[]) => {
+
+      this.healthKit.getHeartRateSamples(options, (error: string, results: HealthKitSample[]) => {
         if (error) {
           console.log(`❌ Error getting historical heart rate:`, error);
           resolve([]);
@@ -430,20 +540,17 @@ class HealthKitService {
     });
   }
 
-  async getHistoricalHRVData(days: number = 60): Promise<any[]> {
+  async getHistoricalHRVData(days: number = DEFAULT_DATE_RANGES.DAYS_60): Promise<HealthKitSample[]> {
     return new Promise((resolve) => {
       if (!this.healthKit) {
         resolve([]);
         return;
       }
 
-      const options = {
-        startDate: new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString(),
-        endDate: new Date().toISOString(),
-      };
-
+      const options = this.createDateRange(days);
       console.log(`🔍 Fetching ${days} days of HRV data...`);
-      this.healthKit.getHeartRateVariabilitySamples(options, (error: string, results: any[]) => {
+
+      this.healthKit.getHeartRateVariabilitySamples(options, (error: string, results: HealthKitSample[]) => {
         if (error) {
           console.log(`❌ Error getting historical HRV:`, error);
           resolve([]);
@@ -455,20 +562,87 @@ class HealthKitService {
     });
   }
 
-  async getHistoricalTemperatureData(days: number = 60): Promise<any[]> {
+  // ============================================================================
+  // Body Measurements
+  // ============================================================================
+
+  async getWeight(): Promise<number> {
+    return new Promise((resolve) => {
+      if (!this.healthKit) {
+        resolve(0);
+        return;
+      }
+
+      const options = this.createDateRange(DEFAULT_DATE_RANGES.YEAR);
+
+      this.healthKit.getWeightSamples(options, (error: string, results: HealthKitSample[]) => {
+        if (error) {
+          console.log('Error getting weight:', error);
+          resolve(0);
+        } else {
+          resolve(this.getLatestValue(results));
+        }
+      });
+    });
+  }
+
+  async getHeight(): Promise<number> {
+    return new Promise((resolve) => {
+      if (!this.healthKit) {
+        resolve(0);
+        return;
+      }
+
+      const options = this.createDateRange(DEFAULT_DATE_RANGES.YEAR);
+
+      this.healthKit.getHeightSamples(options, (error: string, results: HealthKitSample[]) => {
+        if (error) {
+          console.log('Error getting height:', error);
+          resolve(0);
+        } else {
+          resolve(this.getLatestValue(results));
+        }
+      });
+    });
+  }
+
+  // ============================================================================
+  // Temperature
+  // ============================================================================
+
+  async getBodyTemperature(): Promise<number> {
+    return new Promise((resolve, reject) => {
+      this.ensureHealthKitAvailable();
+
+      const options = this.createDateRange(DEFAULT_DATE_RANGES.DAYS_1);
+
+      this.healthKit!.getBodyTemperatureSamples(options, (error: string, results: HealthKitSample[]) => {
+        if (error) {
+          console.log('Error getting body temperature:', error);
+          reject(parseHealthKitError(error, 'body temperature'));
+        } else {
+          const latestTemp = this.getLatestValue(results);
+          if (latestTemp > 0) {
+            resolve(latestTemp);
+          } else {
+            reject(new HealthKitNoDataError('body temperature'));
+          }
+        }
+      });
+    });
+  }
+
+  async getHistoricalTemperatureData(days: number = DEFAULT_DATE_RANGES.DAYS_60): Promise<HealthKitSample[]> {
     return new Promise((resolve) => {
       if (!this.healthKit) {
         resolve([]);
         return;
       }
 
-      const options = {
-        startDate: new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString(),
-        endDate: new Date().toISOString(),
-      };
-
+      const options = this.createDateRange(days);
       console.log(`🔍 Fetching ${days} days of temperature data...`);
-      this.healthKit.getBodyTemperatureSamples(options, (error: string, results: any[]) => {
+
+      this.healthKit.getBodyTemperatureSamples(options, (error: string, results: HealthKitSample[]) => {
         if (error) {
           console.log(`❌ Error getting historical temperature:`, error);
           resolve([]);
@@ -480,20 +654,65 @@ class HealthKitService {
     });
   }
 
-  async getHistoricalSleepData(days: number = 60): Promise<any[]> {
+  // ============================================================================
+  // Sleep Analysis
+  // ============================================================================
+
+  async getSleepData(): Promise<SleepDataResult> {
+    return new Promise((resolve) => {
+      if (!this.healthKit) {
+        resolve({ totalSleep: 0, sleepStages: [] });
+        return;
+      }
+
+      const options = this.getPreviousMidnightWindow();
+
+      this.healthKit.getSleepSamples(options, (error: string, results: HealthKitSample[]) => {
+        if (error) {
+          console.log('Error getting sleep data:', error);
+          resolve({ totalSleep: 0, sleepStages: [] });
+        } else {
+          const totalSleep = this.calculateTotalSleepTime(results || []);
+          console.log('🔍 Total sleep results:', results);
+          resolve({ totalSleep, sleepStages: results || [] });
+        }
+      });
+    });
+  }
+
+  async getDetailedSleepData(): Promise<SleepAnalysisResult> {
+    return new Promise((resolve) => {
+      if (!this.healthKit) {
+        resolve(DEFAULT_SLEEP_ANALYSIS);
+        return;
+      }
+
+      const options = this.getPreviousMidnightWindow();
+
+      this.healthKit.getSleepSamples(options, (error: string, results: HealthKitSample[]) => {
+        if (error) {
+          console.log('Error getting detailed sleep data:', error);
+          resolve(DEFAULT_SLEEP_ANALYSIS);
+        } else {
+          const sleepAnalysis = this.parseSleepStages(results || []);
+          console.log('🔍 Sleep analysis results:', results);
+          resolve(sleepAnalysis);
+        }
+      });
+    });
+  }
+
+  async getHistoricalSleepData(days: number = DEFAULT_DATE_RANGES.DAYS_60): Promise<HealthKitSample[]> {
     return new Promise((resolve) => {
       if (!this.healthKit) {
         resolve([]);
         return;
       }
 
-      const options = {
-        startDate: new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString(),
-        endDate: new Date().toISOString(),
-      };
-
+      const options = this.createDateRange(days);
       console.log(`🔍 Fetching ${days} days of sleep data...`);
-      this.healthKit.getSleepSamples(options, (error: string, results: any[]) => {
+
+      this.healthKit.getSleepSamples(options, (error: string, results: HealthKitSample[]) => {
         if (error) {
           console.log(`❌ Error getting historical sleep data:`, error);
           resolve([]);
@@ -505,128 +724,36 @@ class HealthKitService {
     });
   }
 
-  async getSleepData(): Promise<{ totalSleep: number; sleepStages: any[] }> {
-    return new Promise((resolve) => {
-      if (!this.healthKit) {
-        resolve({ totalSleep: 0, sleepStages: [] });
-        return;
-      }
+  /**
+   * Calculate total sleep time from sleep samples
+   */
+  private calculateTotalSleepTime(samples: HealthKitSample[]): number {
+    if (!samples || samples.length === 0) {
+      return 0;
+    }
 
-      const options = this.getPreviousMidnightWindow();
-
-      this.healthKit.getSleepSamples(options, (error: string, results: any[]) => {
-        if (error) {
-          console.log('Error getting sleep data:', error);
-          resolve({ totalSleep: 0, sleepStages: [] });
-        } else {
-          // Calculate total sleep time from sleep samples
-          let totalSleep = 0;
-          if (results && results.length > 0) {
-            results.forEach((sample: any) => {
-              const start = new Date(sample.startDate);
-              const end = new Date(sample.endDate);
-              totalSleep += (end.getTime() - start.getTime()) / (1000 * 60 * 60); // Convert to hours
-            });
-          }
-          console.log('🔍 Total sleep results:', results);
-          resolve({ totalSleep, sleepStages: results || [] });
-        }
-      });
+    let totalSleep = 0;
+    samples.forEach((sample) => {
+      const start = new Date(sample.startDate);
+      const end = new Date(sample.endDate);
+      totalSleep += (end.getTime() - start.getTime()) / MS_PER_HOUR;
     });
+
+    return totalSleep;
   }
 
-  // Enhanced sleep analysis with detailed sleep stages
-  async getDetailedSleepData(): Promise<{
-    coreSleep: number;
-    asleepSleep: number;
-    deepSleep: number;
-    remSleep: number;
-    awakeTime: number;
-    timeInBed: number;
-    sleepEfficiency: number;
-    sleepStartTime: string;
-    sleepEndTime: string;
-    sleepStartDate: string;
-    sleepEndDate: string;
-    awakenings: number;
-  }> {
-    return new Promise((resolve) => {
-      if (!this.healthKit) {
-        resolve({
-          coreSleep: 0,
-          asleepSleep: 0,
-          deepSleep: 0,
-          remSleep: 0,
-          awakeTime: 0,
-          timeInBed: 0,
-          sleepEfficiency: 0,
-          sleepStartTime: 'N/A',
-          sleepEndTime: 'N/A',
-          sleepStartDate: 'N/A',
-          sleepEndDate: 'N/A',
-          awakenings: 0,
-        });
-        return;
-      }
+  /**
+   * Parse sleep stages from HealthKit sleep samples
+   */
+  private parseSleepStages(samples: HealthKitSample[]): SleepAnalysisResult {
+    const result: SleepAnalysisResult = { ...DEFAULT_SLEEP_ANALYSIS };
 
-      const options = this.getPreviousMidnightWindow();
+    if (!samples || samples.length === 0) {
+      return result;
+    }
 
-      this.healthKit.getSleepSamples(options, (error: string, results: any[]) => {
-        if (error) {
-          console.log('Error getting detailed sleep data:', error);
-          resolve({
-            coreSleep: 0,
-            asleepSleep: 0,
-            deepSleep: 0,
-            remSleep: 0,
-            awakeTime: 0,
-            timeInBed: 0,
-            sleepEfficiency: 0,
-            sleepStartTime: 'N/A',
-            sleepEndTime: 'N/A',
-          sleepStartDate: 'N/A',
-          sleepEndDate: 'N/A',
-            awakenings: 0,
-          });
-        } else {
-          const sleepAnalysis = this.parseSleepStages(results || []);
-          console.log('🔍 Sleep analysis results:', results);
-          resolve(sleepAnalysis);
-        }
-      });
-    });
-  }
-
-  // Parse sleep stages from HealthKit sleep samples
-  private parseSleepStages(samples: any[]): {
-    coreSleep: number;
-    asleepSleep: number;
-    deepSleep: number;
-    remSleep: number;
-    awakeTime: number;
-    timeInBed: number;
-    sleepEfficiency: number;
-    sleepStartTime: string;
-    sleepEndTime: string;
-    sleepStartDate: string;
-    sleepEndDate: string;
-    awakenings: number;
-  } {
-    let coreSleep = 0;
-    let asleepSleep = 0;
-    let deepSleep = 0;
-    let remSleep = 0;
-    let awakeTime = 0;
-    let timeInBed = 0;
-    let awakenings = 0;
-    let sleepStartTime = 'N/A';
-    let sleepEndTime = 'N/A';
-    let sleepStartDate = 'N/A';
-    let sleepEndDate = 'N/A';
-
-    if (samples && samples.length > 0) {
       // Sort samples by start time
-      const sortedSamples = samples.sort((a, b) => 
+    const sortedSamples = [...samples].sort((a, b) => 
         new Date(a.startDate).getTime() - new Date(b.startDate).getTime()
       );
 
@@ -634,238 +761,267 @@ class HealthKitService {
       const startDateObj = new Date(sortedSamples[0].startDate);
       const endDateObj = new Date(sortedSamples[sortedSamples.length - 1].endDate);
 
-      sleepStartTime = startDateObj.toLocaleTimeString('en-US', {
+    result.sleepStartTime = startDateObj.toLocaleTimeString('en-US', {
         hour: '2-digit',
         minute: '2-digit',
         hour12: false
       });
-      sleepEndTime = endDateObj.toLocaleTimeString('en-US', {
+    result.sleepEndTime = endDateObj.toLocaleTimeString('en-US', {
         hour: '2-digit',
         minute: '2-digit',
         hour12: false
       });
-      sleepStartDate = startDateObj.toISOString();
-      sleepEndDate = endDateObj.toISOString();
-
-      const normalizeSleepValue = (value: number | string): number | null => {
-        if (typeof value === 'number') {
-          return value;
-        }
-
-        // HealthKit returns only these exact 6 sleep stage values:
-        // 'INBED', 'AWAKE', 'CORE', 'ASLEEP', 'DEEP', 'REM'
-        // Note: 'ASLEEP' and 'CORE' are different values in Health app
-        const normalized = value.toString().toUpperCase();
-
-        switch (normalized) {
-          case 'INBED':
-            return 0;
-          case 'AWAKE':
-            return 2;
-          case 'CORE':
-            return 3;
-          case 'ASLEEP':
-            return 1; // Unspecified asleep (separate from CORE)
-          case 'DEEP':
-            return 4;
-          case 'REM':
-            return 5;
-          default:
-            // Unknown value - log warning and ignore
-            console.warn(`Unknown sleep stage value: ${value}`);
-            return null;
-        }
-      };
+    result.sleepStartDate = startDateObj.toISOString();
+    result.sleepEndDate = endDateObj.toISOString();
 
       // Parse each sleep stage
-      sortedSamples.forEach((sample: any) => {
+    sortedSamples.forEach((sample) => {
         const start = new Date(sample.startDate);
         const end = new Date(sample.endDate);
-        const duration = (end.getTime() - start.getTime()) / (1000 * 60 * 60); // Convert to hours
+      const duration = (end.getTime() - start.getTime()) / MS_PER_HOUR;
 
-        /**
-         * Sleep stage values - only these 6 exact values from HealthKit:
-         * 0 = InBed ('INBED')
-         * 1 = Asleep ('ASLEEP') - unspecified sleep, separate from CORE
-         * 2 = Awake ('AWAKE')
-         * 3 = Core Sleep ('CORE')
-         * 4 = Deep Sleep ('DEEP')
-         * 5 = REM Sleep ('REM')
-         *
-         * Note: 'ASLEEP' and 'CORE' are different values and must be kept separate.
-         */
-        const stageValue = normalizeSleepValue(sample.value);
-
-        // Ignore unknown values
+      const stageValue = this.normalizeSleepStageValue(sample.value);
         if (stageValue === null) {
-          return;
+        return; // Ignore unknown values
         }
 
         switch (stageValue) {
-          case 0: // In Bed ('INBED')
-            timeInBed += duration;
+        case SLEEP_STAGE_VALUES.INBED:
+          result.timeInBed += duration;
             break;
-          case 2: // Awake ('AWAKE')
-            awakeTime += duration;
-            awakenings++; // Each awake period counts as an awakening
+        case SLEEP_STAGE_VALUES.AWAKE:
+          result.awakeTime += duration;
+          result.awakenings++;
             break;
-          case 3: // Core Sleep ('CORE')
-            coreSleep += duration;
+        case SLEEP_STAGE_VALUES.CORE:
+          result.coreSleep += duration;
             break;
-          case 1: // ASLEEP (unspecified sleep, separate from CORE)
-            asleepSleep += duration;
+        case SLEEP_STAGE_VALUES.ASLEEP:
+          result.asleepSleep += duration;
             break;
-          case 4: // Deep Sleep ('DEEP')
-            deepSleep += duration;
+        case SLEEP_STAGE_VALUES.DEEP:
+          result.deepSleep += duration;
             break;
-          case 5: // REM Sleep ('REM')
-            remSleep += duration;
+        case SLEEP_STAGE_VALUES.REM:
+          result.remSleep += duration;
             break;
         }
       });
-    }
 
-    // Calculate sleep efficiency (total sleep includes all asleep stages)
-    const totalSleep = coreSleep + asleepSleep + deepSleep + remSleep;
-    const sleepEfficiency = timeInBed > 0 ? (totalSleep / timeInBed) * 100 : 0;
+    // Calculate sleep efficiency
+    const totalSleep = result.coreSleep + result.asleepSleep + result.deepSleep + result.remSleep;
+    result.sleepEfficiency = result.timeInBed > 0 ? (totalSleep / result.timeInBed) * 100 : 0;
+
+    // Round all durations to nearest minute to preserve minute-level precision
+    const roundToNearestMinute = (hours: number) => Math.round(hours * 60) / 60;
 
     return {
-      coreSleep: Math.round(coreSleep * 10) / 10, // Round to 1 decimal
-      asleepSleep: Math.round(asleepSleep * 10) / 10,
-      deepSleep: Math.round(deepSleep * 10) / 10,
-      remSleep: Math.round(remSleep * 10) / 10,
-      awakeTime: Math.round(awakeTime * 10) / 10,
-      timeInBed: Math.round(timeInBed * 10) / 10,
-      sleepEfficiency: Math.round(sleepEfficiency * 10) / 10,
-      sleepStartTime,
-      sleepEndTime,
-      sleepStartDate,
-      sleepEndDate,
-      awakenings,
+      coreSleep: roundToNearestMinute(result.coreSleep),
+      asleepSleep: roundToNearestMinute(result.asleepSleep),
+      deepSleep: roundToNearestMinute(result.deepSleep),
+      remSleep: roundToNearestMinute(result.remSleep),
+      awakeTime: roundToNearestMinute(result.awakeTime),
+      timeInBed: roundToNearestMinute(result.timeInBed),
+      sleepEfficiency: Math.round(result.sleepEfficiency * 10) / 10,
+      sleepStartTime: result.sleepStartTime,
+      sleepEndTime: result.sleepEndTime,
+      sleepStartDate: result.sleepStartDate,
+      sleepEndDate: result.sleepEndDate,
+      awakenings: result.awakenings,
     };
   }
 
-  // Advanced sensor data methods
+  /**
+   * Normalize sleep stage value to numeric enum
+   * HealthKit returns only these exact 6 sleep stage values:
+   * 'INBED', 'AWAKE', 'CORE', 'ASLEEP', 'DEEP', 'REM'
+   */
+  private normalizeSleepStageValue(value: number | string): number | null {
+    if (typeof value === 'number') {
+      return value;
+    }
+
+    const normalized = value.toString().toUpperCase();
+
+    switch (normalized) {
+      case SLEEP_STAGE_STRINGS.INBED:
+        return SLEEP_STAGE_VALUES.INBED;
+      case SLEEP_STAGE_STRINGS.AWAKE:
+        return SLEEP_STAGE_VALUES.AWAKE;
+      case SLEEP_STAGE_STRINGS.CORE:
+        return SLEEP_STAGE_VALUES.CORE;
+      case SLEEP_STAGE_STRINGS.ASLEEP:
+        return SLEEP_STAGE_VALUES.ASLEEP;
+      case SLEEP_STAGE_STRINGS.DEEP:
+        return SLEEP_STAGE_VALUES.DEEP;
+      case SLEEP_STAGE_STRINGS.REM:
+        return SLEEP_STAGE_VALUES.REM;
+      default:
+        console.warn(`Unknown sleep stage value: ${value}`);
+        return null;
+    }
+  }
+
+  // ============================================================================
+  // Advanced Sensors (Optional)
+  // ============================================================================
+
   async getBloodOxygen(): Promise<number> {
     return new Promise((resolve, reject) => {
-      if (!this.healthKit) {
+      this.ensureHealthKitAvailable();
+
+      if (!this.healthKit!.getBloodOxygenSamples) {
         reject(new HealthKitNotInitializedError());
         return;
       }
 
-      const options = {
-        startDate: new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString(),
-        endDate: new Date().toISOString(),
-      };
+      const options = this.createDateRange(DEFAULT_DATE_RANGES.DAYS_1);
 
-      // Note: This would need to be added to the HealthKit bridge interface
-      // For now, we'll simulate the call structure
-      this.healthKit.getBloodOxygenSamples?.(options, (error: string, results: any[]) => {
+      this.healthKit!.getBloodOxygenSamples!(options, (error: string, results: HealthKitSample[]) => {
         if (error) {
           console.log('Error getting blood oxygen:', error);
           reject(parseHealthKitError(error, 'blood oxygen'));
         } else if (!results || results.length === 0) {
           reject(new HealthKitNoDataError('blood oxygen'));
         } else {
-          // Get the most recent blood oxygen reading
           const latestReading = results[results.length - 1];
-          resolve(latestReading.value);
+          const value = typeof latestReading.value === 'number' ? latestReading.value : 0;
+          resolve(value);
         }
-      }) || reject(new HealthKitNotInitializedError());
+      });
     });
   }
 
   async getWristTemperature(): Promise<number> {
     return new Promise((resolve, reject) => {
-      if (!this.healthKit) {
+      this.ensureHealthKitAvailable();
+
+      if (!this.healthKit!.getWristTemperatureSamples) {
         reject(new HealthKitNotInitializedError());
         return;
       }
 
-      const options = {
-        startDate: new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString(),
-        endDate: new Date().toISOString(),
-      };
+      const options = this.createDateRange(DEFAULT_DATE_RANGES.DAYS_1);
 
-      // Note: This would need to be added to the HealthKit bridge interface
-      this.healthKit.getWristTemperatureSamples?.(options, (error: string, results: any[]) => {
+      this.healthKit!.getWristTemperatureSamples!(options, (error: string, results: HealthKitSample[]) => {
         if (error) {
           console.log('Error getting wrist temperature:', error);
           reject(parseHealthKitError(error, 'wrist temperature'));
         } else if (!results || results.length === 0) {
           reject(new HealthKitNoDataError('wrist temperature'));
         } else {
-          // Get the most recent wrist temperature reading
           const latestReading = results[results.length - 1];
-          resolve(latestReading.value);
+          const value = typeof latestReading.value === 'number' ? latestReading.value : 0;
+          resolve(value);
         }
-      }) || reject(new HealthKitNotInitializedError());
+      });
     });
   }
 
   async getRespirationRate(): Promise<number> {
     return new Promise((resolve, reject) => {
-      if (!this.healthKit) {
+      this.ensureHealthKitAvailable();
+
+      if (!this.healthKit!.getRespirationRateSamples) {
         reject(new HealthKitNotInitializedError());
         return;
       }
 
-      const options = {
-        startDate: new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString(),
-        endDate: new Date().toISOString(),
-      };
+      const options = this.createDateRange(DEFAULT_DATE_RANGES.DAYS_1);
 
-      // Note: This would need to be added to the HealthKit bridge interface
-      this.healthKit.getRespirationRateSamples?.(options, (error: string, results: any[]) => {
+      this.healthKit!.getRespirationRateSamples!(options, (error: string, results: HealthKitSample[]) => {
         if (error) {
           console.log('Error getting respiration rate:', error);
           reject(parseHealthKitError(error, 'respiration rate'));
         } else if (!results || results.length === 0) {
           reject(new HealthKitNoDataError('respiration rate'));
         } else {
-          // Get the most recent respiration rate reading
           const latestReading = results[results.length - 1];
-          resolve(latestReading.value);
-        }
-      }) || reject(new HealthKitNotInitializedError());
-    });
-  }
-
-  async getBodyTemperature(): Promise<number> {
-    return new Promise((resolve, reject) => {
-      if (!this.healthKit) {
-        reject(new HealthKitNotInitializedError());
-        return;
-      }
-
-      const options = {
-        startDate: new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString(),
-        endDate: new Date().toISOString(),
-      };
-
-      this.healthKit.getBodyTemperatureSamples(options, (error: string, results: any[]) => {
-        if (error) {
-          console.log('Error getting body temperature:', error);
-          reject(parseHealthKitError(error, 'body temperature'));
-        } else {
-          const latestTemp = results && results.length > 0 ? results[0].value : 0;
-          if (latestTemp > 0) {
-            resolve(latestTemp);
-          } else {
-            reject(new HealthKitNoDataError('body temperature'));
-          }
+          const value = typeof latestReading.value === 'number' ? latestReading.value : 0;
+          resolve(value);
         }
       });
     });
   }
 
+  // ============================================================================
+  // VO2 Max
+  // ============================================================================
+
+  async getVO2MaxSamples(days: number = DEFAULT_DATE_RANGES.DAYS_90): Promise<HealthKitSample[]> {
+    return new Promise((resolve, reject) => {
+      this.ensureHealthKitAvailable();
+
+      if (!this.isInitialized) {
+        console.log('❌ HealthKit not initialized for VO₂ max samples');
+        reject(new HealthKitNotInitializedError());
+        return;
+      }
+
+      const options: HealthKitDateRange = {
+        ...this.createDateRange(days),
+        limit: 1000,
+      };
+
+      console.log(`🔍 Fetching VO₂ max samples for last ${days} days...`);
+
+      // Check if the method exists on the native module
+      if (typeof this.healthKit!.getVO2MaxSamples !== 'function') {
+        console.log('⚠️ getVO2MaxSamples method not available in native HealthKit module');
+        console.log('📊 Falling back to sample data generation');
+        const sampleData = this.generateFallbackVO2MaxData();
+        resolve(sampleData);
+        return;
+      }
+
+      this.healthKit!.getVO2MaxSamples(options, (error: string, results: HealthKitSample[]) => {
+        if (error) {
+          console.log('❌ Error getting VO₂ max samples:', error);
+          reject(parseHealthKitError(error, 'VO2Max'));
+        } else {
+          console.log(`✅ Successfully fetched ${results?.length || 0} VO₂ max samples`);
+          resolve(results || []);
+        }
+      });
+    });
+  }
+
+  /**
+   * Generate fallback VO₂ max data to avoid circular dependency
+   */
+  private generateFallbackVO2MaxData(): HealthKitSample[] {
+    const samples: HealthKitSample[] = [];
+    const now = new Date();
+    
+    for (let i = 0; i < 8; i++) {
+      const date = new Date(now.getTime() - i * MS_PER_DAY);
+      const baseValue = 40 + Math.random() * 10; // Base VO₂ max between 40-50
+      
+      samples.push({
+        value: baseValue,
+        startDate: date.toISOString(),
+        endDate: date.toISOString(),
+        sourceRevision: {
+          source: { name: 'Apple Watch' }
+        },
+        metadata: {
+          HKVO2MaxTestType: 'predicted'
+        }
+      });
+    }
+    
+    return samples;
+  }
+
+  // ============================================================================
+  // Readiness (Delegates to ReadinessService)
+  // ============================================================================
+
   async getReadiness(): Promise<number> {
     try {
-      // Import the readiness calculation functions and SampleDataService
       const { calculateReadiness } = require('./ReadinessService');
       const { sampleDataService } = require('./SampleDataService');
       
-      // Check if readiness sample data is loaded
       if (sampleDataService.shouldUseReadinessSampleData()) {
         const sampleData = sampleDataService.getReadinessSampleData();
         if (sampleData) {
@@ -874,7 +1030,6 @@ class HealthKitService {
         }
       }
       
-      // If no sample data is loaded, return 0
       return 0;
     } catch (error) {
       console.log('Error calculating readiness:', error);
@@ -882,44 +1037,167 @@ class HealthKitService {
     }
   }
 
-  async getReadinessComponents(): Promise<any> {
+  async getReadinessComponents(): Promise<{
+    recovery: number;
+    sleepBalance: number;
+    activityBalance: number;
+    acuteActivity: number;
+    tempPenalty: number;
+    final: number;
+  }> {
+    const defaultComponents = {
+        recovery: 0,
+        sleepBalance: 0,
+        activityBalance: 0,
+        acuteActivity: 0,
+        tempPenalty: 0,
+        final: 0,
+      };
+
     try {
-      // Import the readiness calculation functions and SampleDataService
       const { calculateReadiness } = require('./ReadinessService');
       const { sampleDataService } = require('./SampleDataService');
       
-      // Check if readiness sample data is loaded
       if (sampleDataService.shouldUseReadinessSampleData()) {
         const sampleData = sampleDataService.getReadinessSampleData();
         if (sampleData) {
-          const readinessComponents = calculateReadiness(sampleData);
-          return readinessComponents;
+          return calculateReadiness(sampleData);
         }
       }
       
-      // If no sample data is loaded, return default values
-      return {
-        recovery: 0,
-        sleepBalance: 0,
-        activityBalance: 0,
-        acuteActivity: 0,
-        tempPenalty: 0,
-        final: 0,
-      };
+      return defaultComponents;
     } catch (error) {
       console.log('Error calculating readiness components:', error);
-      return {
-        recovery: 0,
-        sleepBalance: 0,
-        activityBalance: 0,
-        acuteActivity: 0,
-        tempPenalty: 0,
-        final: 0,
-      };
+      return defaultComponents;
     }
   }
 
-  getNativeModule() {
+  // ============================================================================
+  // Stability Data Fetcher Methods (Callback-based for compatibility)
+  // ============================================================================
+  
+  /**
+   * Get HRV samples for stability calculations
+   */
+  async getHeartRateVariabilitySamples(
+    options: HealthKitDateRange, 
+    callback: HealthKitSamplesCallback
+  ): Promise<void> {
+    if (!this.healthKit) {
+      callback('HealthKit not available', []);
+      return;
+    }
+
+    this.healthKit.getHeartRateVariabilitySamples(options, callback);
+  }
+
+  /**
+   * Get Resting Heart Rate samples for stability calculations
+   */
+  async getRestingHeartRateSamples(
+    options: HealthKitDateRange, 
+    callback: HealthKitSamplesCallback
+  ): Promise<void> {
+    if (!this.healthKit) {
+      callback('HealthKit not available', []);
+      return;
+    }
+
+    // Use heart rate samples and filter for resting periods
+    this.healthKit.getHeartRateSamples(options, (error: string, results: HealthKitSample[]) => {
+      if (error) {
+        callback(error, []);
+        return;
+      }
+
+      // Filter for resting heart rate (simplified - would need more sophisticated filtering)
+      const restingSamples: HealthKitSample[] = results
+        .filter(sample => {
+          const value = typeof sample.value === 'number' ? sample.value : 0;
+          return value >= RESTING_HEART_RATE_RANGE.MIN && value <= RESTING_HEART_RATE_RANGE.MAX;
+        })
+        .map(sample => ({
+          startDate: sample.startDate,
+          endDate: sample.endDate,
+          value: typeof sample.value === 'number' ? sample.value : 0,
+          valueType: 'HKQuantityTypeIdentifierRestingHeartRate',
+        }));
+
+      callback('', restingSamples);
+    });
+  }
+
+  /**
+   * Get sleep samples for stability calculations
+   */
+  async getSleepSamples(
+    options: HealthKitDateRange, 
+    callback: HealthKitSamplesCallback
+  ): Promise<void> {
+    if (!this.healthKit) {
+      callback('HealthKit not available', []);
+      return;
+    }
+
+    this.healthKit.getSleepSamples(options, callback);
+  }
+
+  /**
+   * Get wrist temperature samples for stability calculations
+   */
+  async getWristTemperatureSamples(
+    options: HealthKitDateRange, 
+    callback: HealthKitSamplesCallback
+  ): Promise<void> {
+    if (!this.healthKit) {
+      callback('HealthKit not available', []);
+      return;
+    }
+
+    // Check if wrist temperature is available
+    if (this.healthKit.getWristTemperatureSamples) {
+      this.healthKit.getWristTemperatureSamples(options, callback);
+    } else {
+      // Fallback to body temperature
+      this.healthKit.getBodyTemperatureSamples(options, (error: string, results: HealthKitSample[]) => {
+        if (error) {
+          callback(error, []);
+          return;
+        }
+
+        // Convert body temperature to wrist temperature format
+        const wristTempSamples: HealthKitSample[] = results.map(sample => ({
+          startDate: sample.startDate,
+          endDate: sample.endDate,
+          value: typeof sample.value === 'number' ? sample.value : 0,
+          valueType: 'HKQuantityTypeIdentifierAppleSleepingWristTemperature',
+        }));
+
+        callback('', wristTempSamples);
+      });
+    }
+  }
+
+  /**
+   * Get body temperature samples for stability calculations
+   */
+  async getBodyTemperatureSamples(
+    options: HealthKitDateRange, 
+    callback: HealthKitSamplesCallback
+  ): Promise<void> {
+    if (!this.healthKit) {
+      callback('HealthKit not available', []);
+      return;
+    }
+
+    this.healthKit.getBodyTemperatureSamples(options, callback);
+  }
+
+  // ============================================================================
+  // Utility Methods
+  // ============================================================================
+
+  getNativeModule(): HealthKitBridge | null {
     return this.healthKit;
   }
 
@@ -929,7 +1207,6 @@ class HealthKitService {
         return { working: false, error: 'HealthKit native module not available' };
       }
 
-      // Test basic availability
       const isAvailable = await this.isAvailable();
       if (!isAvailable) {
         return { working: false, error: 'HealthKit not available on device' };
@@ -937,17 +1214,22 @@ class HealthKitService {
 
       return { working: true };
     } catch (error) {
-      return { working: false, error: error instanceof Error ? error.message : 'Unknown error' };
+      return { 
+        working: false, 
+        error: error instanceof Error ? error.message : 'Unknown error' 
+      };
     }
   }
 
   async testPermissionsWithDataFetch(): Promise<{ success: boolean; error?: string }> {
     try {
-      // Try to fetch a simple data point to test permissions
       await this.getSteps();
       return { success: true };
     } catch (error) {
-      return { success: false, error: error instanceof Error ? error.message : 'Unknown error' };
+      return { 
+        success: false, 
+        error: error instanceof Error ? error.message : 'Unknown error' 
+      };
     }
   }
 
@@ -981,133 +1263,6 @@ class HealthKitService {
       }
     };
   }
-
-  // Stability Data Fetcher Methods
-  
-  /**
-   * Get HRV samples for stability calculations
-   */
-  async getHeartRateVariabilitySamples(options: any, callback: (error: string, results: any[]) => void): Promise<void> {
-    if (!this.healthKit) {
-      callback('HealthKit not available', []);
-      return;
-    }
-
-    this.healthKit.getHeartRateVariabilitySamples(options, callback);
-  }
-
-  /**
-   * Get Resting Heart Rate samples for stability calculations
-   */
-  async getRestingHeartRateSamples(options: any, callback: (error: string, results: any[]) => void): Promise<void> {
-    if (!this.healthKit) {
-      callback('HealthKit not available', []);
-      return;
-    }
-
-    // Use heart rate samples and filter for resting periods
-    this.healthKit.getHeartRateSamples(options, (error: string, results: any[]) => {
-      if (error) {
-        callback(error, []);
-        return;
-      }
-
-      // Filter for resting heart rate (simplified - would need more sophisticated filtering)
-      const restingSamples = results
-        .filter(sample => sample.value >= 40 && sample.value <= 100) // Reasonable RHR range
-        .map(sample => ({
-          startDate: sample.startDate,
-          endDate: sample.endDate,
-          value: sample.value,
-          valueType: 'HKQuantityTypeIdentifierRestingHeartRate',
-        }));
-
-      callback('', restingSamples);
-    });
-  }
-
-  /**
-   * Get sleep samples for stability calculations
-   */
-  async getSleepSamples(options: any, callback: (error: string, results: any[]) => void): Promise<void> {
-    if (!this.healthKit) {
-      callback('HealthKit not available', []);
-      return;
-    }
-
-    this.healthKit.getSleepSamples(options, callback);
-  }
-
-  /**
-   * Get wrist temperature samples for stability calculations
-   */
-  async getWristTemperatureSamples(options: any, callback: (error: string, results: any[]) => void): Promise<void> {
-    if (!this.healthKit) {
-      callback('HealthKit not available', []);
-      return;
-    }
-
-    // Check if wrist temperature is available
-    if (this.healthKit.getWristTemperatureSamples) {
-      this.healthKit.getWristTemperatureSamples(options, callback);
-    } else {
-      // Fallback to body temperature
-      this.healthKit.getBodyTemperatureSamples(options, (error: string, results: any[]) => {
-        if (error) {
-          callback(error, []);
-          return;
-        }
-
-        // Convert body temperature to wrist temperature format
-        const wristTempSamples = results.map(sample => ({
-          startDate: sample.startDate,
-          endDate: sample.endDate,
-          value: sample.value,
-          valueType: 'HKQuantityTypeIdentifierAppleSleepingWristTemperature',
-        }));
-
-        callback('', wristTempSamples);
-      });
-    }
-  }
-
-  /**
-   * Get body temperature samples for stability calculations
-   */
-  async getBodyTemperatureSamples(options: any, callback: (error: string, results: any[]) => void): Promise<void> {
-    if (!this.healthKit) {
-      callback('HealthKit not available', []);
-      return;
-    }
-
-    this.healthKit.getBodyTemperatureSamples(options, callback);
-  }
-
-  // Generate fallback VO₂ max data to avoid circular dependency
-  private generateFallbackVO2MaxData(): any[] {
-    const samples = [];
-    const now = new Date();
-    
-    for (let i = 0; i < 8; i++) {
-      const date = new Date(now.getTime() - i * 24 * 60 * 60 * 1000);
-      const baseValue = 40 + Math.random() * 10; // Base VO₂ max between 40-50
-      
-      samples.push({
-        value: baseValue,
-        startDate: date.toISOString(),
-        endDate: date.toISOString(),
-        sourceRevision: {
-          source: { name: 'Apple Watch' }
-        },
-        metadata: {
-          HKVO2MaxTestType: 'predicted'
-        }
-      });
-    }
-    
-    return samples;
-  }
-
 }
 
 export default new HealthKitService();
