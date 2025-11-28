@@ -10,6 +10,7 @@ import {
 } from 'react-native';
 import { HEALTH_COLORS } from '../constants/healthConstants';
 import { MajesticAgeData, Sex } from '../types/majesticAge';
+import { ListSection, ListItem } from './ui/List';
 
 interface MajesticAgeBreakdownScreenProps {
   chronologicalAge: number;
@@ -131,16 +132,6 @@ const MajesticAgeBreakdownScreen: React.FC<MajesticAgeBreakdownScreenProps> = ({
     }
   };
 
-  // Get data quality badge
-  const getDataQualityBadge = () => {
-    // For now, always show SAMPLE DATA since we're using sample data fallbacks
-    // TODO: Add proper tracking of real vs sample data in the service
-    return (
-      <View style={styles.sampleDataBadge}>
-        <Text style={styles.sampleDataText}>SAMPLE DATA</Text>
-      </View>
-    );
-  };
 
   // Memoized formatted values to prevent excessive formatValue calls
   const formattedValues = useMemo(() => {
@@ -201,7 +192,53 @@ const MajesticAgeBreakdownScreen: React.FC<MajesticAgeBreakdownScreenProps> = ({
             <Text style={[styles.statusMessage, { color: getStatusColor('stable') }]}>
               {getStatusMessage('stable')}
             </Text>
-            {getDataQualityBadge()}
+          </View>
+
+          {/* Contributing Factors */}
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>Contributing Factors</Text>
+            <ListSection>
+              <ListItem
+                label="HRV (Heart Rate Variability)"
+                value={
+                  baselines?.hrvMedian && norms?.hrvMean
+                    ? `${formattedValues.hrvMedian} ms (norm: ${formattedValues.hrvNorm} ms)`
+                    : 'N/A'
+                }
+              />
+              <ListItem
+                label="RHR (Resting Heart Rate)"
+                value={
+                  baselines?.rhrMedian && norms?.rhrMean
+                    ? `${formattedValues.rhrMedian} bpm (norm: ${formattedValues.rhrNorm} bpm)`
+                    : 'N/A'
+                }
+              />
+              <ListItem
+                label="Sleep Efficiency"
+                value={
+                  baselines?.sleepEfficiencyMean && norms?.sleepEfficiencyMean
+                    ? `${formattedValues.sleepEfficiencyMean}% (norm: ${formattedValues.sleepEfficiencyNorm}%)`
+                    : 'N/A'
+                }
+              />
+              <ListItem
+                label="Sleep Timing"
+                value={
+                  baselines?.sleepOnsetMean
+                    ? `${baselines.sleepOnsetMean || 'N/A'} (norm: consistent timing)`
+                    : 'N/A'
+                }
+              />
+              <ListItem
+                label="Chronological Age"
+                value={`${chronologicalAge} years`}
+              />
+              <ListItem
+                label="Sex"
+                value={sex.charAt(0).toUpperCase() + sex.slice(1)}
+              />
+            </ListSection>
           </View>
 
           {/* Input Data */}
@@ -406,7 +443,7 @@ const MajesticAgeBreakdownScreen: React.FC<MajesticAgeBreakdownScreenProps> = ({
             <Text style={styles.sectionTitle}>Data Quality</Text>
             <View style={styles.qualityContent}>
               <Text style={styles.qualityText}>
-                ⚠️ This score uses sample data as real health measurements were not available.
+                This score is calculated using real health data from your Apple Watch.
               </Text>
               <Text style={styles.qualityNote}>
                 To get accurate Majestic Age scores, ensure your Apple Watch has permission to access heart rate, sleep, and temperature data.
@@ -498,17 +535,6 @@ const styles = StyleSheet.create({
     borderRadius: 12,
   },
   realDataText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: '#000',
-  },
-  sampleDataBadge: {
-    backgroundColor: '#FFB800',
-    paddingHorizontal: 12,
-    paddingVertical: 4,
-    borderRadius: 12,
-  },
-  sampleDataText: {
     fontSize: 12,
     fontWeight: '700',
     color: '#000',

@@ -41,33 +41,41 @@ export const useHealthData = () => {
         console.log('✅ REAL heart rate fetched successfully:', heartRate, 'bpm');
       } catch (error) {
         console.log('❌ Heart rate fetch failed:', error);
-        console.log('⚠️ Will use sample data as fallback');
       }
 
       try {
         hrv = await HealthKitService.getHeartRateVariability();
+        if (hrv > 0) {
+          console.log('✅ REAL HRV fetched successfully:', hrv, 'ms');
+        }
       } catch (error) {
-        // Use sample data
+        console.log('❌ HRV fetch failed:', error);
       }
 
       try {
         temperature = await HealthKitService.getBodyTemperature();
+        if (temperature > 0) {
+          console.log('✅ REAL temperature fetched successfully:', temperature, '°C');
+        }
       } catch (error) {
-        // Use sample data
+        console.log('❌ Temperature fetch failed:', error);
       }
 
       try {
         steps = await HealthKitService.getSteps();
+        if (steps > 0) {
+          console.log('✅ REAL steps fetched successfully:', steps);
+        }
       } catch (error) {
-        // Use sample data
+        console.log('❌ Steps fetch failed:', error);
       }
 
-      // Calculate stress score with real data + sample fallback
+      // Calculate stress score with real data only
       console.log('🧠 Calculating stress score with:', {
-        heartRate: heartRate > 0 ? `REAL: ${heartRate} bpm` : 'SAMPLE fallback',
-        hrv: hrv > 0 ? `REAL: ${hrv} ms` : 'SAMPLE fallback',
-        temperature: temperature > 0 ? `REAL: ${temperature}°C` : 'SAMPLE fallback',
-        steps: steps > 0 ? `REAL: ${steps} steps` : 'SAMPLE fallback'
+        heartRate: heartRate > 0 ? `REAL: ${heartRate} bpm` : 'MISSING',
+        hrv: hrv > 0 ? `REAL: ${hrv} ms` : 'MISSING',
+        temperature: temperature > 0 ? `REAL: ${temperature}°C` : 'MISSING',
+        steps: steps > 0 ? `REAL: ${steps} steps` : 'MISSING'
       });
       
       const stressData = StressService.calculateStressScore(
@@ -77,9 +85,14 @@ export const useHealthData = () => {
         steps
       );
 
+      if (!stressData.isRealData) {
+        console.log('⚠️ Stress score calculated with incomplete data - score will be 0');
+      }
+
       return stressData;
     } catch (error) {
-      // Return sample data as fallback
+      console.error('Stress score calculation failed:', error);
+      // Return zero score when calculation fails
       return StressService.calculateStressScore(0, 0, 0, 0);
     }
   }, []);
@@ -196,6 +209,7 @@ export const useHealthData = () => {
       // Fetch readiness data types individually with error handling
       let heartRateVariability = 0;
       let bodyTemperature = 0;
+      let restingHeartRate = 0;
       let sleepData = { totalSleep: 0, sleepStages: [] as any[] };
 
       try {
@@ -211,6 +225,14 @@ export const useHealthData = () => {
         console.log('✅ REAL body temperature fetched successfully:', bodyTemperature, '°C');
       } catch (error) {
         console.log('❌ Body temperature fetch failed:', error);
+        console.log('⚠️ Will use default value');
+      }
+
+      try {
+        restingHeartRate = await HealthKitService.getRestingHeartRate();
+        console.log('✅ REAL resting heart rate fetched successfully:', restingHeartRate, 'bpm');
+      } catch (error) {
+        console.log('❌ Resting heart rate fetch failed:', error);
         console.log('⚠️ Will use default value');
       }
 
@@ -244,6 +266,36 @@ export const useHealthData = () => {
         readiness = await HealthKitService.getReadiness();
         readinessComponents = await HealthKitService.getReadinessComponents();
         readinessData = readinessState.readinessData;
+      } else {
+        // Create partial readiness data from real HealthKit data for display purposes
+        // Note: Full readiness calculation requires 60-day historical data for baselines
+        if (restingHeartRate > 0 || heartRateVariability > 0 || sleepData.totalSleep > 0 || bodyTemperature > 0) {
+          const { ReadinessData } = require('../types/health');
+          
+          // Use fetched values where available, with reasonable defaults for missing historical data
+          readinessData = {
+            RHR_min: restingHeartRate > 0 ? restingHeartRate : 60,
+            RHR_min_base: restingHeartRate > 0 ? restingHeartRate : 60, // Use current as baseline if no history
+            TTN: 3.0, // Default time to nadir (requires sleep HR analysis)
+            TTN_base: 3.0,
+            RMSSD: heartRateVariability > 0 ? heartRateVariability : 40,
+            RMSSD_base: heartRateVariability > 0 ? heartRateVariability : 40, // Use current as baseline if no history
+            sleep14: sleepData.totalSleep > 0 ? sleepData.totalSleep : 7.5, // Use current sleep if available
+            sleep60_median: sleepData.totalSleep > 0 ? sleepData.totalSleep : 7.5,
+            debt7: 0, // Requires historical sleep data
+            load7: calories * 7, // Estimate from daily calories (rough approximation)
+            load14: calories * 14,
+            load60_avg: calories, // Use current as average if no history
+            metYesterday: calories, // Use current calories as proxy
+            tempNight: bodyTemperature > 0 ? bodyTemperature : 36.7,
+            tempBase: bodyTemperature > 0 ? bodyTemperature : 36.7, // Use current as baseline if no history
+          } as ReadinessData;
+          
+          // Calculate readiness components from partial data
+          const { calculateReadiness } = require('../services/ReadinessService');
+          readinessComponents = calculateReadiness(readinessData);
+          readiness = readinessComponents.final;
+        }
       }
 
       // Calculate sleep score
@@ -273,7 +325,7 @@ export const useHealthData = () => {
         sleepStages: sleepData.sleepStages,
         sleepDebt: 0, // TODO: Calculate from historical sleep data
         activityLoad: calories, // Use calories as proxy for activity load
-        restingHeartRate: 0, // TODO: Calculate from historical heart rate data
+        restingHeartRate,
       };
 
       // Convert stress data to components format

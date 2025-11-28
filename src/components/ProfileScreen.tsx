@@ -1,10 +1,11 @@
 import React, { useCallback, useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, Modal, Alert } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, Modal, Alert, TextInput, ScrollView } from 'react-native';
 import Button from './ui/Button';
 import { HEALTH_COLORS } from '../constants/healthConstants';
 import AppsScreen from './AppsScreen';
 import SampleDataScreen from './SampleDataScreen';
 import { PermissionState } from '../hooks/useHealthDataConsolidated';
+import { useUserProfile } from '../hooks/useUserProfile';
 
 interface ProfileScreenProps {
   onClose: () => void;
@@ -22,6 +23,11 @@ const ProfileScreen: React.FC<ProfileScreenProps> = ({
   const [showApps, setShowApps] = useState(false);
   const [showSampleData, setShowSampleData] = useState(false);
   const [requestingPermissions, setRequestingPermissions] = useState(false);
+  
+  const { profile, loading: profileLoading, updateAge, updateSex, chronologicalAge, sex } = useUserProfile();
+  const [ageInput, setAgeInput] = useState(profile?.age?.toString() || '');
+  const [selectedSex, setSelectedSex] = useState<'male' | 'female' | null>(profile?.sex || null);
+  const [saving, setSaving] = useState(false);
 
   const permissionStatusLabel = (() => {
     switch (permissionState) {
@@ -62,6 +68,41 @@ const ProfileScreen: React.FC<ProfileScreenProps> = ({
     }
   }, [onRequestHealthPermissions]);
 
+  const handleSaveProfile = useCallback(async () => {
+    try {
+      setSaving(true);
+      
+      const age = parseInt(ageInput);
+      if (isNaN(age) || age < 1 || age > 120) {
+        Alert.alert('Invalid Age', 'Please enter a valid age between 1 and 120.');
+        return;
+      }
+
+      if (!selectedSex) {
+        Alert.alert('Sex Required', 'Please select your sex.');
+        return;
+      }
+
+      await updateAge(age);
+      await updateSex(selectedSex);
+      
+      Alert.alert('Profile Updated', 'Your profile has been saved successfully.');
+    } catch (error) {
+      Alert.alert('Error', 'Failed to save profile. Please try again.');
+      console.error('Error saving profile:', error);
+    } finally {
+      setSaving(false);
+    }
+  }, [ageInput, selectedSex, updateAge, updateSex]);
+
+  // Update local state when profile changes
+  React.useEffect(() => {
+    if (profile) {
+      setAgeInput(profile.age?.toString() || '');
+      setSelectedSex(profile.sex || null);
+    }
+  }, [profile]);
+
   return (
     <View style={styles.container}>
       <View style={styles.header}>
@@ -69,11 +110,92 @@ const ProfileScreen: React.FC<ProfileScreenProps> = ({
         <Button title="Done" variant="secondary" onPress={onClose} />
       </View>
       
-      <View style={styles.content}>
+      <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
         <Text style={styles.label}>Profile</Text>
         <Text style={styles.description}>
-          This is your profile screen. You can add profile information, settings, and preferences here.
+          Update your profile information to get accurate health insights and calculations.
         </Text>
+
+        {/* Personal Information */}
+        <View style={styles.settingsSection}>
+          <Text style={styles.sectionTitle}>Personal Information</Text>
+          
+          <View style={styles.profileCard}>
+            <Text style={styles.profileLabel}>Age</Text>
+            <Text style={styles.profileDescription}>
+              Your age is used for Majestic Age calculations and population norm comparisons.
+            </Text>
+            <TextInput
+              style={styles.input}
+              value={ageInput}
+              onChangeText={setAgeInput}
+              placeholder="Enter your age"
+              placeholderTextColor={HEALTH_COLORS.text.muted}
+              keyboardType="number-pad"
+              maxLength={3}
+            />
+            {chronologicalAge && (
+              <Text style={styles.currentValue}>
+                Current: {chronologicalAge} years
+              </Text>
+            )}
+          </View>
+
+          <View style={styles.profileCard}>
+            <Text style={styles.profileLabel}>Sex</Text>
+            <Text style={styles.profileDescription}>
+              Used for population norm comparisons and health calculations.
+            </Text>
+            <View style={styles.sexSelector}>
+              <TouchableOpacity
+                style={[
+                  styles.sexOption,
+                  selectedSex === 'male' && styles.sexOptionSelected,
+                ]}
+                onPress={() => setSelectedSex('male')}
+                activeOpacity={0.7}
+              >
+                <Text
+                  style={[
+                    styles.sexOptionText,
+                    selectedSex === 'male' && styles.sexOptionTextSelected,
+                  ]}
+                >
+                  Male
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[
+                  styles.sexOption,
+                  selectedSex === 'female' && styles.sexOptionSelected,
+                ]}
+                onPress={() => setSelectedSex('female')}
+                activeOpacity={0.7}
+              >
+                <Text
+                  style={[
+                    styles.sexOptionText,
+                    selectedSex === 'female' && styles.sexOptionTextSelected,
+                  ]}
+                >
+                  Female
+                </Text>
+              </TouchableOpacity>
+            </View>
+            {sex && (
+              <Text style={styles.currentValue}>
+                Current: {sex.charAt(0).toUpperCase() + sex.slice(1)}
+              </Text>
+            )}
+          </View>
+
+          <Button
+            title={saving ? 'Saving...' : 'Save Profile'}
+            onPress={handleSaveProfile}
+            disabled={saving || profileLoading}
+            style={styles.saveButton}
+          />
+        </View>
 
         <View style={styles.settingsSection}>
           <Text style={styles.sectionTitle}>Settings</Text>
@@ -118,7 +240,7 @@ const ProfileScreen: React.FC<ProfileScreenProps> = ({
             />
           </View>
         </View>
-      </View>
+      </ScrollView>
 
       <Modal
         visible={showApps}
@@ -255,6 +377,74 @@ const styles = StyleSheet.create({
   },
   permissionButton: {
     marginTop: 16,
+  },
+  profileCard: {
+    paddingVertical: 20,
+    paddingHorizontal: 20,
+    backgroundColor: HEALTH_COLORS.cardBackground,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: HEALTH_COLORS.cardBorder,
+    marginBottom: 16,
+  },
+  profileLabel: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: HEALTH_COLORS.text.primary,
+    marginBottom: 8,
+  },
+  profileDescription: {
+    fontSize: 14,
+    color: HEALTH_COLORS.text.secondary,
+    lineHeight: 20,
+    marginBottom: 12,
+  },
+  input: {
+    backgroundColor: HEALTH_COLORS.background,
+    borderWidth: 1,
+    borderColor: HEALTH_COLORS.cardBorder,
+    borderRadius: 8,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    fontSize: 16,
+    color: HEALTH_COLORS.text.primary,
+    marginBottom: 8,
+  },
+  currentValue: {
+    fontSize: 12,
+    color: HEALTH_COLORS.text.muted,
+    fontStyle: 'italic',
+  },
+  sexSelector: {
+    flexDirection: 'row',
+    gap: 12,
+    marginBottom: 8,
+  },
+  sexOption: {
+    flex: 1,
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+    backgroundColor: HEALTH_COLORS.background,
+    borderWidth: 1,
+    borderColor: HEALTH_COLORS.cardBorder,
+    borderRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  sexOptionSelected: {
+    backgroundColor: HEALTH_COLORS.primary,
+    borderColor: HEALTH_COLORS.primary,
+  },
+  sexOptionText: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: HEALTH_COLORS.text.primary,
+  },
+  sexOptionTextSelected: {
+    color: HEALTH_COLORS.text.primary,
+  },
+  saveButton: {
+    marginTop: 8,
   },
 });
 

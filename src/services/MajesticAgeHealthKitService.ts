@@ -77,10 +77,8 @@ export class MajesticAgeHealthKitService {
         usingTemperatureFallback: temperatureData.usingFallback,
       };
     } catch (error) {
-      console.log(`⚠️ Error collecting data for ${date}, using sample data:`, error);
-      
-      // Return sample data for testing
-      return this.generateSampleNightlyData(date);
+      console.log(`⚠️ Error collecting data for ${date}:`, error);
+      throw error;
     }
   }
 
@@ -604,24 +602,10 @@ export class MajesticAgeHealthKitService {
   
   /**
    * Collect historical data for Majestic Age calculations
+   * Only collects real HealthKit data - no sample data fallback
    */
   async collectHistoricalData(days: number = 90): Promise<MajesticNightData[]> {
     const nights: MajesticNightData[] = [];
-    
-    // Try to collect real data first, but fall back to sample data if it fails
-    let useSampleData = false;
-    
-    try {
-      // Test if we can collect any real data
-      const testData = await this.collectNightlyData(new Date().toISOString().split('T')[0]);
-      if (!testData.hasValidHRV && !testData.hasValidRHR && !testData.hasValidSleep) {
-        useSampleData = true;
-        console.log('📊 No valid HealthKit data available, using sample data for Majestic Age');
-      }
-    } catch (error) {
-      useSampleData = true;
-      console.log('📊 HealthKit data collection failed, using sample data for Majestic Age');
-    }
     
     for (let i = 0; i < days; i++) {
       const date = new Date();
@@ -629,9 +613,7 @@ export class MajesticAgeHealthKitService {
       const dateStr = date.toISOString().split('T')[0];
       
       try {
-        const nightlyData = useSampleData 
-          ? this.generateSampleNightlyData(dateStr)
-          : await this.collectNightlyData(dateStr);
+        const nightlyData = await this.collectNightlyData(dateStr);
         
         const night: MajesticNightData = {
           date: dateStr,
@@ -650,29 +632,10 @@ export class MajesticAgeHealthKitService {
         nights.push(night);
         
         // Add small delay to avoid overwhelming the system
-        if (!useSampleData) {
-          await new Promise(resolve => setTimeout(resolve, 50));
-        }
+        await new Promise(resolve => setTimeout(resolve, 50));
       } catch (error) {
-        console.log(`❌ Failed to collect data for ${dateStr}:`, error);
-        
-        // Add sample data as fallback
-        const sampleData = this.generateSampleNightlyData(dateStr);
-        const night: MajesticNightData = {
-          date: dateStr,
-          hrv: sampleData.nightlyHRV,
-          rhr: sampleData.nightlyRHR,
-          sleepEfficiency: sampleData.sleepEfficiency,
-          sleepOnset: sampleData.sleepOnset,
-          sleepWake: sampleData.sleepWake,
-          timeInBed: sampleData.timeInBed,
-          wristTemperature: sampleData.wristTemperature,
-          isIllnessSuspect: false,
-          weight: 1.0,
-          isValid: sampleData.timeInBed >= 180,
-        };
-        
-        nights.push(night);
+        console.log(`❌ Failed to collect data for ${dateStr}, skipping:`, error);
+        // Skip nights where data collection fails - only use real data
       }
     }
     

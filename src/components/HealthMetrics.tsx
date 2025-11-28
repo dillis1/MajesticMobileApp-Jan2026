@@ -1,10 +1,11 @@
 import React, { useState, useEffect, useCallback, useRef, ReactNode } from 'react';
-import { ScrollView, StyleSheet, Modal, TouchableOpacity, Text, View, Animated } from 'react-native';
+import { ScrollView, StyleSheet, Modal, TouchableOpacity, Text, View, Animated, Alert } from 'react-native';
 import { useHealthDataConsolidated } from '../hooks/useHealthDataConsolidated';
 import { useTrainingLoad } from '../hooks/useTrainingLoad';
 import { useHealthStability } from '../hooks/useHealthStability';
 import { useFitnessData } from '../hooks/useFitnessData';
 import { useMajesticAge } from '../hooks/useMajesticAge';
+import { useUserProfile } from '../hooks/useUserProfile';
 import { HEALTH_COLORS } from '../constants/healthConstants';
 import { sampleDataService } from '../services/SampleDataService';
 import {
@@ -22,7 +23,7 @@ import StressScoreDetailsScreen from './StressScoreDetailsScreen';
 import ReadinessScoreDetailsScreen from './ReadinessScoreDetailsScreen';
 import SleepScoreDetailsScreen from './SleepScoreDetailsScreen';
 import TrainingLoadScoreDetailsScreen from './TrainingLoadScoreDetailsScreen';
-import StabilityMetricScreen from './StabilityMetricScreen';
+import StabilityScoreDetailsScreen from './StabilityScoreDetailsScreen';
 import FitnessDetailsScreen from './FitnessDetailsScreen';
 import { MajesticAgeBreakdownScreen } from './MajesticAgeBreakdownScreen';
 import SleepScoreCard from './SleepScoreCard';
@@ -144,6 +145,8 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
     refresh: refreshMajesticAge
   } = useMajesticAge();
   
+  const { chronologicalAge: profileAge, sex: profileSex, loading: profileLoading } = useUserProfile();
+  
   // Create enhanced metrics with stability and fitness scores
   const enhancedMetrics = metrics ? {
     ...metrics,
@@ -191,15 +194,17 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
     }
   }, [trainingLoadInitialized, initializeTrainingLoad]);
 
-  // Auto-calculate Majestic Age on mount if not already calculated
+  // Auto-calculate Majestic Age on mount if not already calculated and profile is available
   useEffect(() => {
-    if (!majesticAge && !chronologicalAge && !majesticAgeLoading) {
-      // Auto-calculate with default values (same as training load)
-      calculateMajesticAge(30, 'male').catch((error) => {
-        console.error('Failed to auto-calculate Majestic Age:', error);
-      });
+    if (!majesticAge && !chronologicalAge && !majesticAgeLoading && !profileLoading) {
+      // Use profile data if available, otherwise skip auto-calculation
+      if (profileAge && profileSex) {
+        calculateMajesticAge(profileAge, profileSex).catch((error) => {
+          console.error('Failed to auto-calculate Majestic Age:', error);
+        });
+      }
     }
-  }, [majesticAge, chronologicalAge, majesticAgeLoading, calculateMajesticAge]);
+  }, [majesticAge, chronologicalAge, majesticAgeLoading, profileLoading, profileAge, profileSex, calculateMajesticAge]);
 
   // Derived booleans to avoid accidentally rendering raw numbers as children
   const shouldShowFitnessCard =
@@ -270,10 +275,18 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
                 onMajesticAgePress={async () => {
                   if (majesticAge === null || chronologicalAge === null) {
                     // Calculate Majestic Age if not already calculated
-                    try {
-                      await calculateMajesticAge(35, 'male'); // Test with sample data
-                    } catch (error) {
-                      console.error('Failed to calculate Majestic Age:', error);
+                    if (profileAge && profileSex) {
+                      try {
+                        await calculateMajesticAge(profileAge, profileSex);
+                      } catch (error) {
+                        console.error('Failed to calculate Majestic Age:', error);
+                      }
+                    } else {
+                      // Show alert if profile is not set
+                      Alert.alert(
+                        'Profile Required',
+                        'Please set your age and sex in the Profile screen to calculate Majestic Age.'
+                      );
                     }
                   } else {
                     // Show breakdown screen if already calculated
@@ -419,6 +432,7 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
           readinessComponents={readinessComponents}
           visible={showReadinessDetails}
           onClose={() => setShowReadinessDetails(false)}
+          isRealData={isReadinessRealData}
         />
       )}
 
@@ -439,13 +453,11 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
         />
       )}
 
-      {stabilityComponents && (
-        <StabilityMetricScreen
-          stabilityComponents={stabilityComponents}
-          visible={showStabilityDetails}
-          onClose={() => setShowStabilityDetails(false)}
-        />
-      )}
+      <StabilityScoreDetailsScreen
+        stabilityComponents={stabilityComponents}
+        visible={showStabilityDetails}
+        onClose={() => setShowStabilityDetails(false)}
+      />
 
       {fitnessData && (
         <FitnessDetailsScreen

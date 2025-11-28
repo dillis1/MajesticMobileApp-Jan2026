@@ -1,4 +1,4 @@
-import React, { memo, useMemo } from 'react';
+import React, { memo, useMemo, useEffect } from 'react';
 import { 
   View, 
   Text, 
@@ -14,12 +14,14 @@ import {
   StabilityStatus,
   StabilityInstabilityScores 
 } from '../../types/health';
-import { HEALTH_COLORS, STABILITY_BANDS, STABILITY_STATUS_INFO } from '../constants/healthConstants';
+import { HEALTH_COLORS, STABILITY_BANDS, STABILITY_STATUS_INFO, STABILITY_CONFIG } from '../constants/healthConstants';
+import Button from './ui/Button';
+import { ListSection, ListItem } from './ui/List';
 
 interface StabilityScoreDetailsScreenProps {
   visible: boolean;
   onClose: () => void;
-  stabilityComponents: StabilityScoreComponents;
+  stabilityComponents: StabilityScoreComponents | null;
 }
 
 const StabilityScoreDetailsScreen: React.FC<StabilityScoreDetailsScreenProps> = memo(({
@@ -27,21 +29,37 @@ const StabilityScoreDetailsScreen: React.FC<StabilityScoreDetailsScreenProps> = 
   onClose,
   stabilityComponents,
 }) => {
+  // Provide default values when stabilityComponents is null
   const {
-    instabilityScores,
-    instabilityIndex,
-    ewmaInstability,
-    stabilityScore,
-    stabilityBand,
-    status,
-    isProvisional,
-    validNights30d,
-    validNights90d,
-    missingNights,
-    trend30d,
-    trend90d,
-    lastCalculated,
-  } = stabilityComponents;
+    instabilityScores = null,
+    instabilityIndex = 0,
+    ewmaInstability = 0,
+    stabilityScore = 0,
+    stabilityBand = 'Variable',
+    status = 'collecting_data',
+    isProvisional = true,
+    validNights30d = 0,
+    validNights90d = 0,
+    missingNights = 0,
+    trend30d = 0,
+    trend90d = 0,
+    lastCalculated = new Date().toISOString(),
+  } = stabilityComponents || {};
+
+  // Debug logging to verify data
+  useEffect(() => {
+    if (stabilityComponents) {
+      console.log('📊 StabilityScoreDetailsScreen - Received data:', {
+        hasInstabilityScores: !!instabilityScores,
+        instabilityScores: instabilityScores,
+        status,
+        validNights30d,
+        stabilityScore,
+        hrvVariability: instabilityScores?.hrvVariability,
+        rhrVariability: instabilityScores?.rhrVariability,
+      });
+    }
+  }, [stabilityComponents, instabilityScores, status, validNights30d, stabilityScore]);
 
   // Get band information
   const bandInfo = useMemo(() => {
@@ -66,26 +84,50 @@ const StabilityScoreDetailsScreen: React.FC<StabilityScoreDetailsScreenProps> = 
     return '➡️ Stable';
   }, [trend90d]);
 
-  // Format instability scores for display
-  const instabilityScoreItems = useMemo(() => {
-    const scores = [
-      { label: 'HRV Variability', value: instabilityScores.hrvVariability, weight: '22%' },
-      { label: 'RHR Variability', value: instabilityScores.rhrVariability, weight: '18%' },
-      { label: 'Sleep Efficiency', value: instabilityScores.seVariability, weight: '14%' },
-      { label: 'Sleep Timing', value: instabilityScores.sleepTimingVariability, weight: '14%' },
-      { label: 'Week-to-Week Swing', value: instabilityScores.weekToWeekSwing, weight: '10%' },
-      { label: 'Out-of-Range Nights', value: instabilityScores.outOfRangeNights, weight: '12%' },
-      { label: 'Multi-Signal Disruptions', value: instabilityScores.multiSignalDisruptions, weight: '10%' },
-    ];
+  // Check if there's sufficient data for a stable score (used for some calculations)
+  const hasSufficientData = useMemo(() => {
+    return instabilityScores != null && status !== 'collecting_data' && validNights30d >= 21;
+  }, [instabilityScores, status, validNights30d]);
 
-    return scores.map(score => ({
-      ...score,
-      percentage: Math.round(score.value * 100),
-      color: score.value < 0.3 ? HEALTH_COLORS.stability.stable : 
-             score.value < 0.6 ? HEALTH_COLORS.stability.watchlist : 
-             HEALTH_COLORS.stability.variable,
-    }));
-  }, [instabilityScores]);
+  // Helper function to format instability score value
+  // Shows actual values if they exist, regardless of whether there's "sufficient" data for a stable score
+  const formatInstabilityValue = (value: number | null | undefined, weight: number) => {
+    if (value == null || (typeof value === 'number' && isNaN(value))) {
+      return `N/A (weight: ${(weight * 100).toFixed(0)}%)`;
+    }
+    return `${(value * 100).toFixed(1)}% (weight: ${(weight * 100).toFixed(0)}%)`;
+  };
+
+  // Helper function to format calculation breakdown value
+  // Shows actual values if they exist, regardless of whether there's "sufficient" data for a stable score
+  const formatCalculationValue = (value: number | null | undefined): string => {
+    if (value == null || (typeof value === 'number' && isNaN(value))) {
+      return 'N/A';
+    }
+    return value.toFixed(3);
+  };
+
+  // Helper function to get component color with null safety
+  const getComponentColorSafe = (value: number | null | undefined) => {
+    if (value == null) {
+      return HEALTH_COLORS.text.secondary;
+    }
+    return getComponentColor(value * 100);
+  };
+
+  // Helper functions for color coding
+  const getComponentColor = (value: number) => {
+    // For instability scores, lower is better (more stable)
+    if (value < 30) return HEALTH_COLORS.stability.stable;
+    if (value < 60) return HEALTH_COLORS.stability.watchlist;
+    return HEALTH_COLORS.stability.variable;
+  };
+
+  const getStabilityColor = (score: number) => {
+    if (score >= 80) return HEALTH_COLORS.stability.stable;
+    if (score >= 60) return HEALTH_COLORS.stability.watchlist;
+    return HEALTH_COLORS.stability.variable;
+  };
 
   return (
     <Modal
@@ -97,11 +139,8 @@ const StabilityScoreDetailsScreen: React.FC<StabilityScoreDetailsScreenProps> = 
       <View style={styles.container}>
         {/* Header */}
         <View style={styles.header}>
-          <TouchableOpacity onPress={onClose} style={styles.closeButton}>
-            <Text style={styles.closeButtonText}>✕</Text>
-          </TouchableOpacity>
           <Text style={styles.headerTitle}>Health Stability Monitor</Text>
-          <View style={styles.placeholder} />
+          <Button title="Done" variant="secondary" onPress={onClose} />
         </View>
 
         <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
@@ -125,7 +164,7 @@ const StabilityScoreDetailsScreen: React.FC<StabilityScoreDetailsScreenProps> = 
           </View>
 
           {/* Status Information */}
-          <View style={styles.statusSection}>
+          <View style={styles.section}>
             <Text style={styles.sectionTitle}>Status</Text>
             <View style={styles.statusCard}>
               <Text style={[styles.statusMessage, { color: statusInfo.color }]}>
@@ -144,7 +183,7 @@ const StabilityScoreDetailsScreen: React.FC<StabilityScoreDetailsScreenProps> = 
           </View>
 
           {/* Data Quality */}
-          <View style={styles.dataSection}>
+          <View style={styles.section}>
             <Text style={styles.sectionTitle}>Data Quality</Text>
             <View style={styles.dataCard}>
               <View style={styles.dataRow}>
@@ -169,7 +208,7 @@ const StabilityScoreDetailsScreen: React.FC<StabilityScoreDetailsScreenProps> = 
           </View>
 
           {/* Trends */}
-          <View style={styles.trendsSection}>
+          <View style={styles.section}>
             <Text style={styles.sectionTitle}>Trends</Text>
             <View style={styles.trendsCard}>
               <View style={styles.trendRow}>
@@ -183,69 +222,299 @@ const StabilityScoreDetailsScreen: React.FC<StabilityScoreDetailsScreenProps> = 
             </View>
           </View>
 
-          {/* Instability Breakdown */}
-          <View style={styles.breakdownSection}>
-            <Text style={styles.sectionTitle}>Instability Breakdown</Text>
-            <View style={styles.breakdownCard}>
-              {instabilityScoreItems.map((item, index) => (
-                <View key={index} style={styles.breakdownRow}>
-                  <View style={styles.breakdownLabelContainer}>
-                    <Text style={styles.breakdownLabel}>{item.label}</Text>
-                    <Text style={styles.breakdownWeight}>({item.weight})</Text>
+          {/* Contributing Factors */}
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>Contributing Factors</Text>
+            <ListSection>
+              <ListItem
+                label="HRV Variability"
+                value={formatInstabilityValue(instabilityScores?.hrvVariability, 0.22)}
+              />
+              <ListItem
+                label="RHR Variability"
+                value={formatInstabilityValue(instabilityScores?.rhrVariability, 0.18)}
+              />
+              <ListItem
+                label="Sleep Efficiency Variability"
+                value={formatInstabilityValue(instabilityScores?.seVariability, 0.14)}
+              />
+              <ListItem
+                label="Sleep Timing Variability"
+                value={formatInstabilityValue(instabilityScores?.sleepTimingVariability, 0.14)}
+              />
+              <ListItem
+                label="Week-to-Week Swing"
+                value={formatInstabilityValue(instabilityScores?.weekToWeekSwing, 0.10)}
+              />
+              <ListItem
+                label="Out-of-Range Nights"
+                value={formatInstabilityValue(instabilityScores?.outOfRangeNights, 0.12)}
+              />
+              <ListItem
+                label="Multi-Signal Disruptions"
+                value={formatInstabilityValue(instabilityScores?.multiSignalDisruptions, 0.10)}
+              />
+            </ListSection>
+          </View>
+
+          {/* Calculation Breakdown */}
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>Calculation Breakdown</Text>
+
+            {/* Summary */}
+            <ListSection>
+              <ListItem label="Instability Index" value={formatCalculationValue(instabilityIndex)} />
+              <ListItem label="EWMA Smoothed" value={formatCalculationValue(ewmaInstability)} />
+              <ListItem label="Final Stability Score" value={`${stabilityScore}%`} />
+            </ListSection>
+
+            {/* Detailed Steps */}
+            {/* Instability Scores Component */}
+            <View style={styles.componentSection}>
+              <Text style={styles.componentSectionTitle}>Instability Scores (0-1 scale)</Text>
+              
+              {/* HRV Variability */}
+              <View style={styles.calculationItem}>
+                <View style={styles.calculationLeft}>
+                  <Text style={styles.calculationLabel}>HRV Variability (22%)</Text>
+                  <Text style={styles.calculationFormula}>
+                    min(CV / 0.25, 1) where CV = SD / median
+                  </Text>
+                  <Text style={styles.calculationDetail}>
+                    Coefficient of variation of HRV values
+                  </Text>
+                </View>
+                <Text style={[
+                  styles.calculationValue,
+                  { color: getComponentColorSafe(instabilityScores?.hrvVariability) }
+                ]}>
+                  {formatCalculationValue(instabilityScores?.hrvVariability)}
+                </Text>
+              </View>
+
+              {/* RHR Variability */}
+              <View style={styles.calculationItem}>
+                <View style={styles.calculationLeft}>
+                  <Text style={styles.calculationLabel}>RHR Variability (18%)</Text>
+                  <Text style={styles.calculationFormula}>
+                    min(RSD / 0.10, 1) where RSD = SD / median
+                  </Text>
+                  <Text style={styles.calculationDetail}>
+                    Relative standard deviation of RHR values
+                  </Text>
+                </View>
+                <Text style={[
+                  styles.calculationValue,
+                  { color: getComponentColorSafe(instabilityScores?.rhrVariability) }
+                ]}>
+                  {formatCalculationValue(instabilityScores?.rhrVariability)}
+                </Text>
+              </View>
+
+              {/* Sleep Efficiency Variability */}
+              <View style={styles.calculationItem}>
+                <View style={styles.calculationLeft}>
+                  <Text style={styles.calculationLabel}>Sleep Efficiency Variability (14%)</Text>
+                  <Text style={styles.calculationFormula}>
+                    min(CV / 0.15, 1) where CV = SD / median
+                  </Text>
+                  <Text style={styles.calculationDetail}>
+                    Coefficient of variation of sleep efficiency
+                  </Text>
+                </View>
+                <Text style={[
+                  styles.calculationValue,
+                  { color: getComponentColorSafe(instabilityScores?.seVariability) }
+                ]}>
+                  {formatCalculationValue(instabilityScores?.seVariability)}
+                </Text>
+              </View>
+
+              {/* Sleep Timing Variability */}
+              <View style={styles.calculationItem}>
+                <View style={styles.calculationLeft}>
+                  <Text style={styles.calculationLabel}>Sleep Timing Variability (14%)</Text>
+                  <Text style={styles.calculationFormula}>
+                    min(STV / 90, 1) where STV = MAD of sleep onset & wake times
+                  </Text>
+                  <Text style={styles.calculationDetail}>
+                    Median absolute deviation of sleep timing in minutes
+                  </Text>
+                </View>
+                <Text style={[
+                  styles.calculationValue,
+                  { color: getComponentColorSafe(instabilityScores?.sleepTimingVariability) }
+                ]}>
+                  {formatCalculationValue(instabilityScores?.sleepTimingVariability)}
+                </Text>
+              </View>
+
+              {/* Week-to-Week Swing */}
+              <View style={styles.calculationItem}>
+                <View style={styles.calculationLeft}>
+                  <Text style={styles.calculationLabel}>Week-to-Week Swing (10%)</Text>
+                  <Text style={styles.calculationFormula}>
+                    logistic_transform(SD of weekly means)
+                  </Text>
+                  <Text style={styles.calculationDetail}>
+                    Standard deviation of weekly HRV/RHR averages
+                  </Text>
+                </View>
+                <Text style={[
+                  styles.calculationValue,
+                  { color: getComponentColorSafe(instabilityScores?.weekToWeekSwing) }
+                ]}>
+                  {formatCalculationValue(instabilityScores?.weekToWeekSwing)}
+                </Text>
                   </View>
-                  <View style={styles.breakdownValueContainer}>
-                    <View style={styles.breakdownBarContainer}>
-                      <View 
-                        style={[
-                          styles.breakdownBar, 
-                          { 
-                            width: `${item.percentage}%`,
-                            backgroundColor: item.color,
-                          }
-                        ]} 
-                      />
+
+              {/* Out-of-Range Nights */}
+              <View style={styles.calculationItem}>
+                <View style={styles.calculationLeft}>
+                  <Text style={styles.calculationLabel}>Out-of-Range Nights (12%)</Text>
+                  <Text style={styles.calculationFormula}>
+                    min(ORR / 0.30, 1) where ORR = fraction of nights with |z| > 1.5
+                  </Text>
+                  <Text style={styles.calculationDetail}>
+                    Fraction of nights with metrics outside normal range
+                  </Text>
                     </View>
-                    <Text style={[styles.breakdownValue, { color: item.color }]}>
-                      {item.percentage}%
+                <Text style={[
+                  styles.calculationValue,
+                  { color: getComponentColorSafe(instabilityScores?.outOfRangeNights) }
+                ]}>
+                  {formatCalculationValue(instabilityScores?.outOfRangeNights)}
                     </Text>
                   </View>
+
+              {/* Multi-Signal Disruptions */}
+              <View style={styles.calculationItem}>
+                <View style={styles.calculationLeft}>
+                  <Text style={styles.calculationLabel}>Multi-Signal Disruptions (10%)</Text>
+                  <Text style={styles.calculationFormula}>
+                    min(MSD / 0.15, 1) where MSD = fraction of nights with ≥2 signals out of range
+                  </Text>
+                  <Text style={styles.calculationDetail}>
+                    Fraction of nights with multiple metrics disrupted
+                  </Text>
                 </View>
-              ))}
+                <Text style={[
+                  styles.calculationValue,
+                  { color: getComponentColorSafe(instabilityScores?.multiSignalDisruptions) }
+                ]}>
+                  {formatCalculationValue(instabilityScores?.multiSignalDisruptions)}
+                </Text>
+              </View>
             </View>
-          </View>
 
-          {/* Calculation Details */}
-          <View style={styles.calculationSection}>
-            <Text style={styles.sectionTitle}>Calculation Details</Text>
-            <View style={styles.calculationCard}>
-              <View style={styles.calculationRow}>
+            {/* Instability Index */}
+            <View style={styles.componentSection}>
+              <Text style={styles.componentSectionTitle}>Weighted Instability Index</Text>
+              
+              <View style={[styles.calculationItem, styles.subTotalItem]}>
+                <View style={styles.calculationLeft}>
                 <Text style={styles.calculationLabel}>Instability Index</Text>
-                <Text style={styles.calculationValue}>
-                  {instabilityIndex.toFixed(3)}
-                </Text>
-              </View>
-              <View style={styles.calculationRow}>
-                <Text style={styles.calculationLabel}>EWMA Smoothed</Text>
-                <Text style={styles.calculationValue}>
-                  {ewmaInstability.toFixed(3)}
-                </Text>
-              </View>
-              <View style={styles.calculationRow}>
-                <Text style={styles.calculationLabel}>Final Score</Text>
-                <Text style={styles.calculationValue}>
-                  {stabilityScore}% (100 × (1 - {ewmaInstability.toFixed(3)}))
+                  <Text style={styles.calculationFormula}>
+                    {hasSufficientData && instabilityScores ? (
+                      `0.22 × ${formatCalculationValue(instabilityScores.hrvVariability)} + 0.18 × ${formatCalculationValue(instabilityScores.rhrVariability)} + 0.14 × ${formatCalculationValue(instabilityScores.seVariability)} + 0.14 × ${formatCalculationValue(instabilityScores.sleepTimingVariability)} + 0.10 × ${formatCalculationValue(instabilityScores.weekToWeekSwing)} + 0.12 × ${formatCalculationValue(instabilityScores.outOfRangeNights)} + 0.10 × ${formatCalculationValue(instabilityScores.multiSignalDisruptions)}`
+                    ) : (
+                      'Weighted sum of all instability components (insufficient data)'
+                    )}
+                  </Text>
+                  <Text style={styles.calculationDetail}>
+                    Weighted sum of all instability components
+                  </Text>
+                </View>
+                <Text style={[
+                  styles.calculationValue,
+                  { color: hasSufficientData ? getComponentColor((1 - instabilityIndex) * 100) : HEALTH_COLORS.text.secondary }
+                ]}>
+                  {formatCalculationValue(instabilityIndex)}
                 </Text>
               </View>
             </View>
+
+            {/* EWMA Smoothing */}
+            <View style={styles.componentSection}>
+              <Text style={styles.componentSectionTitle}>EWMA Smoothing</Text>
+              
+              <View style={styles.calculationItem}>
+                <View style={styles.calculationLeft}>
+                  <Text style={styles.calculationLabel}>EWMA Smoothed Instability</Text>
+                  <Text style={styles.calculationFormula}>
+                    EWMA(I, α = 0.15) = α × current + (1 - α) × previous
+                  </Text>
+                  <Text style={styles.calculationDetail}>
+                    Exponentially weighted moving average for temporal smoothing
+                  </Text>
+                </View>
+                <Text style={[
+                  styles.calculationValue,
+                  { color: hasSufficientData ? getComponentColor((1 - ewmaInstability) * 100) : HEALTH_COLORS.text.secondary }
+                ]}>
+                  {formatCalculationValue(ewmaInstability)}
+                </Text>
+              </View>
+            </View>
+
+            {/* Final Score */}
+            <View style={[styles.calculationItem, styles.finalItem]}>
+              <View style={styles.calculationLeft}>
+                <Text style={styles.finalLabel}>Final Stability Score</Text>
+                <Text style={styles.finalFormula}>
+                  {hasSufficientData ? (
+                    `100 × (1 - ${formatCalculationValue(ewmaInstability)}) = ${stabilityScore}%`
+                  ) : (
+                    'Insufficient data for calculation'
+                  )}
+                </Text>
+                <Text style={styles.calculationDetail}>
+                  Higher score = more stable patterns
+                </Text>
+              </View>
+              <Text style={[
+                styles.finalValue,
+                { color: getStabilityColor(stabilityScore) }
+              ]}>
+                {stabilityScore}
+              </Text>
+            </View>
           </View>
 
-          {/* Tooltip */}
-          <View style={styles.tooltipSection}>
-            <Text style={styles.tooltipTitle}>About Health Stability</Text>
-            <Text style={styles.tooltipText}>
-              Higher means your HRV, heart rate, and sleep patterns have been consistent. 
-              Extra variability often precedes dips in readiness or health.
+          {/* Methodology */}
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>Methodology</Text>
+            <View style={styles.methodologyContent}>
+              <Text style={styles.methodologyText}>
+                The stability score measures the consistency of your physiological patterns over time:
+              </Text>
+              <View style={styles.methodologyList}>
+                <Text style={styles.methodologyItem}>
+                  • <Text style={styles.methodologyBold}>HRV Variability (22%):</Text> Consistency of heart rate variability measurements
+                </Text>
+                <Text style={styles.methodologyItem}>
+                  • <Text style={styles.methodologyBold}>RHR Variability (18%):</Text> Consistency of resting heart rate values
+                </Text>
+                <Text style={styles.methodologyItem}>
+                  • <Text style={styles.methodologyBold}>Sleep Efficiency (14%):</Text> Consistency of sleep efficiency percentages
+                </Text>
+                <Text style={styles.methodologyItem}>
+                  • <Text style={styles.methodologyBold}>Sleep Timing (14%):</Text> Consistency of sleep onset and wake times
+                </Text>
+                <Text style={styles.methodologyItem}>
+                  • <Text style={styles.methodologyBold}>Week-to-Week Swing (10%):</Text> Variability between weekly averages
+                </Text>
+                <Text style={styles.methodologyItem}>
+                  • <Text style={styles.methodologyBold}>Out-of-Range Nights (12%):</Text> Frequency of nights with metrics outside normal range
+                </Text>
+                <Text style={styles.methodologyItem}>
+                  • <Text style={styles.methodologyBold}>Multi-Signal Disruptions (10%):</Text> Frequency of nights with multiple disrupted metrics
+                </Text>
+              </View>
+              <Text style={styles.methodologyNote}>
+                The score uses robust statistics (MAD-based) and EWMA smoothing to provide a stable, reliable measure of physiological consistency. Higher scores indicate more stable patterns, which often correlate with better recovery and readiness.
             </Text>
+            </View>
           </View>
         </ScrollView>
       </View>
@@ -265,31 +534,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 20,
-    paddingTop: 20,
-    paddingBottom: 10,
+    paddingVertical: 16,
     borderBottomWidth: 1,
     borderBottomColor: HEALTH_COLORS.cardBorder,
-  },
-  closeButton: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: HEALTH_COLORS.cardBackground,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  closeButtonText: {
-    fontSize: 18,
-    color: HEALTH_COLORS.text.primary,
-    fontWeight: '600',
   },
   headerTitle: {
     fontSize: 18,
     fontWeight: '700',
     color: HEALTH_COLORS.text.primary,
-  },
-  placeholder: {
-    width: 32,
   },
   content: {
     flex: 1,
@@ -343,12 +595,98 @@ const styles = StyleSheet.create({
   },
 
   // Section Styles
+  section: {
+    paddingHorizontal: 20,
+    paddingVertical: 16,
+  },
   sectionTitle: {
-    fontSize: 18,
+    fontSize: 20,
+    fontWeight: '700',
+    color: HEALTH_COLORS.text.primary,
+    marginBottom: 16,
+  },
+  componentSection: {
+    marginBottom: 20,
+  },
+  componentSectionTitle: {
+    fontSize: 16,
     fontWeight: '700',
     color: HEALTH_COLORS.text.primary,
     marginBottom: 12,
-    marginTop: 24,
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    backgroundColor: HEALTH_COLORS.cardBackground,
+    borderRadius: 8,
+  },
+  calculationItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: HEALTH_COLORS.cardBorder,
+  },
+  subTotalItem: {
+    backgroundColor: HEALTH_COLORS.cardBackground,
+    marginHorizontal: -20,
+    paddingHorizontal: 20,
+    borderRadius: 0,
+    borderBottomColor: HEALTH_COLORS.text.secondary,
+  },
+  finalItem: {
+    backgroundColor: HEALTH_COLORS.primary,
+    marginHorizontal: -20,
+    paddingHorizontal: 20,
+    borderRadius: 0,
+    borderBottomWidth: 0,
+    marginTop: 8,
+  },
+  calculationLeft: {
+    flex: 1,
+    paddingRight: 16,
+  },
+  calculationLabel: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: HEALTH_COLORS.text.primary,
+    marginBottom: 2,
+  },
+  calculationFormula: {
+    fontSize: 12,
+    fontFamily: 'monospace',
+    color: HEALTH_COLORS.text.secondary,
+    marginBottom: 2,
+  },
+  calculationDetail: {
+    fontSize: 11,
+    color: HEALTH_COLORS.text.secondary,
+    fontStyle: 'italic',
+  },
+  calculationValue: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: HEALTH_COLORS.text.primary,
+    minWidth: 60,
+    textAlign: 'right',
+  },
+  finalLabel: {
+    fontSize: 18,
+    fontWeight: '700',
+    color: '#FFF',
+    marginBottom: 4,
+  },
+  finalFormula: {
+    fontSize: 13,
+    fontFamily: 'monospace',
+    color: '#FFF',
+    opacity: 0.9,
+  },
+  finalValue: {
+    fontSize: 24,
+    fontWeight: '800',
+    color: '#FFF',
+    minWidth: 60,
+    textAlign: 'right',
   },
   
   // Status Section
@@ -521,24 +859,54 @@ const styles = StyleSheet.create({
     marginLeft: 16,
   },
 
-  // Tooltip Section
-  tooltipSection: {
+  methodologyContent: {
     backgroundColor: HEALTH_COLORS.cardBackground,
-    borderRadius: 12,
     padding: 16,
-    marginBottom: 30,
-    borderWidth: 1,
-    borderColor: HEALTH_COLORS.cardBorder,
+    borderRadius: 12,
   },
-  tooltipTitle: {
-    fontSize: 16,
-    fontWeight: '600',
+  methodologyText: {
+    fontSize: 14,
+    color: HEALTH_COLORS.text.primary,
+    marginBottom: 12,
+    lineHeight: 20,
+  },
+  methodologyList: {
+    marginBottom: 12,
+  },
+  methodologyItem: {
+    fontSize: 14,
     color: HEALTH_COLORS.text.primary,
     marginBottom: 8,
+    lineHeight: 20,
   },
-  tooltipText: {
+  methodologyBold: {
+    fontWeight: '600',
+  },
+  methodologyNote: {
+    fontSize: 12,
+    color: HEALTH_COLORS.text.secondary,
+    fontStyle: 'italic',
+    lineHeight: 16,
+  },
+
+  // Empty State
+  emptyState: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 40,
+  },
+  emptyStateText: {
+    fontSize: 18,
+    fontWeight: '600',
+    color: HEALTH_COLORS.text.primary,
+    marginBottom: 12,
+    textAlign: 'center',
+  },
+  emptyStateSubtext: {
     fontSize: 14,
     color: HEALTH_COLORS.text.secondary,
+    textAlign: 'center',
     lineHeight: 20,
   },
 });

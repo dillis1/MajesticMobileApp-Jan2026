@@ -19,6 +19,7 @@ interface ReadinessScoreDetailsScreenProps {
   readinessComponents: ReadinessComponents;
   visible: boolean;
   onClose: () => void;
+  isRealData?: boolean;
 }
 
 const { width } = Dimensions.get('window');
@@ -28,6 +29,7 @@ const ReadinessScoreDetailsScreen: React.FC<ReadinessScoreDetailsScreenProps> = 
   readinessComponents,
   visible,
   onClose,
+  isRealData = false,
 }) => {
   const { final: readinessScore } = readinessComponents;
 
@@ -236,9 +238,15 @@ const ReadinessScoreDetailsScreen: React.FC<ReadinessScoreDetailsScreenProps> = 
               {getReadinessDescription(readinessScore)}
             </Text>
             {readinessData && (
-              <View style={styles.sampleDataBadge}>
-                <Text style={styles.sampleDataText}>SAMPLE DATA</Text>
-              </View>
+              isRealData ? (
+                <View style={styles.realDataBadge}>
+                  <Text style={styles.realDataText}>REAL DATA</Text>
+                </View>
+              ) : (
+                <View style={styles.sampleDataBadge}>
+                  <Text style={styles.sampleDataText}>SAMPLE DATA</Text>
+                </View>
+              )
             )}
           </View>
 
@@ -691,6 +699,17 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     lineHeight: 20,
     marginBottom: 16,
+  },
+  realDataBadge: {
+    backgroundColor: HEALTH_COLORS.success,
+    paddingHorizontal: 12,
+    paddingVertical: 4,
+    borderRadius: 12,
+  },
+  realDataText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#000',
   },
   sampleDataBadge: {
     backgroundColor: HEALTH_COLORS.warning,

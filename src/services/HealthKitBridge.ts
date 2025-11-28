@@ -3,6 +3,7 @@ import { NativeModules, Platform } from 'react-native';
 import { 
   HealthKitNoDataError, 
   HealthKitNotInitializedError,
+  HealthKitAuthorizationError,
   parseHealthKitError 
 } from './HealthKitErrors';
 
@@ -81,6 +82,8 @@ export interface HealthKitBridge {
   getBloodOxygenSamples?: (options: HealthKitDateRange, callback: HealthKitSamplesCallback) => void;
   getWristTemperatureSamples?: (options: HealthKitDateRange, callback: HealthKitSamplesCallback) => void;
   getRespirationRateSamples?: (options: HealthKitDateRange, callback: HealthKitSamplesCallback) => void;
+  // Resting Heart Rate (optional - may not be available in all react-native-health versions)
+  getRestingHeartRateSamples?: (options: HealthKitDateRange, callback: HealthKitSamplesCallback) => void;
 }
 
 // ============================================================================
@@ -266,6 +269,25 @@ class HealthKitService {
   }
 
   /**
+   * Get date range for today's sleep (matching Apple Health app behavior)
+   * Apple Health groups sleep by the calendar day when you wake up
+   * This queries from yesterday 6 PM to now to capture overnight sleep that ends today
+   */
+  private getTodaySleepWindow(): HealthKitDateRange {
+    const endDate = new Date();
+    const startDate = new Date(endDate);
+    
+    // Start from yesterday at 6 PM to capture overnight sleep
+    startDate.setDate(startDate.getDate() - 1);
+    startDate.setHours(18, 0, 0, 0); // 6 PM yesterday
+
+    return {
+      startDate: startDate.toISOString(),
+      endDate: endDate.toISOString(),
+    };
+  }
+
+  /**
    * Create a date range for the last N days
    */
   private createDateRange(days: number): HealthKitDateRange {
@@ -421,20 +443,117 @@ class HealthKitService {
   }
 
   async getActiveCalories(): Promise<number> {
-    return new Promise((resolve) => {
+    return new Promise((resolve, reject) => {
       if (!this.healthKit) {
+        console.log('⚠️ HealthKit not available for getActiveCalories');
         resolve(0);
         return;
       }
 
-      const options = this.createDateRangeFromDate(DEFAULT_DATE_RANGES.ALL_TIME);
+      // Query for today's active energy (matching Apple Health app behavior)
+      // Apple Health shows Active Energy for the current calendar day
+      const today = new Date();
+      today.setHours(0, 0, 0, 0); // Start of today
+      today.setMinutes(0, 0, 0);
+      today.setSeconds(0, 0);
+      const now = new Date();
 
-      this.healthKit.getActiveEnergyBurned(options, (error: string, result: HealthKitResult) => {
+      const options = {
+        startDate: today.toISOString(),
+        endDate: now.toISOString(),
+      };
+
+      console.log('🔍 Fetching active calories for today:');
+      console.log(`   startDate: ${options.startDate}`);
+      console.log(`   endDate: ${options.endDate}`);
+      console.log(`   Date range: ${today.toLocaleString()} to ${now.toLocaleString()}`);
+
+      this.healthKit.getActiveEnergyBurned(options, (error: string, result: HealthKitResult | HealthKitSample[]) => {
         if (error) {
-          console.log('Error getting calories:', error);
-          resolve(0);
+          console.log('❌ Error getting active calories:', error);
+          reject(parseHealthKitError(error, 'active calories'));
         } else {
-          resolve(result?.value || 0);
+          let calories = 0;
+          
+          // Check if result is an array of samples (the actual data structure)
+          if (Array.isArray(result)) {
+            console.log(`✅ Received ${result.length} Active Energy samples`);
+            // Sum all sample values
+            calories = result.reduce((sum: number, sample: HealthKitSample) => {
+              const value = typeof sample.value === 'number' ? sample.value : parseFloat(String(sample.value)) || 0;
+              return sum + value;
+            }, 0);
+            console.log(`✅ Active calories calculated from samples: ${calories.toFixed(2)} kcal`);
+          } else if (result && typeof result === 'object' && 'value' in result) {
+            // Fallback: if it's a single aggregated result
+            calories = (result as HealthKitResult).value || 0;
+            console.log('✅ Active calories from aggregated result:', calories, 'kcal');
+          } else {
+            console.log('⚠️ Unexpected result format:', result);
+            calories = 0;
+          }
+          
+          if (calories > 0) {
+            console.log('✅ Active calories fetched successfully:', calories.toFixed(2), 'kcal');
+            resolve(calories);
+          } else {
+            console.log('⚠️ Active calories query succeeded but returned 0 kcal for today');
+            console.log('   Trying to query last 7 days to see if we can get any data...');
+            
+            // Try querying last 7 days to see if we can get any data at all
+            const sevenDaysAgo = new Date(today);
+            sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
+            
+            const fallbackOptions = {
+              startDate: sevenDaysAgo.toISOString(),
+              endDate: now.toISOString(),
+            };
+            
+            console.log(`   Fallback query: ${fallbackOptions.startDate} to ${fallbackOptions.endDate}`);
+            
+            if (!this.healthKit) {
+              resolve(0);
+              return;
+            }
+            
+            this.healthKit.getActiveEnergyBurned(fallbackOptions, (fallbackError: string, fallbackResult: HealthKitResult | HealthKitSample[]) => {
+              if (fallbackError) {
+                console.log('   ❌ Fallback query also failed:', fallbackError);
+                console.log('   This suggests the getActiveEnergyBurned method may not work for date ranges');
+                resolve(0);
+              } else {
+                let fallbackCalories = 0;
+                
+                // Check if result is an array of samples
+                if (Array.isArray(fallbackResult)) {
+                  console.log(`   ✅ Received ${fallbackResult.length} Active Energy samples in fallback query`);
+                  // Sum all sample values
+                  fallbackCalories = fallbackResult.reduce((sum: number, sample: HealthKitSample) => {
+                    const value = typeof sample.value === 'number' ? sample.value : parseFloat(String(sample.value)) || 0;
+                    return sum + value;
+                  }, 0);
+                  console.log(`   ✅ Total calories from samples: ${fallbackCalories.toFixed(2)} kcal`);
+                } else if (fallbackResult && typeof fallbackResult === 'object' && 'value' in fallbackResult) {
+                  // Fallback: if it's a single aggregated result
+                  fallbackCalories = (fallbackResult as HealthKitResult).value || 0;
+                }
+                
+                if (fallbackCalories > 0) {
+                  console.log(`   ✅ Found ${fallbackCalories.toFixed(2)} kcal in last 7 days`);
+                  console.log(`   Using average per day: ${(fallbackCalories / 7).toFixed(0)} kcal/day`);
+                  // Return average per day as estimate for today
+                  resolve(Math.round(fallbackCalories / 7));
+                } else {
+                  console.log('   ⚠️ Fallback query also returned 0 kcal');
+                  console.log('   This suggests:');
+                  console.log('   1. No Active Energy data in HealthKit for the queried period');
+                  console.log('   2. The getActiveEnergyBurned method may not support date range queries');
+                  console.log('   3. Check Health app to verify Active Energy data exists and is accessible');
+                  resolve(0);
+                }
+              }
+            });
+          }
         }
       });
     });
@@ -474,44 +593,89 @@ class HealthKitService {
   }
 
   async getHeartRateVariability(): Promise<number> {
+    this.ensureHealthKitAvailable();
+
+    // Always ensure initialization before making the request
+    const { HEALTH_PERMISSIONS } = require('../constants/healthConstants');
+    if (!this.isInitialized) {
+      console.log('🔄 Initializing HealthKit before fetching HRV...');
+      await this.initialize(HEALTH_PERMISSIONS);
+      console.log('✅ HealthKit initialization completed');
+      // Small delay to ensure permission dialog has time to appear if needed
+      await new Promise<void>(resolve => setTimeout(resolve, 500));
+    }
+
+    const options = this.createDateRange(DEFAULT_DATE_RANGES.DAYS_1);
+
     return new Promise((resolve, reject) => {
-      // Check if sample data is loaded and should be used instead of real data
-      const { sampleDataService } = require('./SampleDataService');
-      if (sampleDataService.shouldUseSampleData()) {
-        const hrvData = sampleDataService.getHRVSampleData();
-        if (hrvData) {
-          console.log('📊 Using loaded HRV sample data:', hrvData.value, 'ms');
-          resolve(hrvData.value);
-          return;
-        }
-      }
-
-      this.ensureHealthKitAvailable();
-
-      // If not initialized, attempt a best-effort initialization with app defaults
-      if (!this.isInitialized) {
-        try {
-          const { HEALTH_PERMISSIONS } = require('../constants/healthConstants');
-          this.initialize(HEALTH_PERMISSIONS).then(() => {
-            // no-op; we'll proceed with the request regardless of init result
-          });
-        } catch (e) {
-          // Proceed; we'll rely on error parsing below
-        }
-      }
-
-      const options = this.createDateRange(DEFAULT_DATE_RANGES.DAYS_1);
-
       this.healthKit!.getHeartRateVariabilitySamples(options, (error: string, results: HealthKitSample[]) => {
         if (error) {
           console.log('Error getting HRV:', error);
-          reject(parseHealthKitError(error, 'HRV'));
+          const parsedError = parseHealthKitError(error, 'HRV');
+          
+          // If authorization not determined, try re-initializing once more
+          if (parsedError instanceof HealthKitAuthorizationError && 
+              (error.includes('Authorization not determined') || error.includes('Code=5'))) {
+            console.log('🔄 Authorization not determined - attempting to re-initialize...');
+            // Re-initialize and retry once
+            this.initialize(HEALTH_PERMISSIONS).then(() => {
+              console.log('🔄 Re-initialization completed, retrying HRV fetch...');
+              // Retry the request
+              this.healthKit!.getHeartRateVariabilitySamples(options, (retryError: string, retryResults: HealthKitSample[]) => {
+                if (retryError) {
+                  console.log('Error getting HRV after retry:', retryError);
+                  reject(parseHealthKitError(retryError, 'HRV'));
+                } else {
+                  const latestHRV = this.getLatestValue(retryResults);
+                  if (latestHRV > 0) {
+                    resolve(latestHRV);
+                  } else {
+                    reject(new HealthKitNoDataError('HRV'));
+                  }
+                }
+              });
+            }).catch((initError) => {
+              console.log('⚠️ Re-initialization failed:', initError);
+              reject(parsedError);
+            });
+          } else {
+            reject(parsedError);
+          }
         } else {
           const latestHRV = this.getLatestValue(results);
           if (latestHRV > 0) {
             resolve(latestHRV);
           } else {
             reject(new HealthKitNoDataError('HRV'));
+          }
+        }
+      });
+    });
+  }
+
+  async getRestingHeartRate(): Promise<number> {
+    return new Promise((resolve, reject) => {
+      this.ensureHealthKitAvailable();
+
+      const options = this.createDateRange(DEFAULT_DATE_RANGES.DAYS_7);
+
+      console.log('🔍 Fetching resting heart rate with options:', options);
+      console.log('📅 Time range: Last 7 days');
+
+      this.getRestingHeartRateSamples(options, (error: string, results: HealthKitSample[]) => {
+        if (error) {
+          console.log('❌ Error getting resting heart rate:', error);
+          reject(parseHealthKitError(error, 'resting heart rate'));
+        } else {
+          console.log('📊 Resting heart rate samples received:', results?.length || 0, 'samples');
+          if (results && results.length > 0) {
+            console.log('📋 Real resting heart rate data from HealthKit:', results.slice(0, 3));
+            const latestRHR = typeof results[0].value === 'number' ? results[0].value : 0;
+            console.log('💓 Latest REAL resting heart rate value:', latestRHR, 'bpm');
+            resolve(latestRHR);
+          } else {
+            console.log('⚠️ No resting heart rate samples found in the last 7 days');
+            reject(new HealthKitNoDataError('resting heart rate'));
           }
         }
       });
@@ -560,6 +724,142 @@ class HealthKitService {
         }
       });
     });
+  }
+
+  /**
+   * Get historical Active Energy samples for activity load calculations
+   */
+  async getHistoricalActiveEnergyData(days: number = DEFAULT_DATE_RANGES.DAYS_60): Promise<HealthKitSample[]> {
+    return new Promise((resolve) => {
+      if (!this.healthKit) {
+        resolve([]);
+        return;
+      }
+
+      const options = this.createDateRange(days);
+      console.log(`🔍 Fetching ${days} days of Active Energy data...`);
+
+      // Note: HealthKit's getActiveEnergyBurned returns a single aggregated value
+      // We need to use samples if available, but for now we'll query daily totals
+      // This is a limitation - we'd need to query day by day to get daily breakdowns
+      this.healthKit.getActiveEnergyBurned(options, (error: string, result: HealthKitResult) => {
+        if (error) {
+          console.log(`❌ Error getting historical Active Energy:`, error);
+          resolve([]);
+        } else {
+          // Convert single result to sample format for consistency
+          // Note: This gives us total for the period, not daily breakdown
+          const samples: HealthKitSample[] = result?.value ? [{
+            value: result.value,
+            startDate: options.startDate,
+            endDate: options.endDate,
+          }] : [];
+          console.log(`✅ Retrieved Active Energy data for ${days} days: ${result?.value || 0} kcal total`);
+          resolve(samples);
+        }
+      });
+    });
+  }
+
+  /**
+   * Get daily Active Energy totals for the last N days
+   * This queries each day individually to get daily breakdowns
+   * Returns array from oldest to newest (index 0 = N days ago, last index = today)
+   * 
+   * IMPORTANT: react-native-health's getActiveEnergyBurned method appears to only work
+   * for "today" queries, not historical date ranges. This is a known limitation.
+   * 
+   * Workaround: We query each day individually, but if all return 0, it likely means
+   * the method doesn't support historical queries. In that case, we fall back to
+   * using today's value multiplied by the number of days.
+   */
+  async getDailyActiveEnergyTotals(days: number): Promise<number[]> {
+    if (!this.healthKit) {
+      console.log('⚠️ HealthKit not available for getDailyActiveEnergyTotals');
+      return [];
+    }
+
+    const now = new Date();
+    const today = new Date(now);
+    today.setHours(0, 0, 0, 0);
+    today.setMinutes(0, 0, 0);
+
+    console.log(`🔍 Fetching Active Energy for ${days} days`);
+    console.log(`   Current time: ${now.toISOString()}`);
+    console.log(`   Today start: ${today.toISOString()}`);
+
+    // Query each day individually
+    // i=0: today (from today 00:00 to now)
+    // i=1: yesterday (from yesterday 00:00 to today 00:00)
+    // i=2: day before yesterday, etc.
+    const promises: Promise<number>[] = [];
+    for (let i = 0; i < days; i++) {
+      const dayStart = new Date(today);
+      dayStart.setDate(dayStart.getDate() - i);
+      dayStart.setHours(0, 0, 0, 0);
+      
+      // For today (i=0), use current time as end. For past days, use start of next day
+      const dayEnd = i === 0 ? now : new Date(dayStart);
+      if (i > 0) {
+        dayEnd.setDate(dayEnd.getDate() + 1);
+        dayEnd.setHours(0, 0, 0, 0);
+      }
+
+      const dayLabel = dayStart.toISOString().split('T')[0];
+      const promise = new Promise<number>((resolve) => {
+        const options = {
+          startDate: dayStart.toISOString(),
+          endDate: dayEnd.toISOString(),
+        };
+
+        // Log the exact query being made for debugging
+        if (i < 3) {
+          console.log(`   Querying day ${i} (${dayLabel}): ${options.startDate} to ${options.endDate}`);
+        }
+
+        this.healthKit!.getActiveEnergyBurned(options, (error: string, result: HealthKitResult) => {
+          if (error) {
+            console.log(`⚠️ Error getting Active Energy for ${dayLabel} (day ${i}):`, error);
+            // Don't resolve 0 on error - this might indicate a permission or method issue
+            resolve(0);
+          } else {
+            const value = result?.value || 0;
+            if (value > 0) {
+              console.log(`✅ ${dayLabel} (day ${i}): ${value.toFixed(0)} kcal`);
+            } else if (i < 7) {
+              // Log zeros for recent days to help debug
+              console.log(`   ${dayLabel} (day ${i}): 0 kcal (query: ${options.startDate} to ${options.endDate})`);
+            }
+            resolve(value);
+          }
+        });
+      });
+
+      promises.push(promise);
+    }
+
+    try {
+      const results = await Promise.all(promises);
+      // Results are in reverse chronological order (today first, oldest last)
+      // Reverse to get chronological order (oldest first, today last)
+      const reversed = results.reverse();
+      const total = reversed.reduce((sum, val) => sum + val, 0);
+      const nonZeroDays = reversed.filter(val => val > 0).length;
+      console.log(`✅ Retrieved ${nonZeroDays}/${days} days with Active Energy data (total: ${total.toFixed(0)} kcal)`);
+      if (nonZeroDays === 0) {
+        console.log('⚠️ No Active Energy data found.');
+        console.log('   This might indicate:');
+        console.log('   1. The getActiveEnergyBurned method doesn\'t support historical date ranges');
+        console.log('   2. Date format or timezone issues');
+        console.log('   3. Permission issues');
+        console.log('   4. No data in HealthKit for these dates');
+        console.log('   Try checking if getActiveCalories() works for today first.');
+      }
+      return reversed;
+    } catch (error) {
+      console.error('❌ Error in getDailyActiveEnergyTotals:', error);
+      return [];
+    }
   }
 
   // ============================================================================
@@ -687,15 +987,31 @@ class HealthKitService {
         return;
       }
 
-      const options = this.getPreviousMidnightWindow();
+      // Use today's sleep window to match Apple Health app behavior
+      // This queries from yesterday 6 PM to now to capture sleep that ends today
+      const options = this.getTodaySleepWindow();
 
       this.healthKit.getSleepSamples(options, (error: string, results: HealthKitSample[]) => {
         if (error) {
           console.log('Error getting detailed sleep data:', error);
           resolve(DEFAULT_SLEEP_ANALYSIS);
         } else {
-          const sleepAnalysis = this.parseSleepStages(results || []);
-          console.log('🔍 Sleep analysis results:', results);
+          // Filter to only include sleep sessions that ended today (matching Apple Health)
+          const today = new Date();
+          today.setHours(0, 0, 0, 0);
+          const tomorrow = new Date(today);
+          tomorrow.setDate(tomorrow.getDate() + 1);
+
+          const todaySleepSamples = (results || []).filter(sample => {
+            const endDate = new Date(sample.endDate);
+            // Include sleep sessions that ended today (between today 00:00 and tomorrow 00:00)
+            return endDate >= today && endDate < tomorrow;
+          });
+
+          console.log(`🔍 Sleep samples: ${results?.length || 0} total, ${todaySleepSamples.length} ending today (matching Health app)`);
+          
+          const sleepAnalysis = this.parseSleepStages(todaySleepSamples);
+          console.log('🔍 Sleep analysis results (today\'s sleep):', todaySleepSamples);
           resolve(sleepAnalysis);
         }
       });
@@ -1103,28 +1419,68 @@ class HealthKitService {
       return;
     }
 
-    // Use heart rate samples and filter for resting periods
-    this.healthKit.getHeartRateSamples(options, (error: string, results: HealthKitSample[]) => {
-      if (error) {
-        callback(error, []);
-        return;
-      }
+    let callbackCalled = false;
 
-      // Filter for resting heart rate (simplified - would need more sophisticated filtering)
-      const restingSamples: HealthKitSample[] = results
-        .filter(sample => {
-          const value = typeof sample.value === 'number' ? sample.value : 0;
-          return value >= RESTING_HEART_RATE_RANGE.MIN && value <= RESTING_HEART_RATE_RANGE.MAX;
-        })
-        .map(sample => ({
-          startDate: sample.startDate,
-          endDate: sample.endDate,
-          value: typeof sample.value === 'number' ? sample.value : 0,
-          valueType: 'HKQuantityTypeIdentifierRestingHeartRate',
-        }));
+    // Helper function for fallback method
+    const executeFallback = () => {
+      if (callbackCalled || !this.healthKit) return;
+      
+      // Fallback: Use heart rate samples and filter for resting periods
+      // This won't work for manually entered RestingHeartRate data, but is a fallback
+      this.healthKit.getHeartRateSamples(options, (hrError: string, hrResults: HealthKitSample[]) => {
+        if (callbackCalled) return;
+        
+        if (hrError) {
+          callbackCalled = true;
+          callback(hrError, []);
+          return;
+        }
 
-      callback('', restingSamples);
-    });
+        if (!hrResults) {
+          callbackCalled = true;
+          callback('', []);
+          return;
+        }
+
+        // Filter for resting heart rate (simplified - would need more sophisticated filtering)
+        const restingSamples: HealthKitSample[] = hrResults
+          .filter(sample => {
+            const value = typeof sample.value === 'number' ? sample.value : 0;
+            return value >= RESTING_HEART_RATE_RANGE.MIN && value <= RESTING_HEART_RATE_RANGE.MAX;
+          })
+          .map(sample => ({
+            startDate: sample.startDate,
+            endDate: sample.endDate,
+            value: typeof sample.value === 'number' ? sample.value : 0,
+            valueType: 'HKQuantityTypeIdentifierRestingHeartRate',
+          }));
+
+        callbackCalled = true;
+        callback('', restingSamples);
+      });
+    };
+
+    // First, try to use the native getRestingHeartRateSamples method if available
+    if (this.healthKit.getRestingHeartRateSamples) {
+      this.healthKit.getRestingHeartRateSamples(options, (error: string, results: HealthKitSample[]) => {
+        if (callbackCalled) return;
+        
+        if (error) {
+          console.log('⚠️ Native RestingHeartRate query failed, falling back to filtered heart rate samples:', error);
+          executeFallback();
+        } else if (results && results.length > 0) {
+          console.log('✅ Retrieved RestingHeartRate samples from native method:', results.length);
+          callbackCalled = true;
+          callback('', results);
+        } else {
+          // No results from native method, use fallback
+          executeFallback();
+        }
+      });
+    } else {
+      // No native method available, use fallback directly
+      executeFallback();
+    }
   }
 
   /**

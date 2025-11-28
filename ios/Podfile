@@ -15,8 +15,7 @@ if linkage != nil
 end
 
 target 'Majestic Health' do
-  # Temporarily disable autolinking to fix CLI issue
-  # config = use_native_modules!
+  config = use_native_modules!
 
   use_react_native!(
     :path => '../node_modules/react-native',
@@ -26,12 +25,8 @@ target 'Majestic Health' do
     :new_arch_enabled => false
   )
   
-  # Manually specify native modules
+  # Manually specify native modules that need special handling
   pod 'RNAppleHealthKit', :path => '../node_modules/react-native-health'
-  pod 'react-native-document-picker', :path => '../node_modules/react-native-document-picker'
-  pod 'react-native-image-picker', :path => '../node_modules/react-native-image-picker'
-  pod 'react-native-safe-area-context', :path => '../node_modules/react-native-safe-area-context'
-  pod 'RNSVG', :path => '../node_modules/react-native-svg'
   post_install do |installer|
     # https://github.com/facebook/react-native/blob/main/packages/react-native/scripts/react_native_pods.rb#L197-L202
     react_native_post_install(

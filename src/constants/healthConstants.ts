@@ -96,6 +96,7 @@ export const HEALTH_PERMISSIONS = {
       'DistanceWalkingRunning',
       'ActiveEnergyBurned',
       'HeartRate',
+      'HeartRateVariability',
       'HeartRateVariabilityRMSSD',
       'HeartRateVariabilitySDNN',
       'SleepAnalysis',

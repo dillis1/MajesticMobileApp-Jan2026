@@ -83,12 +83,9 @@ export const useMajesticAge = (): UseMajesticAgeReturn => {
       const validNights = MajesticAgeService.filterValidNights(historicalNights);
       console.log(`📋 ${validNights.length} nights meet minimum criteria (≥180 min in bed)`);
       
-      // Add sample data if insufficient real data
+      // Require minimum data for calculation
       if (validNights.length < 7) {
-        console.log('⚠️ Insufficient data for accurate calculation, using sample data');
-        // Generate additional sample nights to reach minimum threshold
-        const additionalNights = MajesticAgeService.generateSampleNights(30 - validNights.length);
-        validNights.push(...additionalNights);
+        throw new Error(`Insufficient data: ${validNights.length} valid nights found. At least 7 nights of real health data are required for Majestic Age calculation.`);
       }
       
       // 3. Calculate 28-day rolling baselines
