@@ -59,11 +59,18 @@ export class MajesticAgeService {
     
     if (recentNights.length < this.config.gating.minNightsForBaseline) {
       // Low quality baselines - use carry forward or defaults
+      // Filter out zero values (0 means no data collected)
+      const hrvValues = recentNights.map(n => n.hrv).filter(v => v > 0);
+      const rhrValues = recentNights.map(n => n.rhr).filter(v => v > 0);
+      
+      console.log(`📊 Low quality baseline: ${recentNights.length} nights, ${hrvValues.length} with HRV, ${rhrValues.length} with RHR`);
+      
       return {
-        hrv28d: recentNights.length > 0 ? this.calculateMedian(recentNights.map(n => n.hrv)) : 30,
-        rhr28d: recentNights.length > 0 ? this.calculateMedian(recentNights.map(n => n.rhr)) : 60,
+        hrv28d: hrvValues.length > 0 ? this.calculateMedian(hrvValues) : 0,
+        rhr28d: rhrValues.length > 0 ? this.calculateMedian(rhrValues) : 0,
         sleepEff28d: recentNights.length > 0 ? this.calculateMean(recentNights.map(n => n.sleepEfficiency)) : 85,
         stv28d: recentNights.length > 0 ? this.calculateSleepTimingVariability(recentNights) : 30,
+        sleepOnsetMean: recentNights.length > 0 ? this.calculateMeanSleepOnset(recentNights) : '00:00:00',
         lastUpdated: new Date().toISOString(),
         isLowQuality: true,
         ewmaAlpha: this.config.ewmaAlpha,
@@ -71,15 +78,19 @@ export class MajesticAgeService {
     }
 
     // Calculate robust baselines
-    const hrvValues = recentNights.map(n => n.hrv);
-    const rhrValues = recentNights.map(n => n.rhr);
+    // Filter out zero values for HRV and RHR (0 means no data collected)
+    const hrvValues = recentNights.map(n => n.hrv).filter(v => v > 0);
+    const rhrValues = recentNights.map(n => n.rhr).filter(v => v > 0);
     const sleepEffValues = recentNights.map(n => n.sleepEfficiency);
 
+    console.log(`📊 Baseline calculation: ${recentNights.length} nights, ${hrvValues.length} with HRV, ${rhrValues.length} with RHR`);
+
     return {
-      hrv28d: this.calculateMedian(hrvValues),
-      rhr28d: this.calculateMedian(rhrValues),
+      hrv28d: hrvValues.length > 0 ? this.calculateMedian(hrvValues) : 0,
+      rhr28d: rhrValues.length > 0 ? this.calculateMedian(rhrValues) : 0,
       sleepEff28d: this.calculateMean(sleepEffValues),
       stv28d: this.calculateSleepTimingVariability(recentNights),
+      sleepOnsetMean: this.calculateMeanSleepOnset(recentNights),
       lastUpdated: new Date().toISOString(),
       isLowQuality: false,
       ewmaAlpha: this.config.ewmaAlpha,
@@ -102,6 +113,43 @@ export class MajesticAgeService {
     
     // STV is the average of onset and wake variability
     return (onsetSD + wakeSD) / 2;
+  }
+
+  /**
+   * Calculate mean sleep onset time from nights
+   * Returns time in HH:MM:SS format
+   */
+  private calculateMeanSleepOnset(nights: MajesticNightData[]): string {
+    if (nights.length === 0) {
+      console.log('⚠️ [MajesticAge] No nights provided for sleep onset calculation');
+      return '00:00:00';
+    }
+
+    // Convert all sleep onset times to minutes since midnight
+    const validNights = nights.filter(n => n.sleepOnset && n.sleepOnset !== '00:00:00');
+    const onsetTimesInMinutes = validNights.map(n => this.timeToMinutes(n.sleepOnset));
+
+    console.log(`📊 [MajesticAge] Sleep Onset Calculation: ${validNights.length}/${nights.length} nights with valid sleep onset times`);
+    
+    if (onsetTimesInMinutes.length === 0) {
+      console.log('⚠️ [MajesticAge] No valid sleep onset times found. Sample sleepOnset values:', 
+        nights.slice(0, 3).map(n => n.sleepOnset));
+      return '00:00:00';
+    }
+
+    // Calculate mean in minutes
+    const meanMinutes = this.calculateMean(onsetTimesInMinutes);
+
+    // Convert back to HH:MM:SS format
+    const hours = Math.floor(meanMinutes / 60);
+    const minutes = Math.floor(meanMinutes % 60);
+    const seconds = Math.floor((meanMinutes % 1) * 60);
+
+    const meanOnsetTime = `${hours.toString().padStart(2, '0')}:${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
+    
+    console.log(`✅ [MajesticAge] Mean sleep onset calculated: ${meanOnsetTime} (from ${onsetTimesInMinutes.length} nights)`);
+    
+    return meanOnsetTime;
   }
 
   /**

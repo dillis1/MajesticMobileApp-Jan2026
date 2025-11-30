@@ -83,21 +83,32 @@ const StabilityMetricScreen: React.FC<StabilityMetricScreenProps> = ({
   const trend30dIndicator = trend30d > 0 ? '↗️ Improving' : trend30d < 0 ? '↘️ Declining' : '➡️ Stable';
   const trend90dIndicator = trend90d > 0 ? '↗️ Improving' : trend90d < 0 ? '↘️ Declining' : '➡️ Stable';
 
-  // Format instability scores for display
+  // Helper function to format instability score value (same as StabilityScoreDetailsScreen)
+  const formatInstabilityValue = (value: number | null | undefined, weight: number) => {
+    if (value == null || (typeof value === 'number' && isNaN(value))) {
+      return `N/A (weight: ${(weight * 100).toFixed(0)}%)`;
+    }
+    return `${(value * 100).toFixed(1)}% (weight: ${(weight * 100).toFixed(0)}%)`;
+  };
+
+  // Format instability scores for display with null safety
   const instabilityScoreItems = [
-    { label: 'HRV Variability', value: instabilityScores.hrvVariability, weight: '22%' },
-    { label: 'RHR Variability', value: instabilityScores.rhrVariability, weight: '18%' },
-    { label: 'Sleep Efficiency', value: instabilityScores.seVariability, weight: '14%' },
-    { label: 'Sleep Timing', value: instabilityScores.sleepTimingVariability, weight: '14%' },
-    { label: 'Week-to-Week Swing', value: instabilityScores.weekToWeekSwing, weight: '10%' },
-    { label: 'Out-of-Range Nights', value: instabilityScores.outOfRangeNights, weight: '12%' },
-    { label: 'Multi-Signal Disruptions', value: instabilityScores.multiSignalDisruptions, weight: '10%' },
+    { label: 'HRV Variability', value: instabilityScores?.hrvVariability ?? null, weight: 0.22 },
+    { label: 'RHR Variability', value: instabilityScores?.rhrVariability ?? null, weight: 0.18 },
+    { label: 'Sleep Efficiency', value: instabilityScores?.seVariability ?? null, weight: 0.14 },
+    { label: 'Sleep Timing', value: instabilityScores?.sleepTimingVariability ?? null, weight: 0.14 },
+    { label: 'Week-to-Week Swing', value: instabilityScores?.weekToWeekSwing ?? null, weight: 0.10 },
+    { label: 'Out-of-Range Nights', value: instabilityScores?.outOfRangeNights ?? null, weight: 0.12 },
+    { label: 'Multi-Signal Disruptions', value: instabilityScores?.multiSignalDisruptions ?? null, weight: 0.10 },
   ].map(score => ({
     ...score,
-    percentage: Math.round(score.value * 100),
-    color: score.value < 0.3 ? HEALTH_COLORS.stability.stable : 
-           score.value < 0.6 ? HEALTH_COLORS.stability.watchlist : 
-           HEALTH_COLORS.stability.variable,
+    percentage: score.value != null && !isNaN(score.value) ? Math.round(score.value * 100) : 0,
+    color: score.value != null && !isNaN(score.value) 
+      ? (score.value < 0.3 ? HEALTH_COLORS.stability.stable : 
+         score.value < 0.6 ? HEALTH_COLORS.stability.watchlist : 
+         HEALTH_COLORS.stability.variable)
+      : HEALTH_COLORS.text.secondary,
+    formattedValue: formatInstabilityValue(score.value, score.weight),
   }));
 
   const getStabilityColor = (score: number) => {
@@ -238,6 +249,47 @@ const StabilityMetricScreen: React.FC<StabilityMetricScreenProps> = ({
                   {stabilityComponents.data?.hasSparseHRV ? 'Yes' : 'No'}
                 </Text>
               </View>
+              {stabilityComponents.data?.windowStats30d && (
+                <>
+                  <View style={styles.dataItem}>
+                    <Text style={styles.dataLabel}>HRV (30d median)</Text>
+                    <Text style={styles.dataValue}>
+                      {stabilityComponents.data.windowStats30d.hrvMedian > 0
+                        ? `${stabilityComponents.data.windowStats30d.hrvMedian.toFixed(1)} ms`
+                        : 'N/A'}
+                    </Text>
+                  </View>
+                  <View style={styles.dataItem}>
+                    <Text style={styles.dataLabel}>HRV (baseline)</Text>
+                    <Text style={styles.dataValue}>
+                      {stabilityComponents.data.personalBaselines?.hrvMean > 0
+                        ? `${stabilityComponents.data.personalBaselines.hrvMean.toFixed(1)} ms`
+                        : 'N/A'}
+                    </Text>
+                  </View>
+                  {stabilityComponents.data.nights30d && stabilityComponents.data.nights30d.filter(n => n.hrv > 0).length > 0 && (
+                    <View style={styles.dataItem}>
+                      <Text style={styles.dataLabel}>Latest HRV</Text>
+                      <Text style={styles.dataValue}>
+                        {(() => {
+                          const nightsWithHRV = stabilityComponents.data.nights30d.filter(n => n.hrv > 0);
+                          if (nightsWithHRV.length > 0) {
+                            const latest = nightsWithHRV.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())[0];
+                            return `${latest.hrv.toFixed(1)} ms`;
+                          }
+                          return 'N/A';
+                        })()}
+                      </Text>
+                    </View>
+                  )}
+                  <View style={styles.dataItem}>
+                    <Text style={styles.dataLabel}>Nights with HRV</Text>
+                    <Text style={styles.dataValue}>
+                      {stabilityComponents.data.nights30d?.filter(n => n.hrv > 0).length || 0} / {stabilityComponents.data.nights30d?.length || 0}
+                    </Text>
+                  </View>
+                </>
+              )}
             </View>
           </View>
 
@@ -279,26 +331,28 @@ const StabilityMetricScreen: React.FC<StabilityMetricScreenProps> = ({
                 <View style={styles.calculationLeft}>
                   <Text style={styles.calculationLabel}>{item.label}</Text>
                   <Text style={styles.calculationFormula}>
-                    Weight: {item.weight}
+                    Weight: {(item.weight * 100).toFixed(0)}%
                   </Text>
                   <Text style={styles.calculationDetail}>
                     {getItemDescription(item.label)}
                   </Text>
                 </View>
                 <View style={styles.calculationRight}>
-                  <View style={styles.breakdownBarContainer}>
-                    <View 
-                      style={[
-                        styles.breakdownBar, 
-                        { 
-                          width: `${item.percentage}%`,
-                          backgroundColor: item.color,
-                        }
-                      ]} 
-                    />
-                  </View>
+                  {item.value != null && !isNaN(item.value) && (
+                    <View style={styles.breakdownBarContainer}>
+                      <View 
+                        style={[
+                          styles.breakdownBar, 
+                          { 
+                            width: `${item.percentage}%`,
+                            backgroundColor: item.color,
+                          }
+                        ]} 
+                      />
+                    </View>
+                  )}
                   <Text style={[styles.calculationValue, { color: item.color }]}>
-                    {item.percentage}%
+                    {item.formattedValue}
                   </Text>
                 </View>
               </View>

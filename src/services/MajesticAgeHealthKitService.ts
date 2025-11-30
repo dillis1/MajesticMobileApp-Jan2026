@@ -122,13 +122,26 @@ export class MajesticAgeHealthKitService {
     usingFallback: boolean;
   }> {
     try {
-      // Preferred: HeartRateVariabilitySDNN nightly median in sleep
-      const hrvSamples = await this.getHRVSamplesInSleepWindow(startDate, endDate);
+      // First, get all HRV samples in the date range
+      const allHRVSamples = await this.getAllHRVSamples(startDate, endDate);
+      console.log(`📊 Found ${allHRVSamples.length} total HRV samples in date range`);
       
-      if (hrvSamples.length >= 3) {
-        // Calculate nightly median
-        const medianHRV = this.calculateMedian(hrvSamples.map(s => s.value));
-        console.log(`✅ HRV nightly median: ${medianHRV}ms (${hrvSamples.length} samples)`);
+      if (allHRVSamples.length === 0) {
+        console.log(`⚠️ No HRV samples found in date range`);
+        return {
+          value: 0,
+          isValid: false,
+          usingFallback: true,
+        };
+      }
+      
+      // Try to filter for sleep window if we have sleep data
+      const sleepHRVSamples = await this.getHRVSamplesInSleepWindow(startDate, endDate, allHRVSamples);
+      
+      if (sleepHRVSamples.length >= 3) {
+        // Calculate nightly median from sleep window samples
+        const medianHRV = this.calculateMedian(sleepHRVSamples.map(s => s.value));
+        console.log(`✅ HRV nightly median (sleep window): ${medianHRV}ms (${sleepHRVSamples.length} samples)`);
         
         return {
           value: medianHRV,
@@ -136,15 +149,25 @@ export class MajesticAgeHealthKitService {
           usingFallback: false,
         };
       } else {
-        // Fallback: daily 24h median if <3 samples
-        console.log(`⚠️ Insufficient sleep HRV samples (${hrvSamples.length}), using daily fallback`);
-        const dailyHRV = await this.getDailyHRVMedian(startDate, endDate);
+        // Fallback: use all HRV samples (not just sleep window) if <3 sleep samples
+        console.log(`⚠️ Insufficient sleep HRV samples (${sleepHRVSamples.length}), using all HRV samples`);
+        const dailyHRV = this.calculateMedian(allHRVSamples.map(s => s.value));
         
-        return {
-          value: dailyHRV,
-          isValid: dailyHRV > 0,
-          usingFallback: true,
-        };
+        if (dailyHRV > 0) {
+          console.log(`✅ HRV daily median (all samples): ${dailyHRV}ms (${allHRVSamples.length} samples)`);
+          return {
+            value: dailyHRV,
+            isValid: true,
+            usingFallback: true,
+          };
+        } else {
+          console.log(`❌ No valid HRV values found`);
+          return {
+            value: 0,
+            isValid: false,
+            usingFallback: true,
+          };
+        }
       }
     } catch (error) {
       console.log(`❌ HRV collection failed:`, error);
@@ -289,58 +312,91 @@ export class MajesticAgeHealthKitService {
   }
   
   /**
-   * Get HRV samples during sleep window
+   * Get all HRV samples in the date range
+   * Uses getHeartRateVariabilitySamples with the same initialization pattern as getHeartRateVariability()
    */
-  private async getHRVSamplesInSleepWindow(startDate: Date, endDate: Date): Promise<any[]> {
+  private async getAllHRVSamples(startDate: Date, endDate: Date): Promise<any[]> {
     return new Promise((resolve) => {
+      // Ensure HealthKit is initialized (getHeartRateVariabilitySamples handles this)
       const options = {
         startDate: startDate.toISOString(),
         endDate: endDate.toISOString(),
       };
+      
+      console.log(`📊 [MajesticAge] Fetching HRV samples for date range: ${options.startDate} to ${options.endDate}`);
       
       HealthKitService.getHeartRateVariabilitySamples(options, (error: string, results: any[]) => {
         if (error) {
-          console.log(`❌ HRV samples error:`, error);
+          console.log(`❌ [MajesticAge] HRV samples error:`, error);
           resolve([]);
-        } else {
-          // Filter for sleep window (typically 10 PM - 8 AM)
-          const sleepWindowStart = new Date(startDate);
-          sleepWindowStart.setHours(22, 0, 0, 0); // 10 PM
-          
-          const sleepWindowEnd = new Date(endDate);
-          sleepWindowEnd.setHours(8, 0, 0, 0); // 8 AM
-          
-          const sleepHRVSamples = results.filter(sample => {
-            const sampleTime = new Date(sample.startDate);
-            return sampleTime >= sleepWindowStart && sampleTime <= sleepWindowEnd;
-          });
-          
-          console.log(`📊 Found ${sleepHRVSamples.length} HRV samples in sleep window`);
-          resolve(sleepHRVSamples);
+          return;
         }
+        
+        if (!results || results.length === 0) {
+          console.log(`⚠️ [MajesticAge] No HRV samples found for date range ${startDate.toISOString()} to ${endDate.toISOString()}`);
+          resolve([]);
+          return;
+        }
+        
+        // Filter out invalid samples and ensure values are numbers
+        const validSamples = results.filter(sample => {
+          const value = typeof sample.value === 'number' ? sample.value : parseFloat(sample.value);
+          return !isNaN(value) && value > 0 && sample.startDate;
+        });
+        
+        console.log(`✅ [MajesticAge] Retrieved ${validSamples.length} valid HRV samples from HealthKit (${results.length} total samples)`);
+        resolve(validSamples);
       });
     });
   }
-  
+
   /**
-   * Get daily HRV median as fallback
+   * Get HRV samples during sleep window
+   * Now accepts pre-fetched samples to avoid duplicate API calls
    */
-  private async getDailyHRVMedian(startDate: Date, endDate: Date): Promise<number> {
-    return new Promise((resolve) => {
-      const options = {
-        startDate: startDate.toISOString(),
-        endDate: endDate.toISOString(),
-      };
-      
-      HealthKitService.getHeartRateVariabilitySamples(options, (error: string, results: any[]) => {
-        if (error || !results || results.length === 0) {
-          resolve(0);
-        } else {
-          const median = this.calculateMedian(results.map(s => s.value));
-          resolve(median);
-        }
-      });
+  private async getHRVSamplesInSleepWindow(startDate: Date, endDate: Date, allSamples?: any[]): Promise<any[]> {
+    // If samples are already provided, use them; otherwise fetch
+    const samples = allSamples || await this.getAllHRVSamples(startDate, endDate);
+    
+    if (samples.length === 0) {
+      return [];
+    }
+    
+    // Try to get actual sleep times first
+    try {
+      const sleepData = await this.getSleepAnalysisSamples(startDate, endDate);
+      if (sleepData && sleepData.length > 0) {
+        // Use actual sleep window from sleep data
+        const firstSleep = new Date(sleepData[0].startDate);
+        const lastSleep = new Date(sleepData[sleepData.length - 1].endDate);
+        
+        const sleepHRVSamples = samples.filter(sample => {
+          const sampleTime = new Date(sample.startDate);
+          return sampleTime >= firstSleep && sampleTime <= lastSleep;
+        });
+        
+        console.log(`📊 Found ${sleepHRVSamples.length} HRV samples in actual sleep window (${firstSleep.toLocaleTimeString()} - ${lastSleep.toLocaleTimeString()})`);
+        return sleepHRVSamples;
+      }
+    } catch (error) {
+      console.log(`⚠️ Could not get sleep data for window filtering:`, error);
+    }
+    
+    // Fallback: Use typical sleep window (10 PM - 8 AM next day)
+    const sleepWindowStart = new Date(startDate);
+    sleepWindowStart.setHours(22, 0, 0, 0); // 10 PM
+    
+    const sleepWindowEnd = new Date(startDate);
+    sleepWindowEnd.setDate(sleepWindowEnd.getDate() + 1);
+    sleepWindowEnd.setHours(8, 0, 0, 0); // 8 AM next day
+    
+    const sleepHRVSamples = samples.filter(sample => {
+      const sampleTime = new Date(sample.startDate);
+      return sampleTime >= sleepWindowStart && sampleTime <= sleepWindowEnd;
     });
+    
+    console.log(`📊 Found ${sleepHRVSamples.length} HRV samples in typical sleep window (10 PM - 8 AM)`);
+    return sleepHRVSamples;
   }
   
   /**
@@ -458,6 +514,7 @@ export class MajesticAgeHealthKitService {
   
   /**
    * Parse sleep stages from HealthKit samples
+   * Uses the same calculation logic as getDetailedSleepData() in HealthKitBridge
    */
   private parseSleepStages(samples: any[]): {
     totalSleep: number;
@@ -467,6 +524,7 @@ export class MajesticAgeHealthKitService {
     timeInBed: number;
   } {
     let coreSleep = 0;
+    let asleepSleep = 0; // Track ASLEEP separately (same as getDetailedSleepData)
     let deepSleep = 0;
     let remSleep = 0;
     let awakeTime = 0;
@@ -508,7 +566,7 @@ export class MajesticAgeHealthKitService {
         }
       };
 
-      // Parse each sleep stage
+      // Parse each sleep stage (same logic as HealthKitBridge.parseSleepStages)
       sortedSamples.forEach((sample: any) => {
         const start = new Date(sample.startDate);
         const end = new Date(sample.endDate);
@@ -524,8 +582,8 @@ export class MajesticAgeHealthKitService {
          * 5 = REM Sleep ('REM')
          *
          * Note: 'ASLEEP' and 'CORE' are different values in Health app.
-         * Both count toward total sleep (via coreSleep bucket) since 'ASLEEP' 
-         * represents unspecified sleep time.
+         * Both count toward total sleep, but are tracked separately to match
+         * the same calculation as getDetailedSleepData().
          */
         const stageValue = normalizeSleepValue(sample.value);
 
@@ -544,8 +602,8 @@ export class MajesticAgeHealthKitService {
           case 3: // Core Sleep ('CORE')
             coreSleep += duration;
             break;
-          case 1: // ASLEEP (unspecified) -> treat as core sleep
-            coreSleep += duration;
+          case 1: // ASLEEP (unspecified) - track separately like getDetailedSleepData
+            asleepSleep += duration;
             break;
           case 4: // Deep Sleep ('DEEP')
             deepSleep += duration;
@@ -557,8 +615,27 @@ export class MajesticAgeHealthKitService {
       });
     }
     
-    const totalSleep = coreSleep + deepSleep + remSleep;
+    // Calculate totalSleep the same way as getDetailedSleepData: coreSleep + asleepSleep + deepSleep + remSleep
+    const totalSleep = coreSleep + asleepSleep + deepSleep + remSleep;
     const efficiency = timeInBed > 0 ? (totalSleep / timeInBed) * 100 : 0;
+    
+    // Log detailed sleep efficiency calculation
+    console.log('📊 [MajesticAge] Sleep Efficiency Calculation Details:', {
+      sleepStages: {
+        coreSleep: `${coreSleep.toFixed(2)}h`,
+        asleepSleep: `${asleepSleep.toFixed(2)}h`,
+        deepSleep: `${deepSleep.toFixed(2)}h`,
+        remSleep: `${remSleep.toFixed(2)}h`,
+        awakeTime: `${awakeTime.toFixed(2)}h`,
+        timeInBed: `${timeInBed.toFixed(2)}h`,
+      },
+      calculation: {
+        totalSleep: `${totalSleep.toFixed(2)}h`,
+        formula: `(totalSleep / timeInBed) * 100`,
+        efficiency: `${efficiency.toFixed(2)}%`,
+      },
+      sampleCount: samples.length,
+    });
     
     // Get sleep onset and wake times
     const onset = samples.length > 0 ? 

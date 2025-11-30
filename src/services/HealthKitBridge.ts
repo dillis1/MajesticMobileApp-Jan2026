@@ -78,6 +78,7 @@ export interface HealthKitBridge {
   getWeightSamples: (options: HealthKitDateRange, callback: HealthKitSamplesCallback) => void;
   getHeightSamples: (options: HealthKitDateRange, callback: HealthKitSamplesCallback) => void;
   getVO2MaxSamples: (options: HealthKitDateRange, callback: HealthKitSamplesCallback) => void;
+  getWorkoutSamples?: (options: HealthKitDateRange, callback: HealthKitSamplesCallback) => void;
   // Advanced sleep sensors (optional - may not be available on all devices)
   getBloodOxygenSamples?: (options: HealthKitDateRange, callback: HealthKitSamplesCallback) => void;
   getWristTemperatureSamples?: (options: HealthKitDateRange, callback: HealthKitSamplesCallback) => void;
@@ -383,6 +384,19 @@ class HealthKitService {
   }
 
   /**
+   * Convert HRV value to milliseconds if needed
+   * HealthKit may return HRV in seconds (values < 1) which need to be converted to milliseconds
+   */
+  private convertHRVToMilliseconds(value: number): number {
+    // If value is less than 1, assume it's in seconds and convert to milliseconds
+    // Normal HRV values are typically 20-100ms, so values < 1 are likely in seconds
+    if (value > 0 && value < 1) {
+      return value * 1000;
+    }
+    return value;
+  }
+
+  /**
    * Check if error is a permission error
    */
   private isPermissionError(error: string): boolean {
@@ -627,8 +641,10 @@ class HealthKitService {
                   reject(parseHealthKitError(retryError, 'HRV'));
                 } else {
                   const latestHRV = this.getLatestValue(retryResults);
-                  if (latestHRV > 0) {
-                    resolve(latestHRV);
+                  const convertedHRV = this.convertHRVToMilliseconds(latestHRV);
+                  if (convertedHRV > 0) {
+                    console.log(`📊 [HealthKitBridge] HRV value (retry): ${latestHRV} -> converted to ${convertedHRV}ms`);
+                    resolve(convertedHRV);
                   } else {
                     reject(new HealthKitNoDataError('HRV'));
                   }
@@ -643,8 +659,10 @@ class HealthKitService {
           }
         } else {
           const latestHRV = this.getLatestValue(results);
-          if (latestHRV > 0) {
-            resolve(latestHRV);
+          const convertedHRV = this.convertHRVToMilliseconds(latestHRV);
+          if (convertedHRV > 0) {
+            console.log(`📊 [HealthKitBridge] HRV value: ${latestHRV} -> converted to ${convertedHRV}ms`);
+            resolve(convertedHRV);
           } else {
             reject(new HealthKitNoDataError('HRV'));
           }
@@ -705,6 +723,21 @@ class HealthKitService {
   }
 
   async getHistoricalHRVData(days: number = DEFAULT_DATE_RANGES.DAYS_60): Promise<HealthKitSample[]> {
+    // Ensure HealthKit is initialized before making the request (same as getHeartRateVariability)
+    const { HEALTH_PERMISSIONS } = require('../constants/healthConstants');
+    if (!this.isInitialized) {
+      console.log('🔄 Initializing HealthKit before fetching historical HRV data...');
+      try {
+        await this.initialize(HEALTH_PERMISSIONS);
+        console.log('✅ HealthKit initialization completed');
+        // Small delay to ensure permission dialog has time to appear if needed
+        await new Promise<void>(resolve => setTimeout(resolve, 500));
+      } catch (error) {
+        console.log('⚠️ HealthKit initialization failed:', error);
+        return [];
+      }
+    }
+
     return new Promise((resolve) => {
       if (!this.healthKit) {
         resolve([]);
@@ -719,8 +752,18 @@ class HealthKitService {
           console.log(`❌ Error getting historical HRV:`, error);
           resolve([]);
         } else {
-          console.log(`✅ Retrieved ${results?.length || 0} HRV samples`);
-          resolve(results || []);
+          // Convert HRV values from seconds to milliseconds if needed
+          const convertedResults = (results || []).map(sample => {
+            const value = typeof sample.value === 'number' ? sample.value : parseFloat(sample.value) || 0;
+            // If value is less than 1, assume it's in seconds and convert to milliseconds
+            const convertedValue = value > 0 && value < 1 ? value * 1000 : value;
+            return {
+              ...sample,
+              value: convertedValue,
+            };
+          });
+          console.log(`✅ Retrieved ${convertedResults.length} HRV samples (converted to ms)`);
+          resolve(convertedResults);
         }
       });
     });
@@ -1128,6 +1171,26 @@ class HealthKitService {
     const totalSleep = result.coreSleep + result.asleepSleep + result.deepSleep + result.remSleep;
     result.sleepEfficiency = result.timeInBed > 0 ? (totalSleep / result.timeInBed) * 100 : 0;
 
+    // Log detailed sleep efficiency calculation
+    console.log('📊 [HealthKitBridge] Sleep Efficiency Calculation Details:', {
+      sleepStages: {
+        coreSleep: `${result.coreSleep.toFixed(2)}h`,
+        asleepSleep: `${result.asleepSleep.toFixed(2)}h`,
+        deepSleep: `${result.deepSleep.toFixed(2)}h`,
+        remSleep: `${result.remSleep.toFixed(2)}h`,
+        awakeTime: `${result.awakeTime.toFixed(2)}h`,
+        timeInBed: `${result.timeInBed.toFixed(2)}h`,
+      },
+      calculation: {
+        totalSleep: `${totalSleep.toFixed(2)}h`,
+        formula: `(totalSleep / timeInBed) * 100`,
+        efficiency: `${result.sleepEfficiency.toFixed(2)}%`,
+      },
+      sampleCount: samples.length,
+      sleepStartTime: result.sleepStartTime,
+      sleepEndTime: result.sleepEndTime,
+    });
+
     // Round all durations to nearest minute to preserve minute-level precision
     const roundToNearestMinute = (hours: number) => Math.round(hours * 60) / 60;
 
@@ -1404,7 +1467,101 @@ class HealthKitService {
       return;
     }
 
-    this.healthKit.getHeartRateVariabilitySamples(options, callback);
+    // Ensure HealthKit is initialized before making the request (same as getHeartRateVariability)
+    const { HEALTH_PERMISSIONS } = require('../constants/healthConstants');
+    if (!this.isInitialized) {
+      console.log('🔄 [HealthKitBridge] Initializing HealthKit before fetching HRV samples...');
+      try {
+        await this.initialize(HEALTH_PERMISSIONS);
+        console.log('✅ [HealthKitBridge] HealthKit initialization completed');
+        // Small delay to ensure permission dialog has time to appear if needed
+        await new Promise<void>(resolve => setTimeout(resolve, 500));
+      } catch (error) {
+        console.log('⚠️ [HealthKitBridge] HealthKit initialization failed:', error);
+        callback('HealthKit initialization failed', []);
+        return;
+      }
+    }
+
+    console.log('📊 [HealthKitBridge] Fetching HRV samples from HealthKit...');
+    console.log('📅 [HealthKitBridge] Date range:', {
+      startDate: options.startDate,
+      endDate: options.endDate,
+      limit: options.limit,
+    });
+
+    this.healthKit.getHeartRateVariabilitySamples(options, (error: string, results: HealthKitSample[]) => {
+      if (error) {
+        console.log('❌ [HealthKitBridge] HRV samples error from native module:', error);
+        callback(error, []);
+        return;
+      }
+
+      console.log('✅ [HealthKitBridge] HRV samples received from HealthKit:', {
+        totalSamples: results,
+        hasResults: !!results,
+        resultsType: typeof results,
+        isArray: Array.isArray(results),
+      });
+
+      if (results && results.length > 0) {
+        // Convert HRV values from seconds to milliseconds if needed
+        // HealthKit may return HRV in seconds (values < 1) which need to be converted to milliseconds
+        const convertedResults = results.map(sample => {
+          const value = typeof sample.value === 'number' ? sample.value : parseFloat(sample.value) || 0;
+          // If value is less than 1, assume it's in seconds and convert to milliseconds
+          // Normal HRV values are typically 20-100ms, so values < 1 are likely in seconds
+          const convertedValue = value > 0 && value < 1 ? value * 1000 : value;
+          return {
+            ...sample,
+            value: convertedValue,
+          };
+        });
+
+        // Log first sample structure
+        console.log('📋 [HealthKitBridge] First HRV sample structure:', {
+          originalValue: results[0].value,
+          convertedValue: convertedResults[0].value,
+          valueType: typeof results[0].value,
+          startDate: results[0].startDate,
+          endDate: results[0].endDate,
+          valueTypeField: results[0].valueType,
+          hasMetadata: !!results[0].metadata,
+        });
+
+        // Log first 3 samples for debugging
+        const samplesToLog = convertedResults.slice(0, Math.min(3, convertedResults.length));
+        console.log('📊 [HealthKitBridge] First 3 HRV samples (converted to ms):', samplesToLog.map((sample, index) => ({
+          index: index + 1,
+          value: sample.value,
+          startDate: sample.startDate,
+          endDate: sample.endDate,
+          valueType: sample.valueType,
+        })));
+
+        // Log value statistics
+        const values = convertedResults
+          .map(s => typeof s.value === 'number' ? s.value : parseFloat(s.value))
+          .filter(v => !isNaN(v) && v > 0);
+        
+        if (values.length > 0) {
+          const min = Math.min(...values);
+          const max = Math.max(...values);
+          const avg = values.reduce((a, b) => a + b, 0) / values.length;
+          console.log('📈 [HealthKitBridge] HRV value statistics (converted to ms):', {
+            validValues: values.length,
+            min: min.toFixed(1),
+            max: max.toFixed(1),
+            avg: avg.toFixed(1),
+          });
+        }
+
+        callback('', convertedResults);
+      } else {
+        console.log('⚠️ [HealthKitBridge] No HRV samples returned from HealthKit');
+        callback('', results || []);
+      }
+    });
   }
 
   /**
@@ -1547,6 +1704,145 @@ class HealthKitService {
     }
 
     this.healthKit.getBodyTemperatureSamples(options, callback);
+  }
+
+  /**
+   * Get workout samples for training load calculations
+   */
+  async getWorkoutSamples(
+    options: HealthKitDateRange, 
+    callback: HealthKitSamplesCallback
+  ): Promise<void> {
+    if (!this.healthKit) {
+      callback('HealthKit not available', []);
+      return;
+    }
+
+    // Ensure HealthKit is initialized
+    const { HEALTH_PERMISSIONS } = require('../constants/healthConstants');
+    if (!this.isInitialized) {
+      console.log('🔄 [HealthKitBridge] Initializing HealthKit before fetching workout samples...');
+      try {
+        await this.initialize(HEALTH_PERMISSIONS);
+        console.log('✅ [HealthKitBridge] HealthKit initialization completed');
+        await new Promise<void>(resolve => setTimeout(resolve, 500));
+      } catch (error) {
+        console.log('⚠️ [HealthKitBridge] HealthKit initialization failed:', error);
+        callback('HealthKit initialization failed', []);
+        return;
+      }
+    }
+
+    console.log('📊 [HealthKitBridge] Fetching workout samples from HealthKit...');
+    console.log('📅 [HealthKitBridge] Date range:', {
+      startDate: options.startDate,
+      endDate: options.endDate,
+      limit: options.limit,
+    });
+
+    // Log all available methods on the native module for debugging
+    const availableMethods = Object.keys(this.healthKit).filter(key => 
+      typeof (this.healthKit as any)[key] === 'function'
+    );
+    console.log('📋 [HealthKitBridge] Available methods on native module:', availableMethods);
+    const workoutMethods = availableMethods.filter(m => m.toLowerCase().includes('workout') || m.toLowerCase().includes('sample'));
+    console.log('📋 [HealthKitBridge] Methods containing "workout" or "sample":', workoutMethods);
+
+    // react-native-health uses getSamples with type: 'Workout'
+    // Try getSamples first (the correct method for react-native-health)
+    const getSamplesMethod = (this.healthKit as any).getSamples;
+    
+    if (getSamplesMethod) {
+      console.log('✅ [HealthKitBridge] Using getSamples method with type: "Workout"');
+      
+      // react-native-health getSamples requires type parameter
+      const samplesOptions = {
+        ...options,
+        type: 'Workout', // Specify we want workout data
+      };
+      
+      getSamplesMethod.call(this.healthKit, samplesOptions, (error: string, results: any[]) => {
+        if (error) {
+          console.log(`❌ [HealthKitBridge] getSamples error:`, error);
+          console.log('💡 [HealthKitBridge] This might be a permissions issue. Make sure "Workout" permission is granted in Health app settings.');
+          callback(error, []);
+        } else {
+          console.log(`✅ [HealthKitBridge] Received ${results?.length || 0} workouts from getSamples`);
+          
+          if (results && results.length > 0) {
+            console.log('📋 [HealthKitBridge] First workout result:', JSON.stringify(results[0], null, 2));
+            
+            // Convert workouts to HealthKitSample format
+            const samples: HealthKitSample[] = results.map((workout: any) => {
+              // Handle different possible workout formats from react-native-health
+              const activityType = workout.activityType || 
+                                   workout.value || 
+                                   workout.workoutActivityType ||
+                                   workout.type ||
+                                   'HKWorkoutActivityTypeOther';
+              
+              return {
+                value: activityType,
+                startDate: workout.startDate || workout.start,
+                endDate: workout.endDate || workout.end,
+                valueType: 'HKWorkoutTypeIdentifier',
+                metadata: workout.metadata || {},
+                sourceRevision: workout.sourceRevision || workout.source,
+                // Include additional workout-specific fields
+                ...(workout.distance && { distance: workout.distance }),
+                ...(workout.totalEnergyBurned && { totalEnergyBurned: workout.totalEnergyBurned }),
+                ...(workout.duration && { duration: workout.duration }),
+                ...(workout.uuid && { uuid: workout.uuid }),
+              };
+            });
+            
+            console.log(`✅ [HealthKitBridge] Converted ${samples.length} workouts to HealthKitSample format`);
+            callback('', samples);
+          } else {
+            console.log('⚠️ [HealthKitBridge] No workouts found in results array');
+            console.log('💡 [HealthKitBridge] Make sure:');
+            console.log('   1. Workouts are recorded in the Health app');
+            console.log('   2. "Workout" permission is granted in Health app settings');
+            console.log('   3. The date range includes the workout date');
+            callback('', []);
+          }
+        }
+      });
+    } else {
+      // Fallback: try other possible method names
+      const workoutMethod = (this.healthKit as any).getWorkouts || 
+                           (this.healthKit as any).getWorkoutSamples ||
+                           (this.healthKit as any).getWorkoutRoute;
+
+      if (workoutMethod) {
+        const methodName = (this.healthKit as any).getWorkouts ? 'getWorkouts' :
+                          (this.healthKit as any).getWorkoutSamples ? 'getWorkoutSamples' : 'getWorkoutRoute';
+        console.log(`✅ [HealthKitBridge] Using fallback method: ${methodName}`);
+        
+        workoutMethod.call(this.healthKit, options, (error: string, results: any[]) => {
+          if (error) {
+            console.log(`❌ [HealthKitBridge] ${methodName} error:`, error);
+            callback(error, []);
+          } else {
+            console.log(`✅ [HealthKitBridge] Received ${results?.length || 0} workouts from ${methodName}`);
+            const samples: HealthKitSample[] = (results || []).map((workout: any) => ({
+              value: workout.activityType || workout.value || 'HKWorkoutActivityTypeOther',
+              startDate: workout.startDate,
+              endDate: workout.endDate,
+              valueType: 'HKWorkoutTypeIdentifier',
+              metadata: workout.metadata || {},
+              sourceRevision: workout.sourceRevision || workout.source,
+            }));
+            callback('', samples);
+          }
+        });
+      } else {
+        console.warn('⚠️ [HealthKitBridge] No workout methods found in native module');
+        console.warn('📋 [HealthKitBridge] Available methods:', availableMethods);
+        console.warn('💡 [HealthKitBridge] react-native-health should provide getSamples method. Check if the library is properly installed.');
+        callback('Workout methods not available in native module', []);
+      }
+    }
   }
 
   // ============================================================================

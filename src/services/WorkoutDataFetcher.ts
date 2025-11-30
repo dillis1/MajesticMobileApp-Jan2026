@@ -3,30 +3,38 @@
  * Retrieves workout data from HealthKit including heart rate time series
  */
 
-import { NativeModules } from 'react-native';
 import {
   WorkoutData,
   WorkoutType,
   HeartRateSample,
 } from '../types/trainingLoad';
-
-const { AppleHealthKit } = NativeModules;
+import HealthKitService from './HealthKitBridge';
 
 export class WorkoutDataFetcher {
   /**
    * Fetch workouts from HealthKit
+   * 
+   * 🎯 FIRST PLACE WORKOUTS ARE FETCHED - Line 19 in WorkoutDataFetcher.ts
    */
   static async fetchWorkouts(
     startDate: Date,
     endDate: Date
   ): Promise<WorkoutData[]> {
-    if (!AppleHealthKit) {
-      console.warn('HealthKit not available');
-      return [];
-    }
+    console.log('═══════════════════════════════════════════════════════════');
+    console.log('🎯 [WorkoutDataFetcher] ⭐ FIRST PLACE WORKOUTS ARE FETCHED ⭐');
+    console.log('📍 Location: WorkoutDataFetcher.ts, line 19');
+    console.log(`📅 Date range: ${startDate.toISOString()} to ${endDate.toISOString()}`);
+    console.log('═══════════════════════════════════════════════════════════');
 
     try {
       const workouts = await this.getWorkoutsFromHealthKit(startDate, endDate);
+      
+      console.log(`✅ [WorkoutDataFetcher] Found ${workouts.length} workouts from HealthKit`);
+      
+      if (workouts.length === 0) {
+        console.log('⚠️ [WorkoutDataFetcher] No workouts found. Make sure workouts are recorded in the Health app.');
+        return [];
+      }
       
       // Fetch heart rate data for each workout
       const workoutsWithHR = await Promise.all(
@@ -37,6 +45,8 @@ export class WorkoutDataFetcher {
               workout.endDate
             );
             
+            console.log(`📊 [WorkoutDataFetcher] Workout ${workout.id}: ${workout.type}, ${workout.duration.toFixed(1)} min, ${heartRateSamples.length} HR samples`);
+            
             return {
               ...workout,
               heartRateSamples,
@@ -44,21 +54,23 @@ export class WorkoutDataFetcher {
               maxHeartRate: this.calculateMaxHR(heartRateSamples),
             };
           } catch (error) {
-            console.warn(`Failed to fetch HR for workout ${workout.id}:`, error);
+            console.warn(`⚠️ [WorkoutDataFetcher] Failed to fetch HR for workout ${workout.id}:`, error);
             return workout;
           }
         })
       );
 
+      console.log(`✅ [WorkoutDataFetcher] Successfully processed ${workoutsWithHR.length} workouts with HR data`);
       return workoutsWithHR;
     } catch (error) {
-      console.error('Error fetching workouts:', error);
+      console.error('❌ [WorkoutDataFetcher] Error fetching workouts:', error);
       return [];
     }
   }
 
   /**
    * Get workouts from HealthKit
+   * Uses HealthKitBridge to fetch workout samples
    */
   private static async getWorkoutsFromHealthKit(
     startDate: Date,
@@ -70,22 +82,28 @@ export class WorkoutDataFetcher {
         endDate: endDate.toISOString(),
       };
 
-      // Note: This assumes a getWorkouts method exists in the native module
-      // You may need to implement this in the native iOS code
-      if (AppleHealthKit.getWorkouts) {
-        AppleHealthKit.getWorkouts(options, (error: string, results: any[]) => {
-          if (error) {
-            reject(new Error(error));
-          } else {
-            const workouts = (results || []).map(this.parseWorkout);
-            resolve(workouts);
+      console.log('📊 [WorkoutDataFetcher] Requesting workouts from HealthKit:', options);
+
+      // Use HealthKitBridge's getWorkoutSamples method
+      HealthKitService.getWorkoutSamples(options, (error: string, results: any[]) => {
+        if (error) {
+          console.error('❌ [WorkoutDataFetcher] Error getting workouts:', error);
+          reject(new Error(error));
+        } else {
+          console.log(`✅ [WorkoutDataFetcher] Received ${results?.length || 0} workout samples from HealthKit`);
+          if (results && results.length > 0) {
+            console.log('📋 [WorkoutDataFetcher] First workout sample:', {
+              activityType: results[0].value,
+              startDate: results[0].startDate,
+              endDate: results[0].endDate,
+              valueType: results[0].valueType,
+            });
           }
-        });
-      } else {
-        // Fallback: use workout samples if getWorkouts not available
-        console.warn('getWorkouts not available, using fallback');
-        resolve([]);
-      }
+          const workouts = (results || []).map(this.parseWorkout.bind(this));
+          console.log(`✅ [WorkoutDataFetcher] Parsed ${workouts.length} workouts`);
+          resolve(workouts);
+        }
+      });
     });
   }
 
@@ -96,22 +114,28 @@ export class WorkoutDataFetcher {
     startDate: string,
     endDate: string
   ): Promise<HeartRateSample[]> {
-    if (!AppleHealthKit) {
-      return [];
-    }
-
     return new Promise((resolve, reject) => {
       const options = {
         startDate,
         endDate,
-        ascending: true, // Get samples in chronological order
       };
 
-      AppleHealthKit.getHeartRateSamples(options, (error: string, results: any[]) => {
+      // Use HealthKitBridge to fetch heart rate samples
+      const healthKit = HealthKitService.getNativeModule();
+      if (!healthKit) {
+        console.warn('⚠️ [WorkoutDataFetcher] HealthKit not available for HR samples');
+        resolve([]);
+        return;
+      }
+
+      healthKit.getHeartRateSamples(options, (error: string, results: any[]) => {
         if (error) {
-          reject(new Error(error));
+          console.warn(`⚠️ [WorkoutDataFetcher] Error fetching HR samples for workout:`, error);
+          // Don't reject - return empty array so workout can still be processed
+          resolve([]);
         } else {
-          const samples = (results || []).map(this.parseHeartRateSample);
+          const samples = (results || []).map(this.parseHeartRateSample.bind(this));
+          console.log(`📊 [WorkoutDataFetcher] Fetched ${samples.length} HR samples for workout (${startDate} to ${endDate})`);
           resolve(samples);
         }
       });
@@ -120,20 +144,34 @@ export class WorkoutDataFetcher {
 
   /**
    * Parse workout from HealthKit format
+   * Handles both HealthKitSample format (from getWorkoutSamples) and raw workout format (from getWorkouts)
    */
   private static parseWorkout(raw: any): WorkoutData {
     const startDate = new Date(raw.startDate);
     const endDate = new Date(raw.endDate);
     const duration = (endDate.getTime() - startDate.getTime()) / (1000 * 60); // Minutes
 
+    // Handle both formats: HealthKitSample (value contains activityType) and raw workout (activityType property)
+    const activityType = raw.activityType || raw.value || 'HKWorkoutActivityTypeOther';
+    const uuid = raw.uuid || raw.id || `${raw.startDate}_${activityType}`;
+
+    console.log(`📋 [WorkoutDataFetcher] Parsing workout:`, {
+      activityType,
+      startDate: raw.startDate,
+      endDate: raw.endDate,
+      duration: `${duration.toFixed(1)} min`,
+      hasDistance: !!raw.distance,
+      hasCalories: !!raw.totalEnergyBurned,
+    });
+
     return {
-      id: raw.uuid || `${raw.startDate}_${raw.activityType}`,
-      type: this.mapWorkoutType(raw.activityType),
+      id: uuid,
+      type: this.mapWorkoutType(activityType),
       startDate: raw.startDate,
       endDate: raw.endDate,
       duration,
       heartRateSamples: [],
-      distance: raw.distance,
+      distance: raw.distance || 0,
       // Optional fields from HealthKit
       ...(raw.totalEnergyBurned && { calories: raw.totalEnergyBurned }),
     };

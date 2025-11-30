@@ -89,16 +89,27 @@ export class HealthStabilityService {
     }
 
     // Extract metrics arrays
-    const hrvValues = validNights.map(night => night.hrv).filter(val => val > 0);
+    const allHrvValues = validNights.map(night => night.hrv);
+    const hrvValues = allHrvValues.filter(val => val > 0);
     const rhrValues = validNights.map(night => night.rhr).filter(val => val > 0);
     const seValues = validNights.map(night => night.sleepEfficiency).filter(val => val > 0);
     const onsetTimes = validNights.map(night => this.parseTimeToMinutes(night.sleepOnset));
     const wakeTimes = validNights.map(night => this.parseTimeToMinutes(night.sleepWake));
 
+    console.log(`📊 [HealthStabilityService] calculateWindowStats: ${validNights.length} valid nights`);
+    console.log(`📊 [HealthStabilityService] HRV values: ${allHrvValues.length} total, ${hrvValues.length} > 0`);
+    if (hrvValues.length > 0) {
+      console.log(`📊 [HealthStabilityService] HRV range: ${Math.min(...hrvValues).toFixed(1)}-${Math.max(...hrvValues).toFixed(1)} ms`);
+    } else {
+      console.warn(`⚠️ [HealthStabilityService] No HRV values > 0 found! All HRV values:`, allHrvValues.slice(0, 10));
+    }
+
     // Calculate robust statistics
     const hrvStats = this.calculateRobustStats(hrvValues);
     const rhrStats = this.calculateRobustStats(rhrValues);
     const seStats = this.calculateRobustStats(seValues);
+    
+    console.log(`📊 [HealthStabilityService] HRV stats: median=${hrvStats.median.toFixed(1)}ms, SD=${hrvStats.sd.toFixed(1)}, MAD=${hrvStats.mad.toFixed(1)}`);
 
     // Calculate sleep timing variability (STV)
     const sleepTimingVariability = this.calculateSleepTimingVariability(onsetTimes, wakeTimes);
@@ -298,9 +309,13 @@ export class HealthStabilityService {
     stats: StabilityWindowStats,
     baselines: StabilityData['personalBaselines']
   ): StabilityInstabilityScores {
+    console.log(`📊 [HealthStabilityService] calculateInstabilityScores: HRV median=${stats.hrvMedian.toFixed(1)}, HRV SD=${stats.hrvSD.toFixed(1)}`);
+    
     // HRV variability (CV)
     const hrvCV = stats.hrvMedian > 0 ? stats.hrvSD / stats.hrvMedian : 0;
     const hrvVariability = Math.min(hrvCV / this.config.variabilityThresholds.hrvMaxCV, 1);
+    
+    console.log(`📊 [HealthStabilityService] HRV variability calculation: CV=${hrvCV.toFixed(3)}, variability=${hrvVariability.toFixed(3)} (threshold=${this.config.variabilityThresholds.hrvMaxCV})`);
 
     // RHR variability (RSD)
     const rhrRSD = stats.rhrMedian > 0 ? stats.rhrSD / stats.rhrMedian : 0;

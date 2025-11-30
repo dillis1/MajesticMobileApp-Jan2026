@@ -111,6 +111,7 @@ export const HEALTH_PERMISSIONS = {
       'RestingHeartRate',
       'WalkingHeartRateAverage',
       'VO2Max',
+      'Workout', // Required for training load calculations
     ],
     write: [],
   },

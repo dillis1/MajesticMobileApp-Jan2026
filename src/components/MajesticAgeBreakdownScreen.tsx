@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState, useEffect } from 'react';
 import {
   View,
   Text,
@@ -11,6 +11,7 @@ import {
 import { HEALTH_COLORS } from '../constants/healthConstants';
 import { MajesticAgeData, Sex } from '../types/majesticAge';
 import { ListSection, ListItem } from './ui/List';
+import HealthKitService from '../services/HealthKitBridge';
 
 interface MajesticAgeBreakdownScreenProps {
   chronologicalAge: number;
@@ -61,8 +62,78 @@ const MajesticAgeBreakdownScreen: React.FC<MajesticAgeBreakdownScreenProps> = ({
   } = majesticAgeData;
 
   const { majesticAge, validNights } = majesticAgeComponents || {};
-  const { bai } = baiComponents || {};
+  const { bai, zScores } = baiComponents || {};
   const { pace } = paceComponents || {};
+
+  // Fetch current HRV value (same as stress screen)
+  const [currentHRV, setCurrentHRV] = useState<number | null>(null);
+  // Fetch current RHR value (same as stress screen)
+  const [currentRHR, setCurrentRHR] = useState<number | null>(null);
+  // Fetch current sleep efficiency (same as sleep score screen)
+  const [currentSleepEfficiency, setCurrentSleepEfficiency] = useState<number | null>(null);
+  
+  useEffect(() => {
+    const fetchCurrentHRV = async () => {
+      try {
+        const hrv = await HealthKitService.getHeartRateVariability();
+        if (hrv > 0) {
+          setCurrentHRV(hrv);
+          console.log('✅ [MajesticAge] Current HRV fetched:', hrv, 'ms');
+        }
+      } catch (error) {
+        console.log('⚠️ [MajesticAge] Could not fetch current HRV:', error);
+        setCurrentHRV(null);
+      }
+    };
+    
+    const fetchCurrentRHR = async () => {
+      try {
+        const rhr = await HealthKitService.getRestingHeartRate();
+        if (rhr > 0) {
+          setCurrentRHR(rhr);
+          console.log('✅ [MajesticAge] Current RHR fetched:', rhr, 'bpm');
+        }
+      } catch (error) {
+        console.log('⚠️ [MajesticAge] Could not fetch current RHR:', error);
+        setCurrentRHR(null);
+      }
+    };
+    
+    const fetchCurrentSleepEfficiency = async () => {
+      try {
+        const sleepData = await HealthKitService.getDetailedSleepData();
+        if (sleepData && sleepData.sleepEfficiency > 0) {
+          setCurrentSleepEfficiency(sleepData.sleepEfficiency);
+          console.log('✅ [MajesticAge] Current sleep efficiency fetched:', {
+            sleepEfficiency: `${sleepData.sleepEfficiency}%`,
+            sleepStages: {
+              coreSleep: `${sleepData.coreSleep}h`,
+              asleepSleep: `${sleepData.asleepSleep}h`,
+              deepSleep: `${sleepData.deepSleep}h`,
+              remSleep: `${sleepData.remSleep}h`,
+              awakeTime: `${sleepData.awakeTime}h`,
+              timeInBed: `${sleepData.timeInBed}h`,
+            },
+            totalSleep: `${(sleepData.coreSleep + sleepData.asleepSleep + sleepData.deepSleep + sleepData.remSleep).toFixed(2)}h`,
+            calculation: `(${(sleepData.coreSleep + sleepData.asleepSleep + sleepData.deepSleep + sleepData.remSleep).toFixed(2)}h / ${sleepData.timeInBed.toFixed(2)}h) * 100 = ${sleepData.sleepEfficiency}%`,
+          });
+        } else {
+          console.log('⚠️ [MajesticAge] Sleep data available but efficiency is 0 or invalid:', {
+            sleepEfficiency: sleepData?.sleepEfficiency,
+            timeInBed: sleepData?.timeInBed,
+            hasSleepData: !!sleepData,
+          });
+        }
+      } catch (error) {
+        console.log('⚠️ [MajesticAge] Could not fetch current sleep efficiency:', error);
+        setCurrentSleepEfficiency(null);
+      }
+    };
+    
+    fetchCurrentHRV();
+    fetchCurrentRHR();
+    fetchCurrentSleepEfficiency();
+  }, []);
 
   // Additional safety check
   if (!majesticAgeComponents || !baiComponents || !paceComponents) {
@@ -135,22 +206,25 @@ const MajesticAgeBreakdownScreen: React.FC<MajesticAgeBreakdownScreenProps> = ({
 
   // Memoized formatted values to prevent excessive formatValue calls
   const formattedValues = useMemo(() => {
+    // Use correct property names from baselines (hrv28d, rhr28d, sleepEff28d)
+    // Get z-scores from baiComponents.zScores
+    // Get norms from norms.hrv.mean, norms.rhr.mean, etc.
     return {
       majesticAge: majesticAge?.toFixed(1) || '0.0',
       pace: pace?.toFixed(2) || '0.00',
       bai: bai?.toFixed(2) || '0.00',
-      hrvZScore: (baselines?.hrvZScore || 0).toFixed(2),
-      rhrZScore: (baselines?.rhrZScore || 0).toFixed(2),
-      sleepEfficiencyZScore: (baselines?.sleepEfficiencyZScore || 0).toFixed(2),
-      sleepTimingZScore: (baselines?.sleepTimingZScore || 0).toFixed(2),
-      hrvMedian: (baselines?.hrvMedian || 0).toFixed(1),
-      rhrMedian: (baselines?.rhrMedian || 0).toFixed(1),
-      sleepEfficiencyMean: (baselines?.sleepEfficiencyMean || 0).toFixed(1),
-      hrvNorm: (norms?.hrvMean || 0).toFixed(1),
-      rhrNorm: (norms?.rhrMean || 0).toFixed(1),
-      sleepEfficiencyNorm: (norms?.sleepEfficiencyMean || 0).toFixed(1),
+      hrvZScore: (zScores?.zHrv || 0).toFixed(2),
+      rhrZScore: (zScores?.zRhr || 0).toFixed(2),
+      sleepEfficiencyZScore: (zScores?.zSleepEff || 0).toFixed(2),
+      sleepTimingZScore: (zScores?.zStv || 0).toFixed(2),
+      hrvMedian: (baselines?.hrv28d || 0).toFixed(1),
+      rhrMedian: (baselines?.rhr28d || 0).toFixed(1),
+      sleepEfficiencyMean: (baselines?.sleepEff28d || 0).toFixed(1),
+      hrvNorm: (norms?.hrv?.mean || 0).toFixed(1),
+      rhrNorm: (norms?.rhr?.mean || 0).toFixed(1),
+      sleepEfficiencyNorm: (norms?.sleepEfficiency?.mean || 0).toFixed(1),
     };
-  }, [majesticAge, pace, bai, baselines, norms]);
+  }, [majesticAge, pace, bai, baselines, norms, zScores]);
 
   // Format value helper (kept for backward compatibility)
   const formatValue = (value: number, decimals: number = 1) => {
@@ -201,32 +275,38 @@ const MajesticAgeBreakdownScreen: React.FC<MajesticAgeBreakdownScreenProps> = ({
               <ListItem
                 label="HRV (Heart Rate Variability)"
                 value={
-                  baselines?.hrvMedian && norms?.hrvMean
+                  currentHRV != null && currentHRV > 0
+                    ? `${currentHRV.toFixed(1)} ms (norm: ${formattedValues.hrvNorm} ms)`
+                    : baselines?.hrv28d != null && baselines.hrv28d > 0 && norms?.hrv?.mean != null
                     ? `${formattedValues.hrvMedian} ms (norm: ${formattedValues.hrvNorm} ms)`
-                    : 'N/A'
+                    : 'No data available'
                 }
               />
               <ListItem
                 label="RHR (Resting Heart Rate)"
                 value={
-                  baselines?.rhrMedian && norms?.rhrMean
+                  currentRHR != null && currentRHR > 0
+                    ? `${currentRHR.toFixed(0)} bpm (norm: ${formattedValues.rhrNorm} bpm)`
+                    : baselines?.rhr28d != null && baselines.rhr28d > 0 && norms?.rhr?.mean != null
                     ? `${formattedValues.rhrMedian} bpm (norm: ${formattedValues.rhrNorm} bpm)`
-                    : 'N/A'
+                    : 'No data available'
                 }
               />
               <ListItem
                 label="Sleep Efficiency"
                 value={
-                  baselines?.sleepEfficiencyMean && norms?.sleepEfficiencyMean
+                  currentSleepEfficiency != null && currentSleepEfficiency > 0
+                    ? `${currentSleepEfficiency.toFixed(1)}% (norm: ${formattedValues.sleepEfficiencyNorm}%)`
+                    : baselines?.sleepEff28d != null && baselines.sleepEff28d > 0 && norms?.sleepEfficiency?.mean != null
                     ? `${formattedValues.sleepEfficiencyMean}% (norm: ${formattedValues.sleepEfficiencyNorm}%)`
-                    : 'N/A'
+                    : 'No data available'
                 }
               />
               <ListItem
                 label="Sleep Timing"
                 value={
                   baselines?.sleepOnsetMean
-                    ? `${baselines.sleepOnsetMean || 'N/A'} (norm: consistent timing)`
+                    ? baselines.sleepOnsetMean
                     : 'N/A'
                 }
               />

@@ -155,7 +155,11 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
   } : null;
   
   // Create stability components object for the modal
-  const stabilityComponents = stabilityState.components;
+  // Attach data property so screens can access windowStats30d, personalBaselines, etc.
+  const stabilityComponents = stabilityState.components ? {
+    ...stabilityState.components,
+    data: stabilityState.data,
+  } : null;
   
   // Debug logging
   console.log('🔍 Stability Debug:', {

@@ -223,16 +223,24 @@ const SleepScoreDetailsScreen: React.FC<SleepScoreDetailsScreenProps> = ({
   }, [sleepDetailData.sleepStartDate, sleepDetailData.sleepEndDate]);
 
   // Calculate sleep stage data
-  const sleepStageData = useMemo(() => ({
-    timeAsleep: sleepDetailData.totalSleepMinutes,
-    totalDuration: sleepDetailData.inBedMinutes,
-    deepSleep: sleepDetailData.deepSleepMinutes,
-    remSleep: sleepDetailData.remSleepMinutes,
-    lightSleep: sleepDetailData.lightSleepMinutes,
-    awakeTime: sleepDetailData.awakeMinutes,
-    sleepStartTime: sleepDetailData.sleepStartTime,
-    sleepEndTime: sleepDetailData.sleepEndTime,
-  }), [sleepDetailData]);
+  const sleepStageData = useMemo(() => {
+    // Use inBedMinutes if available, otherwise fall back to totalSleepMinutes + awakeTime
+    // This ensures the chart renders even when timeInBed is not available from HealthKit
+    const totalDuration = sleepDetailData.inBedMinutes > 0 
+      ? sleepDetailData.inBedMinutes 
+      : sleepDetailData.totalSleepMinutes + sleepDetailData.awakeMinutes;
+    
+    return {
+      timeAsleep: sleepDetailData.totalSleepMinutes,
+      totalDuration: totalDuration,
+      deepSleep: sleepDetailData.deepSleepMinutes,
+      remSleep: sleepDetailData.remSleepMinutes,
+      lightSleep: sleepDetailData.lightSleepMinutes,
+      awakeTime: sleepDetailData.awakeMinutes,
+      sleepStartTime: sleepDetailData.sleepStartTime,
+      sleepEndTime: sleepDetailData.sleepEndTime,
+    };
+  }, [sleepDetailData]);
 
   // Calculate percentages
   const sleepStagePercentages = useMemo(() => {
@@ -630,7 +638,13 @@ const SleepStagesTimeline: React.FC<SleepStagesTimelineProps> = ({
   const GRAPH_HEIGHT = 80;
   const BAR_HEIGHT = 40;
 
-  if (totalDuration <= 0) {
+  // Calculate total sleep time to check if we have any data
+  const totalSleepTime = awakeTime + remSleep + lightSleep + deepSleep;
+  
+  // Use totalSleepTime as fallback if totalDuration is 0 but we have sleep data
+  const effectiveDuration = totalDuration > 0 ? totalDuration : totalSleepTime;
+
+  if (effectiveDuration <= 0 || totalSleepTime <= 0) {
     return (
       <View style={[timelineStyles.container, timelineStyles.emptyState]}>
         <Text style={timelineStyles.emptyStateText}>No sleep stage data</Text>
@@ -673,7 +687,7 @@ const SleepStagesTimeline: React.FC<SleepStagesTimelineProps> = ({
 
   // Generate time labels at the beginning and end of every sleep stage
   const timeLabels = useMemo(() => {
-    if (totalDuration <= 0) {
+    if (effectiveDuration <= 0) {
       return [];
     }
 
@@ -707,43 +721,43 @@ const SleepStagesTimeline: React.FC<SleepStagesTimelineProps> = ({
     // Awake phase: END label (start is already added above)
     if (awakeTime > 0) {
       cumulativeMinutes += awakeTime;
-      const awakeEndPosition = (cumulativeMinutes / totalDuration) * 100;
+      const awakeEndPosition = (cumulativeMinutes / effectiveDuration) * 100;
       addLabel(cumulativeMinutes, awakeEndPosition);
     }
     
     // REM phase: START and END labels
     if (remSleep > 0) {
       // START of REM - explicit label at this position
-      const remStartPosition = (cumulativeMinutes / totalDuration) * 100;
+      const remStartPosition = (cumulativeMinutes / effectiveDuration) * 100;
       addLabel(cumulativeMinutes, remStartPosition);
       
       // END of REM
       cumulativeMinutes += remSleep;
-      const remEndPosition = (cumulativeMinutes / totalDuration) * 100;
+      const remEndPosition = (cumulativeMinutes / effectiveDuration) * 100;
       addLabel(cumulativeMinutes, remEndPosition);
     }
     
     // Light phase: START and END labels  
     if (lightSleep > 0) {
       // START of light - explicit label at this position
-      const lightStartPosition = (cumulativeMinutes / totalDuration) * 100;
+      const lightStartPosition = (cumulativeMinutes / effectiveDuration) * 100;
       addLabel(cumulativeMinutes, lightStartPosition);
       
       // END of light
       cumulativeMinutes += lightSleep;
-      const lightEndPosition = (cumulativeMinutes / totalDuration) * 100;
+      const lightEndPosition = (cumulativeMinutes / effectiveDuration) * 100;
       addLabel(cumulativeMinutes, lightEndPosition);
     }
     
     // Deep phase: START and END labels
     if (deepSleep > 0) {
       // START of deep - explicit label at this position
-      const deepStartPosition = (cumulativeMinutes / totalDuration) * 100;
+      const deepStartPosition = (cumulativeMinutes / effectiveDuration) * 100;
       addLabel(cumulativeMinutes, deepStartPosition);
       
       // END of deep (will be same as final end time, but we add it explicitly)
       cumulativeMinutes += deepSleep;
-      const deepEndPosition = (cumulativeMinutes / totalDuration) * 100;
+      const deepEndPosition = (cumulativeMinutes / effectiveDuration) * 100;
       addLabel(cumulativeMinutes, deepEndPosition);
     }
     
@@ -768,7 +782,7 @@ const SleepStagesTimeline: React.FC<SleepStagesTimelineProps> = ({
     );
     
     return uniqueLabels.sort((a, b) => a.position - b.position);
-  }, [sleepStartTime, sleepEndTime, startMinutes, totalDuration, awakeTime, remSleep, lightSleep, deepSleep]);
+  }, [sleepStartTime, sleepEndTime, startMinutes, effectiveDuration, awakeTime, remSleep, lightSleep, deepSleep]);
 
   // Calculate segment positions and widths based on time
   // Each phase gets its own row (y-position), and segments span across time (x-axis)
@@ -788,12 +802,12 @@ const SleepStagesTimeline: React.FC<SleepStagesTimelineProps> = ({
     const totalSleepTime = awakeTime + remSleep + lightSleep + deepSleep;
     
     // If we have valid sleep data, calculate widths proportionally
-    if (totalSleepTime > 0 && totalDuration > 0) {
+    if (totalSleepTime > 0 && effectiveDuration > 0) {
       // Calculate widths based on actual durations
-      const awakeWidth = (awakeTime / totalDuration) * GRAPH_WIDTH;
-      const remWidth = (remSleep / totalDuration) * GRAPH_WIDTH;
-      const lightWidth = (lightSleep / totalDuration) * GRAPH_WIDTH;
-      const deepWidth = (deepSleep / totalDuration) * GRAPH_WIDTH;
+      const awakeWidth = (awakeTime / effectiveDuration) * GRAPH_WIDTH;
+      const remWidth = (remSleep / effectiveDuration) * GRAPH_WIDTH;
+      const lightWidth = (lightSleep / effectiveDuration) * GRAPH_WIDTH;
+      const deepWidth = (deepSleep / effectiveDuration) * GRAPH_WIDTH;
       
       // Calculate cumulative positions
       let currentX = 0;
@@ -868,7 +882,7 @@ const SleepStagesTimeline: React.FC<SleepStagesTimelineProps> = ({
     }
     
     return segments;
-  }, [totalDuration, awakeTime, remSleep, lightSleep, deepSleep, GRAPH_WIDTH]);
+  }, [effectiveDuration, awakeTime, remSleep, lightSleep, deepSleep, GRAPH_WIDTH]);
 
   const getStageColor = (type: string): string => {
     switch (type) {

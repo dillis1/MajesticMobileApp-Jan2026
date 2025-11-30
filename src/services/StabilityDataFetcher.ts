@@ -26,16 +26,73 @@ export class StabilityDataFetcher {
    */
   static async fetchStabilityData(): Promise<StabilityData> {
     try {
-      console.log('🔄 Fetching stability data...');
+      console.log('🔄 [StabilityDataFetcher] Fetching stability data from HealthKit...');
       
-      // For now, return sample data to avoid HealthKit issues
-      // TODO: Implement proper HealthKit data fetching when permissions are stable
-      console.log('⚠️ Using sample stability data (HealthKit integration pending)');
+      // Always try to fetch real data first - same approach as stress score
+      // Only use sample data if explicitly requested via SampleDataService
+      try {
       
-      return this.createSampleStabilityData();
-      
+        // Fetch real data from HealthKit - same approach as stress score
+        const endDate = new Date();
+        const startDate30d = new Date();
+        startDate30d.setDate(startDate30d.getDate() - 30);
+        const startDate90d = new Date();
+        startDate90d.setDate(startDate90d.getDate() - 90);
+        
+        console.log('📊 [StabilityDataFetcher] Fetching 30d and 90d night data from HealthKit...');
+        const [nights30d, nights90d] = await Promise.all([
+          this.fetchNightData(startDate30d, endDate),
+          this.fetchNightData(startDate90d, endDate),
+        ]);
+        
+        console.log(`✅ [StabilityDataFetcher] Fetched ${nights30d.length} nights (30d), ${nights90d.length} nights (90d)`);
+        
+        // Process and filter night data
+        const processedNights30d = this.processNightData(nights30d);
+        const processedNights90d = this.processNightData(nights90d);
+        
+        // Calculate baselines (rolling 21d from 30d window)
+        const baselineStartDate = new Date();
+        baselineStartDate.setDate(baselineStartDate.getDate() - 21);
+        const baselineData = await this.fetchBaselineData(baselineStartDate, endDate);
+        const personalBaselines = this.calculatePersonalBaselines(baselineData);
+        
+        // Calculate window statistics (will be fully calculated by HealthStabilityService)
+        const windowStats30d = this.calculateWindowStats(processedNights30d, 30);
+        const windowStats90d = this.calculateWindowStats(processedNights90d, 90);
+        
+        // Assess data quality
+        const dataQuality = this.assessDataQuality(processedNights30d);
+        const hasSparseHRV = this.detectSparseHRV(processedNights30d);
+        const illnessNightsCount = processedNights30d.filter(night => night.isIllnessSuspect).length;
+        
+        const stabilityData: StabilityData = {
+          nights30d: processedNights30d,
+          nights90d: processedNights90d,
+          personalBaselines,
+          windowStats30d: windowStats30d as any,
+          windowStats90d: windowStats90d as any,
+          hasSparseHRV,
+          illnessNightsCount,
+          totalNightsAnalyzed: processedNights30d.length,
+          dataQuality,
+        };
+        
+        console.log(`✅ [StabilityDataFetcher] Stability data prepared: ${processedNights30d.length} valid nights, HRV nights: ${processedNights30d.filter(n => n.hrv > 0).length}`);
+        
+        return stabilityData;
+      } catch (realDataError) {
+        console.warn('⚠️ [StabilityDataFetcher] Failed to fetch real data, checking for sample data:', realDataError);
+        // Fallback to sample data if available
+        const { sampleDataService } = require('./SampleDataService');
+        if (sampleDataService.shouldUseStabilitySampleData()) {
+          console.log('📊 [StabilityDataFetcher] Using sample stability data as fallback');
+          return this.createSampleStabilityData();
+        }
+        throw realDataError;
+      }
     } catch (error) {
-      console.error('❌ Error fetching stability data:', error);
+      console.error('❌ [StabilityDataFetcher] Error fetching stability data:', error);
       return this.createFallbackStabilityData();
     }
   }
@@ -56,15 +113,43 @@ export class StabilityDataFetcher {
       // Group data by date and create night records
       const nightsMap = new Map<string, Partial<StabilityNightData>>();
 
-      // Process HRV data
+      // Process HRV data - aggregate multiple samples per night using median
+      console.log(`📊 [StabilityDataFetcher] Processing ${hrvData.length} HRV samples for night data...`);
+      const hrvByDate = new Map<string, number[]>();
       hrvData.forEach(sample => {
         const date = this.formatDate(sample.startDate);
+        if (!hrvByDate.has(date)) {
+          hrvByDate.set(date, []);
+        }
+        hrvByDate.get(date)!.push(sample.value);
+      });
+      
+      console.log(`📊 [StabilityDataFetcher] HRV samples grouped into ${hrvByDate.size} unique dates`);
+      
+      // Calculate median HRV for each night
+      let hrvNightsCount = 0;
+      hrvByDate.forEach((values, date) => {
         if (!nightsMap.has(date)) {
           nightsMap.set(date, { date });
         }
         const night = nightsMap.get(date)!;
-        night.hrv = sample.value;
+        // Calculate median HRV for the night
+        const sortedValues = values.filter(v => v > 0).sort((a, b) => a - b);
+        if (sortedValues.length > 0) {
+          const medianIndex = Math.floor(sortedValues.length / 2);
+          night.hrv = sortedValues.length % 2 === 0
+            ? (sortedValues[medianIndex - 1] + sortedValues[medianIndex]) / 2
+            : sortedValues[medianIndex];
+          hrvNightsCount++;
+          if (hrvNightsCount <= 5) { // Log first 5 nights
+            console.log(`📊 [StabilityDataFetcher] Night ${date}: HRV median = ${night.hrv.toFixed(1)}ms (from ${sortedValues.length} samples)`);
+          }
+        } else {
+          night.hrv = 0;
+        }
       });
+      
+      console.log(`✅ [StabilityDataFetcher] Processed HRV data: ${hrvNightsCount} nights with HRV values out of ${hrvByDate.size} dates`);
 
       // Process RHR data
       rhrData.forEach(sample => {
@@ -100,7 +185,7 @@ export class StabilityDataFetcher {
       });
 
       // Convert to array and fill missing values
-      return Array.from(nightsMap.values()).map(night => ({
+      const nights = Array.from(nightsMap.values()).map(night => ({
         date: night.date!,
         hrv: night.hrv || 0,
         rhr: night.rhr || 0,
@@ -112,6 +197,15 @@ export class StabilityDataFetcher {
         isIllnessSuspect: false, // Will be calculated later
         weight: 1.0,
       }));
+      
+      const nightsWithHRV = nights.filter(n => n.hrv > 0).length;
+      console.log(`✅ [StabilityDataFetcher] Created ${nights.length} night records, ${nightsWithHRV} with HRV > 0`);
+      if (nightsWithHRV > 0) {
+        const hrvValues = nights.filter(n => n.hrv > 0).map(n => n.hrv);
+        console.log(`📊 [StabilityDataFetcher] HRV value range in nights: ${Math.min(...hrvValues).toFixed(1)}-${Math.max(...hrvValues).toFixed(1)} ms`);
+      }
+      
+      return nights;
     } catch (error) {
       console.error('Error fetching night data:', error);
       return [];
@@ -120,37 +214,70 @@ export class StabilityDataFetcher {
 
   /**
    * Fetch HRV data (SDNN) from HealthKit
+   * Uses the same method as stress score (getHeartRateVariabilitySamples) with proper initialization
    */
   private static async fetchHRVData(startDate: Date, endDate: Date): Promise<any[]> {
     try {
+      console.log(`📊 [StabilityDataFetcher] Fetching HRV data from ${startDate.toISOString()} to ${endDate.toISOString()}`);
+      
+      // Ensure HealthKit is initialized - same as getHeartRateVariability()
+      // Initialize will check internally if already initialized, so safe to call
+      const { HEALTH_PERMISSIONS } = require('../constants/healthConstants');
+      console.log('🔄 [StabilityDataFetcher] Ensuring HealthKit is initialized before fetching HRV...');
+      await this.healthKit.initialize(HEALTH_PERMISSIONS);
+      console.log('✅ [StabilityDataFetcher] HealthKit initialization completed');
+      // Small delay to ensure permission dialog has time to appear if needed
+      await new Promise<void>(resolve => setTimeout(resolve, 500));
+      
       const options = {
         startDate: startDate.toISOString(),
         endDate: endDate.toISOString(),
         limit: 1000,
       };
 
-      return new Promise((resolve, reject) => {
+      return new Promise((resolve) => {
+        // Use getHeartRateVariabilitySamples - same method as stress score
         this.healthKit.getHeartRateVariabilitySamples(options, (error: string, results: any[]) => {
           if (error) {
-            console.warn('HRV data fetch error:', error);
+            console.warn('⚠️ [StabilityDataFetcher] HRV data fetch error:', error);
             resolve([]);
             return;
           }
           
-          // Filter for SDNN samples and aggregate by night
-          const sdnnSamples = results
-            .filter(sample => sample.valueType === 'HKQuantityTypeIdentifierHeartRateVariabilitySDNN')
-            .map(sample => ({
+          if (!results || results.length === 0) {
+            console.warn('⚠️ [StabilityDataFetcher] No HRV samples found in date range');
+            resolve([]);
+            return;
+          }
+          
+          console.log(`📊 [StabilityDataFetcher] Retrieved ${results.length} HRV samples from HealthKit`);
+          
+          // Convert HRV values from seconds to milliseconds if needed (same as getHeartRateVariability)
+          const convertedSamples = results.map(sample => {
+            const rawValue = typeof sample.value === 'number' ? sample.value : parseFloat(sample.value) || 0;
+            // Convert from seconds to milliseconds if needed (same logic as convertHRVToMilliseconds)
+            const convertedValue = rawValue > 0 && rawValue < 1 ? rawValue * 1000 : rawValue;
+            return {
               startDate: sample.startDate,
               endDate: sample.endDate,
-              value: sample.value,
-            }));
-
-          resolve(sdnnSamples);
+              value: convertedValue, // Now in milliseconds
+              valueType: 'HKQuantityTypeIdentifierHeartRateVariabilitySDNN',
+            };
+          });
+          
+          console.log(`✅ [StabilityDataFetcher] Converted ${convertedSamples.length} HRV samples to milliseconds`);
+          if (convertedSamples.length > 0) {
+            const values = convertedSamples.map(s => s.value).filter(v => v > 0);
+            if (values.length > 0) {
+              console.log(`📊 [StabilityDataFetcher] HRV value range: ${Math.min(...values).toFixed(1)}-${Math.max(...values).toFixed(1)} ms`);
+            }
+          }
+          
+          resolve(convertedSamples);
         });
       });
     } catch (error) {
-      console.error('Error fetching HRV data:', error);
+      console.error('❌ [StabilityDataFetcher] Error fetching HRV data:', error);
       return [];
     }
   }

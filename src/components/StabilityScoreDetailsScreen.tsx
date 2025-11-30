@@ -182,9 +182,9 @@ const StabilityScoreDetailsScreen: React.FC<StabilityScoreDetailsScreenProps> = 
             </View>
           </View>
 
-          {/* Data Quality */}
+          {/* Input Data */}
           <View style={styles.section}>
-            <Text style={styles.sectionTitle}>Data Quality</Text>
+            <Text style={styles.sectionTitle}>Input Data</Text>
             <View style={styles.dataCard}>
               <View style={styles.dataRow}>
                 <Text style={styles.dataLabel}>30-Day Window</Text>
@@ -198,6 +198,76 @@ const StabilityScoreDetailsScreen: React.FC<StabilityScoreDetailsScreenProps> = 
                 <Text style={styles.dataLabel}>Missing Nights</Text>
                 <Text style={styles.dataValue}>{missingNights}</Text>
               </View>
+              {stabilityComponents?.data?.windowStats30d && (
+                <>
+                  <View style={styles.dataRow}>
+                    <Text style={styles.dataLabel}>HRV (30d median)</Text>
+                    <Text style={styles.dataValue}>
+                      {stabilityComponents.data.windowStats30d.hrvMedian > 0
+                        ? `${stabilityComponents.data.windowStats30d.hrvMedian.toFixed(1)} ms`
+                        : 'N/A'}
+                    </Text>
+                  </View>
+                  <View style={styles.dataRow}>
+                    <Text style={styles.dataLabel}>HRV (baseline mean)</Text>
+                    <Text style={styles.dataValue}>
+                      {stabilityComponents.data.personalBaselines?.hrvMean > 0
+                        ? `${stabilityComponents.data.personalBaselines.hrvMean.toFixed(1)} ms`
+                        : 'N/A'}
+                    </Text>
+                  </View>
+                  <View style={styles.dataRow}>
+                    <Text style={styles.dataLabel}>RHR (30d median)</Text>
+                    <Text style={styles.dataValue}>
+                      {stabilityComponents.data.windowStats30d.rhrMedian > 0
+                        ? `${stabilityComponents.data.windowStats30d.rhrMedian.toFixed(1)} bpm`
+                        : 'N/A'}
+                    </Text>
+                  </View>
+                  <View style={styles.dataRow}>
+                    <Text style={styles.dataLabel}>RHR (baseline mean)</Text>
+                    <Text style={styles.dataValue}>
+                      {stabilityComponents.data.personalBaselines?.rhrMean > 0
+                        ? `${stabilityComponents.data.personalBaselines.rhrMean.toFixed(1)} bpm`
+                        : 'N/A'}
+                    </Text>
+                  </View>
+                  <View style={styles.dataRow}>
+                    <Text style={styles.dataLabel}>Sleep Efficiency (30d median)</Text>
+                    <Text style={styles.dataValue}>
+                      {stabilityComponents.data.windowStats30d.seMedian > 0
+                        ? `${stabilityComponents.data.windowStats30d.seMedian.toFixed(1)}%`
+                        : 'N/A'}
+                    </Text>
+                  </View>
+                </>
+              )}
+              {stabilityComponents?.data?.nights30d && (
+                <>
+                  <View style={styles.dataRow}>
+                    <Text style={styles.dataLabel}>Nights with HRV data</Text>
+                    <Text style={styles.dataValue}>
+                      {stabilityComponents.data.nights30d.filter(n => n.hrv > 0).length} / {stabilityComponents.data.nights30d.length}
+                    </Text>
+                  </View>
+                  {stabilityComponents.data.nights30d.filter(n => n.hrv > 0).length > 0 && (
+                    <View style={styles.dataRow}>
+                      <Text style={styles.dataLabel}>Latest HRV</Text>
+                      <Text style={styles.dataValue}>
+                        {(() => {
+                          const nightsWithHRV = stabilityComponents.data.nights30d.filter(n => n.hrv > 0);
+                          if (nightsWithHRV.length > 0) {
+                            // Get the most recent night with HRV
+                            const latest = nightsWithHRV.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())[0];
+                            return `${latest.hrv.toFixed(1)} ms (${new Date(latest.date).toLocaleDateString()})`;
+                          }
+                          return 'N/A';
+                        })()}
+                      </Text>
+                    </View>
+                  )}
+                </>
+              )}
               <View style={styles.dataRow}>
                 <Text style={styles.dataLabel}>Last Updated</Text>
                 <Text style={styles.dataValue}>

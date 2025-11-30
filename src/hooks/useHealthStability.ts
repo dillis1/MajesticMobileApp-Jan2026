@@ -9,6 +9,7 @@ import {
 import { HealthStabilityService } from '../services/HealthStabilityService';
 import { StabilityDataFetcher } from '../services/StabilityDataFetcher';
 import { sampleDataService } from '../services/SampleDataService';
+import { useHealthDataFetch } from './useHealthDataFetch';
 
 export interface StabilityState {
   data: StabilityData | null;
@@ -83,12 +84,12 @@ export const useHealthStability = (): UseStabilityReturn => {
     setStabilityState(prev => ({ ...prev, loading: true, error: null }));
 
     try {
-      console.log('🔄 Fetching stability data...');
+      console.log('🔄 [useHealthStability] Fetching stability data from HealthKit...');
       
-      // Check if sample data is available
+      // First, check if sample data is explicitly loaded (for testing)
       const sampleState = sampleDataService.getStabilityState();
       if (sampleState.isStabilityLoaded && sampleState.stabilityData && sampleState.stabilityComponents) {
-        console.log('📊 Using stability sample data');
+        console.log('📊 [useHealthStability] Using stability sample data');
         
         if (!isMountedRef.current) return;
 
@@ -100,31 +101,41 @@ export const useHealthStability = (): UseStabilityReturn => {
           lastUpdated: new Date().toISOString(),
         }));
 
-        console.log('✅ Stability sample data loaded successfully');
-        console.log(`📊 Stability Score: ${sampleState.stabilityComponents.stabilityScore}, Band: ${sampleState.stabilityComponents.stabilityBand}`);
+        console.log('✅ [useHealthStability] Stability sample data loaded successfully');
+        console.log(`📊 [useHealthStability] Stability Score: ${sampleState.stabilityComponents.stabilityScore}, Band: ${sampleState.stabilityComponents.stabilityBand}`);
         return;
       }
       
-      // No sample data available - set empty state
-      console.log('⚠️ No stability sample data available');
+      // Try to fetch real data from HealthKit (same approach as stress score)
+      console.log('📊 [useHealthStability] Fetching real stability data from HealthKit...');
+      const stabilityData = await StabilityDataFetcher.fetchStabilityData();
+      
+      console.log(`✅ [useHealthStability] Fetched stability data: ${stabilityData.nights30d.length} nights (30d), ${stabilityData.nights90d.length} nights (90d)`);
+      console.log(`📊 [useHealthStability] HRV nights: ${stabilityData.nights30d.filter(n => n.hrv > 0).length} out of ${stabilityData.nights30d.length}`);
+      
+      // Calculate stability score from the fetched data
+      const stabilityComponents = HealthStabilityService.calculateStabilityScore(stabilityData);
+      
+      console.log(`✅ [useHealthStability] Calculated stability score: ${stabilityComponents.stabilityScore}, Band: ${stabilityComponents.stabilityBand}`);
+      console.log(`📊 [useHealthStability] HRV Variability: ${stabilityComponents.instabilityScores?.hrvVariability ?? 'N/A'}`);
       
       if (!isMountedRef.current) return;
 
       setStabilityState(prev => ({
         ...prev,
-        data: null,
-        components: null,
+        data: stabilityData,
+        components: stabilityComponents,
         loading: false,
         lastUpdated: new Date().toISOString(),
       }));
 
-      console.log('ℹ️ Stability data cleared - load sample data to view stability metrics');
+      console.log('✅ [useHealthStability] Stability data loaded and calculated successfully');
       
     } catch (error) {
       if (!isMountedRef.current) return;
 
       const errorMessage = error instanceof Error ? error.message : 'Failed to fetch stability data';
-      console.error('❌ Error fetching stability data:', errorMessage);
+      console.error('❌ [useHealthStability] Error fetching stability data:', errorMessage);
       
       setStabilityState(prev => ({
         ...prev,
@@ -219,37 +230,17 @@ export const useHealthStability = (): UseStabilityReturn => {
 /**
  * Hook for stability data only (without calculations)
  * Useful for components that need raw data
+ * 
+ * Migrated to use useHealthDataFetch for consistent data fetching patterns.
+ * This reduces code from ~35 lines to ~10 lines while maintaining the same API.
  */
 export const useStabilityData = () => {
-  const [data, setData] = useState<StabilityData | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const fetchData = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-
-    try {
-      const stabilityData = await StabilityDataFetcher.fetchStabilityData();
-      setData(stabilityData);
-    } catch (err) {
-      const errorMessage = err instanceof Error ? err.message : 'Failed to fetch stability data';
-      setError(errorMessage);
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    fetchData();
-  }, [fetchData]);
-
-  return {
-    data,
-    loading,
-    error,
-    refetch: fetchData,
-  };
+  return useHealthDataFetch<StabilityData>({
+    fetchFn: () => StabilityDataFetcher.fetchStabilityData(),
+    errorOptions: {
+      skipAuthErrors: true,
+    },
+  });
 };
 
 /**

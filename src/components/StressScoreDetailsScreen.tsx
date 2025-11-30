@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
@@ -12,6 +12,8 @@ import { HEALTH_COLORS } from '../constants/healthConstants';
 import Button from './ui/Button';
 import { ListSection, ListItem } from './ui/List';
 import { StressData } from '../services/StressService';
+import StressScoreChart from './StressScoreChart';
+import { StressScoreHistoryService, StressScoreHistoryEntry } from '../services/StressScoreHistoryService';
 
 interface StressScoreDetailsScreenProps {
   stressData: StressData;
@@ -27,6 +29,18 @@ const StressScoreDetailsScreen: React.FC<StressScoreDetailsScreenProps> = ({
   onClose,
 }) => {
   const { stressScore, heartRate, hrv, temperature, steps, isRealData } = stressData;
+  const [history, setHistory] = useState<StressScoreHistoryEntry[]>([]);
+
+  // Load history when screen becomes visible
+  useEffect(() => {
+    if (visible) {
+      const loadHistory = async () => {
+        const historyData = await StressScoreHistoryService.getHistoryForRange(30);
+        setHistory(historyData);
+      };
+      loadHistory();
+    }
+  }, [visible]);
 
   // Recreate the calculation steps for display
   const getStressCalculationBreakdown = () => {
@@ -123,6 +137,12 @@ const StressScoreDetailsScreen: React.FC<StressScoreDetailsScreenProps> = ({
               {getStressStatus(stressScore)}
             </Text>
             {getDataQualityBadge()}
+          </View>
+
+          {/* Stress Score Trend */}
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>Trend Over Time</Text>
+            <StressScoreChart history={history} showTrendline={true} />
           </View>
 
           {/* Input Data */}

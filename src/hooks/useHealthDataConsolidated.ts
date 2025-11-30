@@ -6,6 +6,7 @@ import HealthKitService from '../services/HealthKitBridge';
 import { HealthKitAuthorizationError } from '../services/HealthKitErrors';
 import { SleepScoreService } from '../services/SleepScoreService';
 import { StressService } from '../services/StressService';
+import { StressScoreHistoryService } from '../services/StressScoreHistoryService';
 import { HEALTH_PERMISSIONS } from '../constants/healthConstants';
 import HealthKitDataMapper from '../utils/HealthKitDataMapper';
 
@@ -472,6 +473,19 @@ export const useHealthDataConsolidated = (): UseHealthDataReturn => {
         stressScore: stressData.stressScore,
         stressBand: stressData.stressScore >= 80 ? 'high' : stressData.stressScore >= 60 ? 'medium' : 'low' as any,
       };
+
+      // Save stress score to history (only if we have real data and score > 0)
+      if (stressData.isRealData && stressData.stressScore > 0) {
+        StressScoreHistoryService.saveStressScore({
+          stressScore: stressData.stressScore,
+          heartRate: stressData.heartRate,
+          hrv: stressData.hrv,
+          temperature: stressData.temperature,
+          steps: stressData.steps,
+        }).catch(error => {
+          console.error('Failed to save stress score to history:', error);
+        });
+      }
 
       if (isMountedRef.current) {
         updateState({
