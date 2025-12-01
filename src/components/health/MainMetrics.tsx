@@ -293,7 +293,7 @@ const MainMetrics: React.FC<MainMetricsProps> = memo(({ recovery, strain, sleep,
           </TouchableOpacity>
         )}
 
-        {majesticAge !== null && chronologicalAge !== null && (
+        {chronologicalAge !== null && (
           <TouchableOpacity 
             style={styles.metricContainer}
             onPress={handleMajesticAgePress}
@@ -302,17 +302,23 @@ const MainMetrics: React.FC<MainMetricsProps> = memo(({ recovery, strain, sleep,
             <Animated.View style={{ transform: [{ scale: ringScale }] }}>
               <CircularMetric
                 title="Majestic Age"
-                value={majesticAge.toFixed(1)}
+                value={majesticAge !== null ? majesticAge.toFixed(1) : '...'}
                 unit="years"
                 icon="dna"
-                progress={Math.min(Math.max(majesticAge / chronologicalAge * 50, 0), 100)}
+                progress={majesticAge !== null ? Math.min(Math.max(majesticAge / chronologicalAge * 50, 0), 100) : 0}
                 color="majesticAge"
                 size={130}
               />
             </Animated.View>
-            <Text style={[styles.statusText, { color: getMajesticAgeColor(majesticAge, chronologicalAge) }]}>
-              {getMajesticAgeStatus(majesticAge, chronologicalAge)}
-            </Text>
+            {majesticAge !== null ? (
+              <Text style={[styles.statusText, { color: getMajesticAgeColor(majesticAge, chronologicalAge) }]}>
+                {getMajesticAgeStatus(majesticAge, chronologicalAge)}
+              </Text>
+            ) : (
+              <Text style={[styles.statusText, { color: HEALTH_COLORS.text.secondary }]}>
+                CALCULATING
+              </Text>
+            )}
           </TouchableOpacity>
         )}
       </ScrollView>

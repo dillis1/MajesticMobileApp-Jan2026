@@ -57,6 +57,12 @@ const StabilityScoreDetailsScreen: React.FC<StabilityScoreDetailsScreenProps> = 
         stabilityScore,
         hrvVariability: instabilityScores?.hrvVariability,
         rhrVariability: instabilityScores?.rhrVariability,
+        hasData: !!stabilityComponents.data,
+        hasWindowStats30d: !!stabilityComponents.data?.windowStats30d,
+        windowStats30d: stabilityComponents.data?.windowStats30d,
+        hasNights30d: !!stabilityComponents.data?.nights30d,
+        nights30dLength: stabilityComponents.data?.nights30d?.length,
+        hasPersonalBaselines: !!stabilityComponents.data?.personalBaselines,
       });
     }
   }, [stabilityComponents, instabilityScores, status, validNights30d, stabilityScore]);
@@ -163,6 +169,69 @@ const StabilityScoreDetailsScreen: React.FC<StabilityScoreDetailsScreenProps> = 
             </Text>
           </View>
 
+          {/* Contributing Factors */}
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>Contributing Factors</Text>
+            <ListSection>
+              <ListItem
+                label="HRV (22% weight)"
+                value={
+                  stabilityComponents?.data?.windowStats30d?.hrvMedian > 0
+                    ? `${stabilityComponents.data.windowStats30d.hrvMedian.toFixed(1)} ± ${stabilityComponents.data.windowStats30d.hrvSD.toFixed(1)} ms`
+                    : 'N/A'
+                }
+              />
+              <ListItem
+                label="RHR (18% weight)"
+                value={
+                  stabilityComponents?.data?.windowStats30d?.rhrMedian > 0
+                    ? `${stabilityComponents.data.windowStats30d.rhrMedian.toFixed(1)} ± ${stabilityComponents.data.windowStats30d.rhrSD.toFixed(1)} bpm`
+                    : 'N/A'
+                }
+              />
+              <ListItem
+                label="Sleep Efficiency (14% weight)"
+                value={
+                  stabilityComponents?.data?.windowStats30d?.seMean != null && stabilityComponents.data.windowStats30d.seMean > 0
+                    ? `${stabilityComponents.data.windowStats30d.seMean.toFixed(1)} ± ${stabilityComponents.data.windowStats30d.seSD.toFixed(1)}%`
+                    : 'N/A'
+                }
+              />
+              <ListItem
+                label="Sleep Timing Variability (14% weight)"
+                value={
+                  stabilityComponents?.data?.windowStats30d?.sleepTimingVariability != null
+                    ? `${stabilityComponents.data.windowStats30d.sleepTimingVariability.toFixed(0)} min`
+                    : 'N/A'
+                }
+              />
+              <ListItem
+                label="Week-to-Week Swing (10% weight)"
+                value={
+                  stabilityComponents?.data?.windowStats30d?.weekToWeekSwing != null
+                    ? `${stabilityComponents.data.windowStats30d.weekToWeekSwing.toFixed(2)}`
+                    : 'N/A'
+                }
+              />
+              <ListItem
+                label="Out-of-Range Nights (12% weight)"
+                value={
+                  stabilityComponents?.data?.windowStats30d?.outOfRangeNights != null
+                    ? `${stabilityComponents.data.windowStats30d.outOfRangeNights} / ${stabilityComponents.data.windowStats30d.validNights || 0} nights`
+                    : 'N/A'
+                }
+              />
+              <ListItem
+                label="Multi-Signal Disruptions (10% weight)"
+                value={
+                  stabilityComponents?.data?.windowStats30d?.multiSignalDisruptions != null
+                    ? `${stabilityComponents.data.windowStats30d.multiSignalDisruptions} / ${stabilityComponents.data.windowStats30d.validNights || 0} nights`
+                    : 'N/A'
+                }
+              />
+            </ListSection>
+          </View>
+
           {/* Status Information */}
           <View style={styles.section}>
             <Text style={styles.sectionTitle}>Status</Text>
@@ -233,10 +302,10 @@ const StabilityScoreDetailsScreen: React.FC<StabilityScoreDetailsScreenProps> = 
                     </Text>
                   </View>
                   <View style={styles.dataRow}>
-                    <Text style={styles.dataLabel}>Sleep Efficiency (30d median)</Text>
+                    <Text style={styles.dataLabel}>Sleep Efficiency (30d mean)</Text>
                     <Text style={styles.dataValue}>
-                      {stabilityComponents.data.windowStats30d.seMedian > 0
-                        ? `${stabilityComponents.data.windowStats30d.seMedian.toFixed(1)}%`
+                      {stabilityComponents.data.windowStats30d.seMean != null && stabilityComponents.data.windowStats30d.seMean > 0
+                        ? `${stabilityComponents.data.windowStats30d.seMean.toFixed(1)}%`
                         : 'N/A'}
                     </Text>
                   </View>
@@ -290,41 +359,6 @@ const StabilityScoreDetailsScreen: React.FC<StabilityScoreDetailsScreenProps> = 
                 <Text style={styles.trendValue}>{trend90dIndicator}</Text>
               </View>
             </View>
-          </View>
-
-          {/* Contributing Factors */}
-          <View style={styles.section}>
-            <Text style={styles.sectionTitle}>Contributing Factors</Text>
-            <ListSection>
-              <ListItem
-                label="HRV Variability"
-                value={formatInstabilityValue(instabilityScores?.hrvVariability, 0.22)}
-              />
-              <ListItem
-                label="RHR Variability"
-                value={formatInstabilityValue(instabilityScores?.rhrVariability, 0.18)}
-              />
-              <ListItem
-                label="Sleep Efficiency Variability"
-                value={formatInstabilityValue(instabilityScores?.seVariability, 0.14)}
-              />
-              <ListItem
-                label="Sleep Timing Variability"
-                value={formatInstabilityValue(instabilityScores?.sleepTimingVariability, 0.14)}
-              />
-              <ListItem
-                label="Week-to-Week Swing"
-                value={formatInstabilityValue(instabilityScores?.weekToWeekSwing, 0.10)}
-              />
-              <ListItem
-                label="Out-of-Range Nights"
-                value={formatInstabilityValue(instabilityScores?.outOfRangeNights, 0.12)}
-              />
-              <ListItem
-                label="Multi-Signal Disruptions"
-                value={formatInstabilityValue(instabilityScores?.multiSignalDisruptions, 0.10)}
-              />
-            </ListSection>
           </View>
 
           {/* Calculation Breakdown */}

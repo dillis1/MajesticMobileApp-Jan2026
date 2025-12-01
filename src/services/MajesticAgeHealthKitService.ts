@@ -7,6 +7,8 @@ import {
   MajesticAgeData, 
   Sex 
 } from '../types/majesticAge';
+import { calculateSleepEfficiency } from '../utils/SleepEfficiencyCalculator';
+import { getSleepSamplesForNight, groupSleepSamplesIntoNights } from '../utils/SleepNightGrouper';
 
 export interface HealthKitMajesticData {
   // Nightly data collection
@@ -221,6 +223,7 @@ export class MajesticAgeHealthKitService {
   
   /**
    * Collect sleep data with detailed analysis
+   * Uses centralized night grouping for consistency
    */
   private async collectSleepData(startDate: Date, endDate: Date): Promise<{
     totalSleep: number;
@@ -231,10 +234,16 @@ export class MajesticAgeHealthKitService {
     isValid: boolean;
   }> {
     try {
-      // Get detailed sleep analysis
-      const sleepSamples = await this.getSleepAnalysisSamples(startDate, endDate);
+      // Get detailed sleep analysis - query a wider window to capture full sleep periods
+      // Extend query window to 32 hours to capture sleep periods that span midnight
+      const extendedStartDate = new Date(startDate);
+      extendedStartDate.setHours(extendedStartDate.getHours() - 8); // 8 hours before to capture previous evening's sleep
+      const extendedEndDate = new Date(endDate);
+      extendedEndDate.setHours(extendedEndDate.getHours() + 8); // 8 hours after to capture next morning's wake
       
-      if (sleepSamples.length === 0) {
+      const allSleepSamples = await this.getSleepAnalysisSamples(extendedStartDate, extendedEndDate);
+      
+      if (allSleepSamples.length === 0) {
         return {
           totalSleep: 0,
           efficiency: 0,
@@ -245,10 +254,32 @@ export class MajesticAgeHealthKitService {
         };
       }
       
-      // Parse sleep stages
-      const sleepAnalysis = this.parseSleepStages(sleepSamples);
+      // Group sleep samples into nights using centralized logic
+      const nightsMap = groupSleepSamplesIntoNights(allSleepSamples);
       
-      console.log(`✅ Sleep data: ${sleepAnalysis.totalSleep}h total, ${sleepAnalysis.efficiency}% efficiency`);
+      // Find the night that belongs to the target date (date of startDate)
+      const targetDate = startDate.toISOString().split('T')[0];
+      const nightForDate = nightsMap.get(targetDate);
+      
+      // If no night found for this date, try the night samples directly
+      const sleepSamplesToProcess = nightForDate?.samples || 
+        getSleepSamplesForNight(allSleepSamples, targetDate);
+      
+      if (sleepSamplesToProcess.length === 0) {
+        return {
+          totalSleep: 0,
+          efficiency: 0,
+          onset: '00:00:00',
+          wake: '00:00:00',
+          timeInBed: 0,
+          isValid: false,
+        };
+      }
+      
+      // Parse sleep stages using centralized calculator
+      const sleepAnalysis = this.parseSleepStages(sleepSamplesToProcess);
+      
+      console.log(`✅ Sleep data for ${targetDate}: ${sleepAnalysis.totalSleep}h total, ${sleepAnalysis.efficiency}% efficiency (${sleepSamplesToProcess.length} samples)`);
       
       return {
         totalSleep: sleepAnalysis.totalSleep,
@@ -313,41 +344,71 @@ export class MajesticAgeHealthKitService {
   
   /**
    * Get all HRV samples in the date range
-   * Uses getHeartRateVariabilitySamples with the same initialization pattern as getHeartRateVariability()
+   * Uses getHeartRateVariabilitySamples with the same initialization pattern as StabilityDataFetcher
    */
   private async getAllHRVSamples(startDate: Date, endDate: Date): Promise<any[]> {
-    return new Promise((resolve) => {
-      // Ensure HealthKit is initialized (getHeartRateVariabilitySamples handles this)
+    try {
+      // Ensure HealthKit is initialized - same as StabilityDataFetcher
+      const { HEALTH_PERMISSIONS } = require('../constants/healthConstants');
+      console.log('🔄 [MajesticAge] Ensuring HealthKit is initialized before fetching HRV...');
+      await HealthKitService.initialize(HEALTH_PERMISSIONS);
+      console.log('✅ [MajesticAge] HealthKit initialization completed');
+      // Small delay to ensure permission dialog has time to appear if needed
+      await new Promise<void>(resolve => setTimeout(resolve, 500));
+      
       const options = {
         startDate: startDate.toISOString(),
         endDate: endDate.toISOString(),
+        limit: 1000,
       };
       
       console.log(`📊 [MajesticAge] Fetching HRV samples for date range: ${options.startDate} to ${options.endDate}`);
       
-      HealthKitService.getHeartRateVariabilitySamples(options, (error: string, results: any[]) => {
-        if (error) {
-          console.log(`❌ [MajesticAge] HRV samples error:`, error);
-          resolve([]);
-          return;
-        }
-        
-        if (!results || results.length === 0) {
-          console.log(`⚠️ [MajesticAge] No HRV samples found for date range ${startDate.toISOString()} to ${endDate.toISOString()}`);
-          resolve([]);
-          return;
-        }
-        
-        // Filter out invalid samples and ensure values are numbers
-        const validSamples = results.filter(sample => {
-          const value = typeof sample.value === 'number' ? sample.value : parseFloat(sample.value);
-          return !isNaN(value) && value > 0 && sample.startDate;
+      return new Promise((resolve) => {
+        HealthKitService.getHeartRateVariabilitySamples(options, (error: string, results: any[]) => {
+          if (error) {
+            console.log(`❌ [MajesticAge] HRV samples error:`, error);
+            resolve([]);
+            return;
+          }
+          
+          if (!results || results.length === 0) {
+            console.log(`⚠️ [MajesticAge] No HRV samples found for date range ${startDate.toISOString()} to ${endDate.toISOString()}`);
+            resolve([]);
+            return;
+          }
+          
+          console.log(`📊 [MajesticAge] Retrieved ${results.length} HRV samples from HealthKit`);
+          
+          // Convert HRV values from seconds to milliseconds if needed (same as StabilityDataFetcher)
+          const convertedSamples = results
+            .filter(sample => sample.startDate && sample.endDate)
+            .map(sample => {
+              const rawValue = typeof sample.value === 'number' ? sample.value : parseFloat(String(sample.value)) || 0;
+              // Convert from seconds to milliseconds if needed (same logic as StabilityDataFetcher)
+              // If value is less than 1, assume it's in seconds and convert to milliseconds
+              const convertedValue = rawValue > 0 && rawValue < 1 ? rawValue * 1000 : rawValue;
+              return {
+                startDate: sample.startDate,
+                endDate: sample.endDate,
+                value: convertedValue, // Now in milliseconds
+              };
+            })
+            .filter(sample => sample.value > 0); // Filter out invalid/zero values
+          
+          console.log(`✅ [MajesticAge] Converted ${convertedSamples.length} HRV samples to milliseconds (from ${results.length} total samples)`);
+          if (convertedSamples.length > 0) {
+            const values = convertedSamples.map(s => s.value);
+            console.log(`📊 [MajesticAge] HRV value range: ${Math.min(...values).toFixed(1)}-${Math.max(...values).toFixed(1)} ms`);
+          }
+          
+          resolve(convertedSamples);
         });
-        
-        console.log(`✅ [MajesticAge] Retrieved ${validSamples.length} valid HRV samples from HealthKit (${results.length} total samples)`);
-        resolve(validSamples);
       });
-    });
+    } catch (error) {
+      console.error('❌ [MajesticAge] Error fetching HRV data:', error);
+      return [];
+    }
   }
 
   /**
@@ -514,7 +575,7 @@ export class MajesticAgeHealthKitService {
   
   /**
    * Parse sleep stages from HealthKit samples
-   * Uses the same calculation logic as getDetailedSleepData() in HealthKitBridge
+   * Uses centralized sleep efficiency calculation for consistency
    */
   private parseSleepStages(samples: any[]): {
     totalSleep: number;
@@ -523,144 +584,44 @@ export class MajesticAgeHealthKitService {
     wake: string;
     timeInBed: number;
   } {
-    let coreSleep = 0;
-    let asleepSleep = 0; // Track ASLEEP separately (same as getDetailedSleepData)
-    let deepSleep = 0;
-    let remSleep = 0;
-    let awakeTime = 0;
-    let timeInBed = 0;
-    
-    if (samples && samples.length > 0) {
-      // Sort samples by start time
-      const sortedSamples = samples.sort((a, b) => 
-        new Date(a.startDate).getTime() - new Date(b.startDate).getTime()
-      );
+    try {
+      const result = calculateSleepEfficiency(samples);
       
-      // HealthKit returns only these exact 6 sleep stage values:
-      // 'INBED', 'AWAKE', 'CORE', 'ASLEEP', 'DEEP', 'REM'
-      // Note: 'ASLEEP' and 'CORE' are different values in Health app
-      const normalizeSleepValue = (value: number | string): number | null => {
-        if (typeof value === 'number') {
-          return value;
-        }
-
-        const normalized = value.toString().toUpperCase();
-
-        switch (normalized) {
-          case 'INBED':
-            return 0;
-          case 'AWAKE':
-            return 2;
-          case 'CORE':
-            return 3;
-          case 'ASLEEP':
-            return 1; // Unspecified asleep (separate from CORE)
-          case 'DEEP':
-            return 4;
-          case 'REM':
-            return 5;
-          default:
-            // Unknown value - log warning and ignore
-            console.warn(`Unknown sleep stage value: ${value}`);
-            return null;
-        }
-      };
-
-      // Parse each sleep stage (same logic as HealthKitBridge.parseSleepStages)
-      sortedSamples.forEach((sample: any) => {
-        const start = new Date(sample.startDate);
-        const end = new Date(sample.endDate);
-        const duration = (end.getTime() - start.getTime()) / (1000 * 60 * 60); // Convert to hours
-        
-        /**
-         * Sleep stage values - only these 6 exact values from HealthKit:
-         * 0 = InBed ('INBED')
-         * 1 = Asleep ('ASLEEP') - unspecified sleep, separate from CORE
-         * 2 = Awake ('AWAKE')
-         * 3 = Core Sleep ('CORE')
-         * 4 = Deep Sleep ('DEEP')
-         * 5 = REM Sleep ('REM')
-         *
-         * Note: 'ASLEEP' and 'CORE' are different values in Health app.
-         * Both count toward total sleep, but are tracked separately to match
-         * the same calculation as getDetailedSleepData().
-         */
-        const stageValue = normalizeSleepValue(sample.value);
-
-        // Ignore unknown values
-        if (stageValue === null) {
-          return;
-        }
-
-        switch (stageValue) {
-          case 0: // In Bed ('INBED')
-            timeInBed += duration;
-            break;
-          case 2: // Awake ('AWAKE')
-            awakeTime += duration;
-            break;
-          case 3: // Core Sleep ('CORE')
-            coreSleep += duration;
-            break;
-          case 1: // ASLEEP (unspecified) - track separately like getDetailedSleepData
-            asleepSleep += duration;
-            break;
-          case 4: // Deep Sleep ('DEEP')
-            deepSleep += duration;
-            break;
-          case 5: // REM Sleep ('REM')
-            remSleep += duration;
-            break;
-        }
+      // Log detailed sleep efficiency calculation
+      console.log('📊 [MajesticAge] Sleep Efficiency Calculation Details:', {
+        sleepStages: {
+          coreSleep: `${result.coreSleep.toFixed(2)}h`,
+          asleepSleep: `${result.asleepSleep.toFixed(2)}h`,
+          deepSleep: `${result.deepSleep.toFixed(2)}h`,
+          remSleep: `${result.remSleep.toFixed(2)}h`,
+          awakeTime: `${result.awakeTime.toFixed(2)}h`,
+          timeInBed: `${(result.timeInBed / 60).toFixed(2)}h`,
+        },
+        calculation: {
+          totalSleep: `${result.totalSleep.toFixed(2)}h`,
+          formula: `(totalSleep / timeInBed) * 100`,
+          efficiency: `${result.efficiency.toFixed(2)}%`,
+        },
+        sampleCount: samples.length,
       });
+      
+      return {
+        totalSleep: result.totalSleep,
+        efficiency: result.efficiency,
+        onset: result.sleepOnset,
+        wake: result.sleepWake,
+        timeInBed: result.timeInBed,
+      };
+    } catch (error) {
+      console.error('Error parsing sleep stages:', error);
+      return {
+        totalSleep: 0,
+        efficiency: 0,
+        onset: '00:00:00',
+        wake: '00:00:00',
+        timeInBed: 0,
+      };
     }
-    
-    // Calculate totalSleep the same way as getDetailedSleepData: coreSleep + asleepSleep + deepSleep + remSleep
-    const totalSleep = coreSleep + asleepSleep + deepSleep + remSleep;
-    const efficiency = timeInBed > 0 ? (totalSleep / timeInBed) * 100 : 0;
-    
-    // Log detailed sleep efficiency calculation
-    console.log('📊 [MajesticAge] Sleep Efficiency Calculation Details:', {
-      sleepStages: {
-        coreSleep: `${coreSleep.toFixed(2)}h`,
-        asleepSleep: `${asleepSleep.toFixed(2)}h`,
-        deepSleep: `${deepSleep.toFixed(2)}h`,
-        remSleep: `${remSleep.toFixed(2)}h`,
-        awakeTime: `${awakeTime.toFixed(2)}h`,
-        timeInBed: `${timeInBed.toFixed(2)}h`,
-      },
-      calculation: {
-        totalSleep: `${totalSleep.toFixed(2)}h`,
-        formula: `(totalSleep / timeInBed) * 100`,
-        efficiency: `${efficiency.toFixed(2)}%`,
-      },
-      sampleCount: samples.length,
-    });
-    
-    // Get sleep onset and wake times
-    const onset = samples.length > 0 ? 
-      new Date(samples[0].startDate).toLocaleTimeString('en-US', { 
-        hour12: false, 
-        hour: '2-digit', 
-        minute: '2-digit', 
-        second: '2-digit' 
-      }) : '00:00:00';
-    
-    const wake = samples.length > 0 ? 
-      new Date(samples[samples.length - 1].endDate).toLocaleTimeString('en-US', { 
-        hour12: false, 
-        hour: '2-digit', 
-        minute: '2-digit', 
-        second: '2-digit' 
-      }) : '00:00:00';
-    
-    return {
-      totalSleep: Math.round(totalSleep * 10) / 10,
-      efficiency: Math.round(efficiency * 10) / 10,
-      onset,
-      wake,
-      timeInBed: Math.round(timeInBed * 60), // Convert to minutes
-    };
   }
   
   /**

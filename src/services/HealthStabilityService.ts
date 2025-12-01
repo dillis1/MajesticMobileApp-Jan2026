@@ -31,9 +31,13 @@ export class HealthStabilityService {
    */
   static calculateStabilityScore(data: StabilityData): StabilityScoreComponents {
     try {
-      // Calculate window statistics for both 30d and 90d
-      const stats30d = this.calculateWindowStats(data.nights30d, 30);
-      const stats90d = this.calculateWindowStats(data.nights90d, 90);
+      // Calculate window statistics for both 30d and 90d (pass baselines for fallback)
+      const stats30d = this.calculateWindowStats(data.nights30d, 30, data.personalBaselines);
+      const stats90d = this.calculateWindowStats(data.nights90d, 90, data.personalBaselines);
+
+      // Store the calculated stats back into StabilityData so components can access them
+      data.windowStats30d = stats30d as any;
+      data.windowStats90d = stats90d as any;
 
       // Calculate instability scores
       const instabilityScores = this.calculateInstabilityScores(stats30d, data.personalBaselines);
@@ -80,12 +84,45 @@ export class HealthStabilityService {
   /**
    * Calculate robust window statistics using MAD-based approach
    */
-  private static calculateWindowStats(nights: StabilityNightData[], windowDays: number): StabilityWindowStats {
+  private static calculateWindowStats(nights: StabilityNightData[], windowDays: number, personalBaselines?: StabilityData['personalBaselines']): StabilityWindowStats {
     const validNights = nights.filter(night => night.timeInBed >= this.config.minTimeInBed);
     const missingNights = windowDays - validNights.length;
 
     if (validNights.length === 0) {
-      return this.createEmptyWindowStats(windowDays, missingNights);
+      // If no valid nights, create empty stats but allow fallback to baselines
+      const emptyStats = this.createEmptyWindowStats(windowDays, missingNights);
+      
+      // Fallback: Use baseline values if available (for HRV display when nights are empty)
+      if (personalBaselines && personalBaselines.hrvMean > 0) {
+        console.log(`📊 [HealthStabilityService] No valid nights, using baseline HRV as fallback: ${personalBaselines.hrvMean.toFixed(1)}ms`);
+        emptyStats.hrvMedian = personalBaselines.hrvMean; // Use mean as median approximation
+        emptyStats.hrvSD = personalBaselines.hrvSD;
+        // Calculate MAD approximation from SD (MAD ≈ 0.67 * SD for normal distribution)
+        emptyStats.hrvMAD = personalBaselines.hrvSD * 0.67;
+      }
+      
+      if (personalBaselines && personalBaselines.rhrMean > 0) {
+        console.log(`📊 [HealthStabilityService] No valid nights, using baseline RHR as fallback: ${personalBaselines.rhrMean.toFixed(1)}bpm`);
+        emptyStats.rhrMedian = personalBaselines.rhrMean;
+        emptyStats.rhrSD = personalBaselines.rhrSD;
+        emptyStats.rhrMAD = personalBaselines.rhrSD * 0.67;
+      } else {
+        console.warn(`⚠️ [HealthStabilityService] No valid nights AND no RHR baseline (rhrMean=${personalBaselines?.rhrMean || 0})`);
+      }
+      
+      if (personalBaselines && personalBaselines.seMean > 0) {
+        // Cap SE at 100% (efficiency can't be > 100%)
+        const cappedSE = Math.min(100, personalBaselines.seMean);
+        console.log(`📊 [HealthStabilityService] No valid nights, using baseline SE as fallback: ${cappedSE.toFixed(1)}% (original: ${personalBaselines.seMean.toFixed(1)}%)`);
+        emptyStats.seMedian = cappedSE;
+        emptyStats.seMean = cappedSE; // Use same value for mean as median for consistency
+        emptyStats.seSD = personalBaselines.seSD;
+        emptyStats.seMAD = personalBaselines.seSD * 0.67;
+      } else {
+        console.warn(`⚠️ [HealthStabilityService] No valid nights AND no SE baseline (seMean=${personalBaselines?.seMean || 0})`);
+      }
+      
+      return emptyStats;
     }
 
     // Extract metrics arrays
@@ -114,8 +151,8 @@ export class HealthStabilityService {
     // Calculate sleep timing variability (STV)
     const sleepTimingVariability = this.calculateSleepTimingVariability(onsetTimes, wakeTimes);
 
-    // Calculate week-to-week swing
-    const weekToWeekSwing = this.calculateWeekToWeekSwing(hrvValues, rhrValues);
+    // Calculate week-to-week swing (pass nights array for proper date-based grouping)
+    const weekToWeekSwing = this.calculateWeekToWeekSwing(validNights);
 
     // Calculate out-of-range metrics
     const { outOfRangeNights, multiSignalDisruptions } = this.calculateOutOfRangeMetrics(
@@ -128,6 +165,11 @@ export class HealthStabilityService {
     const orr30 = outOfRangeNights / validNights.length;
     const msd30 = multiSignalDisruptions / validNights.length;
 
+    // Calculate mean for sleep efficiency (for consistency with Majestic Age)
+    const seMean = seValues.length > 0 
+      ? seValues.reduce((sum, val) => sum + val, 0) / seValues.length 
+      : 0;
+
     return {
       windowDays,
       validNights: validNights.length,
@@ -139,6 +181,7 @@ export class HealthStabilityService {
       rhrMAD: rhrStats.mad,
       rhrSD: rhrStats.sd,
       seMedian: seStats.median,
+      seMean: seMean, // Added for consistency with Majestic Age
       seMAD: seStats.mad,
       seSD: seStats.sd,
       sleepTimingVariability,
@@ -210,41 +253,144 @@ export class HealthStabilityService {
 
   /**
    * Calculate week-to-week swing (SD of weekly means)
+   * Groups nights by actual calendar weeks and calculates the standard deviation
+   * of weekly means for HRV and RHR to measure week-to-week variability
    */
-  private static calculateWeekToWeekSwing(hrvValues: number[], rhrValues: number[]): {
+  private static calculateWeekToWeekSwing(nights: StabilityNightData[]): {
     hrvSD: number;
     rhrSD: number;
     average: number;
   } {
-    // Group values into weeks (assuming 7-day weeks)
-    const hrvWeeklyMeans = this.calculateWeeklyMeans(hrvValues);
-    const rhrWeeklyMeans = this.calculateWeeklyMeans(rhrValues);
+    if (!nights || nights.length === 0) {
+      return { hrvSD: 0, rhrSD: 0, average: 0 };
+    }
 
-    // Calculate SD of weekly means
-    const hrvSD = this.calculateStandardDeviation(hrvWeeklyMeans);
-    const rhrSD = this.calculateStandardDeviation(rhrWeeklyMeans);
+    // Sort nights by date (newest first, then reverse to oldest first)
+    const sortedNights = [...nights]
+      .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
+      .reverse();
+
+    // Group nights by calendar week (starting from Monday)
+    const weeksMap = new Map<string, StabilityNightData[]>();
+    
+    sortedNights.forEach(night => {
+      const date = new Date(night.date);
+      const weekKey = this.getWeekKey(date);
+      
+      if (!weeksMap.has(weekKey)) {
+        weeksMap.set(weekKey, []);
+      }
+      weeksMap.get(weekKey)!.push(night);
+    });
+
+    // Calculate weekly means for HRV and RHR
+    const hrvWeeklyMeans: number[] = [];
+    const rhrWeeklyMeans: number[] = [];
+    const weekDetails: Array<{ weekKey: string; hrvCount: number; rhrCount: number; nights: number }> = [];
+
+    weeksMap.forEach((weekNights, weekKey) => {
+      const hrvValues = weekNights.filter(n => n.hrv > 0).map(n => n.hrv);
+      const rhrValues = weekNights.filter(n => n.rhr > 0).map(n => n.rhr);
+
+      weekDetails.push({
+        weekKey,
+        hrvCount: hrvValues.length,
+        rhrCount: rhrValues.length,
+        nights: weekNights.length,
+      });
+
+      if (hrvValues.length > 0) {
+        const weeklyMean = hrvValues.reduce((sum, val) => sum + val, 0) / hrvValues.length;
+        hrvWeeklyMeans.push(weeklyMean);
+      }
+
+      if (rhrValues.length > 0) {
+        const weeklyMean = rhrValues.reduce((sum, val) => sum + val, 0) / rhrValues.length;
+        rhrWeeklyMeans.push(weeklyMean);
+      }
+    });
+
+    // Need at least 2 weeks with values to calculate SD
+    const hrvSD = hrvWeeklyMeans.length >= 2 ? this.calculateStandardDeviation(hrvWeeklyMeans) : 0;
+    const rhrSD = rhrWeeklyMeans.length >= 2 ? this.calculateStandardDeviation(rhrWeeklyMeans) : 0;
+
+    console.log(`📊 [HealthStabilityService] Week-to-week swing: ${weeksMap.size} calendar weeks analyzed`);
+    weeksMap.forEach((weekNights, weekKey) => {
+      const hrvValues = weekNights.filter(n => n.hrv > 0).map(n => n.hrv);
+      const rhrValues = weekNights.filter(n => n.rhr > 0).map(n => n.rhr);
+      const hrvMean = hrvValues.length > 0 
+        ? (hrvValues.reduce((sum, val) => sum + val, 0) / hrvValues.length).toFixed(1)
+        : 'N/A';
+      const rhrMean = rhrValues.length > 0
+        ? (rhrValues.reduce((sum, val) => sum + val, 0) / rhrValues.length).toFixed(1)
+        : 'N/A';
+      console.log(`   Week ${weekKey}: ${weekNights.length} nights, HRV: ${hrvValues.length} values (mean: ${hrvMean}ms), RHR: ${rhrValues.length} values (mean: ${rhrMean}bpm)`);
+    });
+    
+    console.log(`📊 [HealthStabilityService] Weekly means: HRV=${hrvWeeklyMeans.length} weeks, RHR=${rhrWeeklyMeans.length} weeks`);
+    
+    if (hrvWeeklyMeans.length >= 2) {
+      console.log(`📊 [HealthStabilityService] HRV weekly means: [${hrvWeeklyMeans.map(m => m.toFixed(1)).join(', ')}] ms, SD: ${hrvSD.toFixed(2)}`);
+    } else if (hrvWeeklyMeans.length === 1) {
+      console.warn(`⚠️ [HealthStabilityService] Only 1 week with HRV data - need at least 2 weeks to calculate week-to-week swing`);
+    }
+    
+    if (rhrWeeklyMeans.length >= 2) {
+      console.log(`📊 [HealthStabilityService] RHR weekly means: [${rhrWeeklyMeans.map(m => m.toFixed(1)).join(', ')}] bpm, SD: ${rhrSD.toFixed(2)}`);
+    } else if (rhrWeeklyMeans.length === 1) {
+      console.warn(`⚠️ [HealthStabilityService] Only 1 week with RHR data - need at least 2 weeks to calculate week-to-week swing`);
+    }
+    
+    if (weeksMap.size < 2) {
+      console.warn(`⚠️ [HealthStabilityService] Insufficient calendar weeks (${weeksMap.size}) - need at least 2 weeks of data`);
+    }
 
     return {
       hrvSD,
       rhrSD,
-      average: (hrvSD + rhrSD) / 2,
+      average: hrvWeeklyMeans.length >= 2 && rhrWeeklyMeans.length >= 2 
+        ? (hrvSD + rhrSD) / 2 
+        : hrvWeeklyMeans.length >= 2 
+          ? hrvSD 
+          : rhrWeeklyMeans.length >= 2 
+            ? rhrSD 
+            : 0,
     };
   }
 
   /**
-   * Calculate weekly means from daily values
+   * Get a week key for grouping nights by calendar week
+   * Week starts on Monday (ISO 8601 standard)
    */
-  private static calculateWeeklyMeans(values: number[]): number[] {
-    const weeklyMeans: number[] = [];
+  private static getWeekKey(date: Date): string {
+    // Create a copy to avoid mutating the original
+    const d = new Date(date);
+    d.setHours(0, 0, 0, 0);
     
-    for (let i = 0; i < values.length; i += 7) {
-      const weekValues = values.slice(i, i + 7);
-      if (weekValues.length > 0) {
-        weeklyMeans.push(weekValues.reduce((sum, val) => sum + val, 0) / weekValues.length);
-      }
-    }
+    // Get day of week (0 = Sunday, 1 = Monday, ..., 6 = Saturday)
+    const dayOfWeek = d.getDay();
     
-    return weeklyMeans;
+    // Calculate days to subtract to get to Monday (start of week)
+    // If Sunday (0), subtract 6 days to get to previous Monday
+    // Otherwise subtract (dayOfWeek - 1) to get to Monday
+    const daysToMonday = dayOfWeek === 0 ? 6 : dayOfWeek - 1;
+    d.setDate(d.getDate() - daysToMonday);
+    
+    // Return YYYY-WW format (year and week number)
+    const year = d.getFullYear();
+    const weekNumber = this.getWeekNumber(d);
+    return `${year}-W${weekNumber.toString().padStart(2, '0')}`;
+  }
+
+  /**
+   * Get ISO week number for a date
+   */
+  private static getWeekNumber(date: Date): number {
+    const d = new Date(date);
+    d.setHours(0, 0, 0, 0);
+    d.setDate(d.getDate() + 3 - (d.getDay() + 6) % 7);
+    const week1 = new Date(d.getFullYear(), 0, 4);
+    return 1 + Math.round(((d.getTime() - week1.getTime()) / 86400000 - 3 + (week1.getDay() + 6) % 7) / 7);
   }
 
   /**
@@ -464,6 +610,7 @@ export class HealthStabilityService {
       rhrMAD: 0,
       rhrSD: 0,
       seMedian: 0,
+      seMean: 0, // Added for consistency with Majestic Age
       seMAD: 0,
       seSD: 0,
       sleepTimingVariability: 0,

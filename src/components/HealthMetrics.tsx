@@ -200,15 +200,14 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
 
   // Auto-calculate Majestic Age on mount if not already calculated and profile is available
   useEffect(() => {
-    if (!majesticAge && !chronologicalAge && !majesticAgeLoading && !profileLoading) {
-      // Use profile data if available, otherwise skip auto-calculation
-      if (profileAge && profileSex) {
-        calculateMajesticAge(profileAge, profileSex).catch((error) => {
-          console.error('Failed to auto-calculate Majestic Age:', error);
-        });
-      }
+    // Only auto-calculate if we don't have majesticAgeData yet and profile is loaded
+    if (!majesticAgeData && !majesticAgeLoading && !profileLoading && profileAge && profileSex) {
+      console.log('🔄 Auto-calculating Majestic Age with profile data:', { age: profileAge, sex: profileSex });
+      calculateMajesticAge(profileAge, profileSex).catch((error) => {
+        console.error('Failed to auto-calculate Majestic Age:', error);
+      });
     }
-  }, [majesticAge, chronologicalAge, majesticAgeLoading, profileLoading, profileAge, profileSex, calculateMajesticAge]);
+  }, [majesticAgeData, majesticAgeLoading, profileLoading, profileAge, profileSex, calculateMajesticAge]);
 
   // Derived booleans to avoid accidentally rendering raw numbers as children
   const shouldShowFitnessCard =
@@ -266,7 +265,7 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
                 fitnessScore={enhancedMetrics?.fitnessScore}
                 trainingLoadMetrics={trainingLoadMetrics}
                 majesticAge={majesticAge}
-                chronologicalAge={chronologicalAge}
+                chronologicalAge={chronologicalAge || profileAge || null}
                 onStressPress={() => setShowStressDetails(true)}
                 onReadinessPress={() => setShowReadinessDetails(true)}
                 onSleepPress={() => setShowSleepDetails(true)}
@@ -372,11 +371,11 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
             ) : null}
           
           {/* Rank 6: Majestic Age / Pace of Aging */}
-            {majesticAge !== null && chronologicalAge !== null && (
+            {majesticAge !== null && (chronologicalAge || profileAge) && (
               <View style={styles.cardContainer}>
                 <MajesticAgeScoreCard 
                   majesticAge={majesticAge}
-                  chronologicalAge={chronologicalAge}
+                  chronologicalAge={chronologicalAge || profileAge || 0}
                   paceOfAging={paceOfAging}
                   isRealData={true}
                   onPress={() => setShowMajesticAgeDetails(true)}

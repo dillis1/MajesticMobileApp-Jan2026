@@ -6,6 +6,7 @@ import {
   HealthKitAuthorizationError,
   parseHealthKitError 
 } from './HealthKitErrors';
+import { calculateSleepEfficiency } from '../utils/SleepEfficiencyCalculator';
 
 // Try to get the native module directly
 const { AppleHealthKit } = NativeModules;
@@ -1103,6 +1104,7 @@ class HealthKitService {
 
   /**
    * Parse sleep stages from HealthKit sleep samples
+   * Uses centralized sleep efficiency calculation for consistency
    */
   private parseSleepStages(samples: HealthKitSample[]): SleepAnalysisResult {
     const result: SleepAnalysisResult = { ...DEFAULT_SLEEP_ANALYSIS };
@@ -1111,103 +1113,74 @@ class HealthKitService {
       return result;
     }
 
-      // Sort samples by start time
-    const sortedSamples = [...samples].sort((a, b) => 
-        new Date(a.startDate).getTime() - new Date(b.startDate).getTime()
-      );
+    // Use centralized sleep efficiency calculation
+    const sleepResult = calculateSleepEfficiency(samples);
 
-      // Get overall sleep start and end times
-      const startDateObj = new Date(sortedSamples[0].startDate);
-      const endDateObj = new Date(sortedSamples[sortedSamples.length - 1].endDate);
-
-    result.sleepStartTime = startDateObj.toLocaleTimeString('en-US', {
-        hour: '2-digit',
-        minute: '2-digit',
-        hour12: false
-      });
-    result.sleepEndTime = endDateObj.toLocaleTimeString('en-US', {
-        hour: '2-digit',
-        minute: '2-digit',
-        hour12: false
-      });
-    result.sleepStartDate = startDateObj.toISOString();
-    result.sleepEndDate = endDateObj.toISOString();
-
-      // Parse each sleep stage
-    sortedSamples.forEach((sample) => {
-        const start = new Date(sample.startDate);
-        const end = new Date(sample.endDate);
-      const duration = (end.getTime() - start.getTime()) / MS_PER_HOUR;
-
+    // Count awakenings separately (AWAKE samples)
+    let awakenings = 0;
+    samples.forEach((sample) => {
       const stageValue = this.normalizeSleepStageValue(sample.value);
-        if (stageValue === null) {
-        return; // Ignore unknown values
-        }
-
-        switch (stageValue) {
-        case SLEEP_STAGE_VALUES.INBED:
-          result.timeInBed += duration;
-            break;
-        case SLEEP_STAGE_VALUES.AWAKE:
-          result.awakeTime += duration;
-          result.awakenings++;
-            break;
-        case SLEEP_STAGE_VALUES.CORE:
-          result.coreSleep += duration;
-            break;
-        case SLEEP_STAGE_VALUES.ASLEEP:
-          result.asleepSleep += duration;
-            break;
-        case SLEEP_STAGE_VALUES.DEEP:
-          result.deepSleep += duration;
-            break;
-        case SLEEP_STAGE_VALUES.REM:
-          result.remSleep += duration;
-            break;
-        }
-      });
-
-    // Calculate sleep efficiency
-    const totalSleep = result.coreSleep + result.asleepSleep + result.deepSleep + result.remSleep;
-    result.sleepEfficiency = result.timeInBed > 0 ? (totalSleep / result.timeInBed) * 100 : 0;
-
-    // Log detailed sleep efficiency calculation
-    console.log('📊 [HealthKitBridge] Sleep Efficiency Calculation Details:', {
-      sleepStages: {
-        coreSleep: `${result.coreSleep.toFixed(2)}h`,
-        asleepSleep: `${result.asleepSleep.toFixed(2)}h`,
-        deepSleep: `${result.deepSleep.toFixed(2)}h`,
-        remSleep: `${result.remSleep.toFixed(2)}h`,
-        awakeTime: `${result.awakeTime.toFixed(2)}h`,
-        timeInBed: `${result.timeInBed.toFixed(2)}h`,
-      },
-      calculation: {
-        totalSleep: `${totalSleep.toFixed(2)}h`,
-        formula: `(totalSleep / timeInBed) * 100`,
-        efficiency: `${result.sleepEfficiency.toFixed(2)}%`,
-      },
-      sampleCount: samples.length,
-      sleepStartTime: result.sleepStartTime,
-      sleepEndTime: result.sleepEndTime,
+      if (stageValue === SLEEP_STAGE_VALUES.AWAKE) {
+        awakenings++;
+      }
     });
+
+    // Sort samples by start time for start/end time calculation
+    const sortedSamples = [...samples].sort((a, b) => 
+      new Date(a.startDate).getTime() - new Date(b.startDate).getTime()
+    );
+
+    const startDateObj = new Date(sortedSamples[0].startDate);
+    const endDateObj = new Date(sortedSamples[sortedSamples.length - 1].endDate);
 
     // Round all durations to nearest minute to preserve minute-level precision
     const roundToNearestMinute = (hours: number) => Math.round(hours * 60) / 60;
 
-    return {
-      coreSleep: roundToNearestMinute(result.coreSleep),
-      asleepSleep: roundToNearestMinute(result.asleepSleep),
-      deepSleep: roundToNearestMinute(result.deepSleep),
-      remSleep: roundToNearestMinute(result.remSleep),
-      awakeTime: roundToNearestMinute(result.awakeTime),
-      timeInBed: roundToNearestMinute(result.timeInBed),
-      sleepEfficiency: Math.round(result.sleepEfficiency * 10) / 10,
+    // Map centralized result to SleepAnalysisResult format
+    // Note: SleepAnalysisResult expects timeInBed in hours, but centralized function returns minutes
+    result.coreSleep = roundToNearestMinute(sleepResult.coreSleep);
+    result.asleepSleep = roundToNearestMinute(sleepResult.asleepSleep);
+    result.deepSleep = roundToNearestMinute(sleepResult.deepSleep);
+    result.remSleep = roundToNearestMinute(sleepResult.remSleep);
+    result.awakeTime = roundToNearestMinute(sleepResult.awakeTime);
+    result.timeInBed = roundToNearestMinute(sleepResult.timeInBed / 60); // Convert minutes to hours
+    result.sleepEfficiency = sleepResult.efficiency;
+    result.sleepStartTime = startDateObj.toLocaleTimeString('en-US', {
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false
+    });
+    result.sleepEndTime = endDateObj.toLocaleTimeString('en-US', {
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false
+    });
+    result.sleepStartDate = startDateObj.toISOString();
+    result.sleepEndDate = endDateObj.toISOString();
+    result.awakenings = awakenings;
+
+    // Log detailed sleep efficiency calculation
+    console.log('📊 [HealthKitBridge] Sleep Efficiency Calculation Details:', {
+      sleepStages: {
+        coreSleep: `${sleepResult.coreSleep.toFixed(2)}h`,
+        asleepSleep: `${sleepResult.asleepSleep.toFixed(2)}h`,
+        deepSleep: `${sleepResult.deepSleep.toFixed(2)}h`,
+        remSleep: `${sleepResult.remSleep.toFixed(2)}h`,
+        awakeTime: `${sleepResult.awakeTime.toFixed(2)}h`,
+        timeInBed: `${(sleepResult.timeInBed / 60).toFixed(2)}h`,
+      },
+      calculation: {
+        totalSleep: `${sleepResult.totalSleep.toFixed(2)}h`,
+        formula: `(totalSleep / timeInBed) * 100`,
+        efficiency: `${sleepResult.efficiency.toFixed(2)}%`,
+      },
+      sampleCount: samples.length,
       sleepStartTime: result.sleepStartTime,
       sleepEndTime: result.sleepEndTime,
-      sleepStartDate: result.sleepStartDate,
-      sleepEndDate: result.sleepEndDate,
       awakenings: result.awakenings,
-    };
+    });
+
+    return result;
   }
 
   /**

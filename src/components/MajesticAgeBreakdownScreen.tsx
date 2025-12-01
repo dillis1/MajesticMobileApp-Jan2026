@@ -277,8 +277,8 @@ const MajesticAgeBreakdownScreen: React.FC<MajesticAgeBreakdownScreenProps> = ({
                 value={
                   currentHRV != null && currentHRV > 0
                     ? `${currentHRV.toFixed(1)} ms (norm: ${formattedValues.hrvNorm} ms)`
-                    : baselines?.hrv28d != null && baselines.hrv28d > 0 && norms?.hrv?.mean != null
-                    ? `${formattedValues.hrvMedian} ms (norm: ${formattedValues.hrvNorm} ms)`
+                    : baselines?.hrv28d != null && baselines.hrv28d > 0
+                    ? `${formattedValues.hrvMedian} ms${norms?.hrv?.mean != null ? ` (norm: ${formattedValues.hrvNorm} ms)` : ''}`
                     : 'No data available'
                 }
               />
@@ -296,9 +296,9 @@ const MajesticAgeBreakdownScreen: React.FC<MajesticAgeBreakdownScreenProps> = ({
                 label="Sleep Efficiency"
                 value={
                   currentSleepEfficiency != null && currentSleepEfficiency > 0
-                    ? `${currentSleepEfficiency.toFixed(1)}% (norm: ${formattedValues.sleepEfficiencyNorm}%)`
-                    : baselines?.sleepEff28d != null && baselines.sleepEff28d > 0 && norms?.sleepEfficiency?.mean != null
-                    ? `${formattedValues.sleepEfficiencyMean}% (norm: ${formattedValues.sleepEfficiencyNorm}%)`
+                    ? `${currentSleepEfficiency.toFixed(1)}%${norms?.sleepEfficiency?.mean != null ? ` (norm: ${formattedValues.sleepEfficiencyNorm}%)` : ''}`
+                    : baselines?.sleepEff28d != null && baselines.sleepEff28d > 0
+                    ? `${formattedValues.sleepEfficiencyMean}%${norms?.sleepEfficiency?.mean != null ? ` (norm: ${formattedValues.sleepEfficiencyNorm}%)` : ''}`
                     : 'No data available'
                 }
               />
