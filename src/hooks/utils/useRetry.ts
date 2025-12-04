@@ -13,7 +13,6 @@ import { useCallback } from 'react';
  *     maxAttempts: 3,
  *     delay: 1000,
  *     backoff: true,
- *     onRetry: (attempt, error) => console.log(`Retry ${attempt}`),
  *   }
  * );
  */

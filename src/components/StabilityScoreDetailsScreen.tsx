@@ -46,26 +46,6 @@ const StabilityScoreDetailsScreen: React.FC<StabilityScoreDetailsScreenProps> = 
     lastCalculated = new Date().toISOString(),
   } = stabilityComponents || {};
 
-  // Debug logging to verify data
-  useEffect(() => {
-    if (stabilityComponents) {
-      console.log('📊 StabilityScoreDetailsScreen - Received data:', {
-        hasInstabilityScores: !!instabilityScores,
-        instabilityScores: instabilityScores,
-        status,
-        validNights30d,
-        stabilityScore,
-        hrvVariability: instabilityScores?.hrvVariability,
-        rhrVariability: instabilityScores?.rhrVariability,
-        hasData: !!stabilityComponents.data,
-        hasWindowStats30d: !!stabilityComponents.data?.windowStats30d,
-        windowStats30d: stabilityComponents.data?.windowStats30d,
-        hasNights30d: !!stabilityComponents.data?.nights30d,
-        nights30dLength: stabilityComponents.data?.nights30d?.length,
-        hasPersonalBaselines: !!stabilityComponents.data?.personalBaselines,
-      });
-    }
-  }, [stabilityComponents, instabilityScores, status, validNights30d, stabilityScore]);
 
   // Get band information
   const bandInfo = useMemo(() => {
@@ -477,7 +457,7 @@ const StabilityScoreDetailsScreen: React.FC<StabilityScoreDetailsScreenProps> = 
                 <View style={styles.calculationLeft}>
                   <Text style={styles.calculationLabel}>Out-of-Range Nights (12%)</Text>
                   <Text style={styles.calculationFormula}>
-                    min(ORR / 0.30, 1) where ORR = fraction of nights with |z| > 1.5
+                    min(ORR / 0.30, 1) where ORR = fraction of nights with |z| {'>'} 1.5
                   </Text>
                   <Text style={styles.calculationDetail}>
                     Fraction of nights with metrics outside normal range

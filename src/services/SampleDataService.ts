@@ -59,7 +59,6 @@ class SampleDataService {
 
   // Load sample data - this makes it available to the rest of the app
   loadSampleData(): void {
-    console.log('📊 SampleDataService: Loading sample data for app-wide use');
     this.state.isLoaded = true;
     
     // Generate HRV sample data
@@ -72,12 +71,10 @@ class SampleDataService {
       heartRate: heartRate
     };
     
-    console.log('✅ SampleDataService: HRV sample data loaded:', this.state.hrvData);
   }
 
   // Offload sample data - this removes it from app-wide use
   offloadSampleData(): void {
-    console.log('📊 SampleDataService: Offloading sample data');
     this.state.isLoaded = false;
     this.state.hrvData = null;
   }
@@ -95,7 +92,6 @@ class SampleDataService {
   // Force regenerate sample data (useful for testing different values)
   regenerateSampleData(): void {
     if (this.state.isLoaded) {
-      console.log('🔄 SampleDataService: Regenerating sample data');
       this.loadSampleData(); // This will overwrite existing data
     }
   }
@@ -104,18 +100,15 @@ class SampleDataService {
 
   // Load readiness sample data - this makes it available to the rest of the app
   loadReadinessData(): void {
-    console.log('📊 SampleDataService: Loading readiness sample data for app-wide use');
     this.state.isReadinessLoaded = true;
     
     // Generate readiness sample data
     this.state.readinessData = generateSampleReadinessData();
     
-    console.log('✅ SampleDataService: Readiness sample data loaded:', this.state.readinessData);
   }
 
   // Offload readiness sample data - this removes it from app-wide use
   offloadReadinessData(): void {
-    console.log('📊 SampleDataService: Offloading readiness sample data');
     this.state.isReadinessLoaded = false;
     this.state.readinessData = null;
   }
@@ -141,7 +134,6 @@ class SampleDataService {
   // Force regenerate readiness sample data (useful for testing different values)
   regenerateReadinessSampleData(): void {
     if (this.state.isReadinessLoaded) {
-      console.log('🔄 SampleDataService: Regenerating readiness sample data');
       this.loadReadinessData(); // This will overwrite existing data
     }
   }
@@ -150,20 +142,16 @@ class SampleDataService {
 
   // Load sleep score sample data - this makes it available to the rest of the app
   loadSleepScoreData(): void {
-    console.log('📊 SampleDataService: Loading sleep score sample data for app-wide use');
     this.state.isSleepScoreLoaded = true;
     
     // Generate sleep score sample data
     this.state.sleepScoreData = SleepScoreService.generateSampleSleepData();
     this.state.sleepScoreComponents = SleepScoreService.calculateSleepScore(this.state.sleepScoreData);
     
-    console.log('✅ SampleDataService: Sleep score sample data loaded:', this.state.sleepScoreData);
-    console.log('✅ SampleDataService: Sleep score components calculated:', this.state.sleepScoreComponents);
   }
 
   // Offload sleep score sample data - this removes it from app-wide use
   offloadSleepScoreData(): void {
-    console.log('📊 SampleDataService: Offloading sleep score sample data');
     this.state.isSleepScoreLoaded = false;
     this.state.sleepScoreData = null;
     this.state.sleepScoreComponents = null;
@@ -196,7 +184,6 @@ class SampleDataService {
   // Force regenerate sleep score sample data (useful for testing different values)
   regenerateSleepScoreSampleData(): void {
     if (this.state.isSleepScoreLoaded) {
-      console.log('🔄 SampleDataService: Regenerating sleep score sample data');
       this.loadSleepScoreData(); // This will overwrite existing data
     }
   }
@@ -205,18 +192,15 @@ class SampleDataService {
 
   // Load training load sample data - this makes it available to the rest of the app
   loadTrainingLoadData(): void {
-    console.log('📊 SampleDataService: Loading training load sample data for app-wide use');
     this.state.isTrainingLoadLoaded = true;
     
     // Generate training load sample data
     this.state.trainingLoadData = this.generateSampleTrainingLoadData();
     
-    console.log('✅ SampleDataService: Training load sample data loaded:', this.state.trainingLoadData);
   }
 
   // Offload training load sample data - this removes it from app-wide use
   offloadTrainingLoadData(): void {
-    console.log('📊 SampleDataService: Offloading training load sample data');
     this.state.isTrainingLoadLoaded = false;
     this.state.trainingLoadData = null;
   }
@@ -242,7 +226,6 @@ class SampleDataService {
   // Force regenerate training load sample data (useful for testing different values)
   regenerateTrainingLoadSampleData(): void {
     if (this.state.isTrainingLoadLoaded) {
-      console.log('🔄 SampleDataService: Regenerating training load sample data');
       this.loadTrainingLoadData(); // This will overwrite existing data
     }
   }
@@ -295,7 +278,6 @@ class SampleDataService {
 
   // Stability Data Methods
   async loadStabilityData(): Promise<void> {
-    console.log('📊 SampleDataService: Loading stability sample data for app-wide use');
     this.state.isStabilityLoaded = true;
     
     try {
@@ -306,7 +288,6 @@ class SampleDataService {
       this.state.stabilityData = stabilityData;
       this.state.stabilityComponents = stabilityComponents;
       
-      console.log('✅ Stability sample data loaded successfully');
     } catch (error) {
       console.error('❌ Error loading stability sample data:', error);
       this.state.isStabilityLoaded = false;
@@ -319,7 +300,6 @@ class SampleDataService {
       return;
     }
 
-    console.log('🔄 SampleDataService: Regenerating stability sample data');
     
     try {
       // Generate new stability sample data
@@ -329,14 +309,12 @@ class SampleDataService {
       this.state.stabilityData = stabilityData;
       this.state.stabilityComponents = stabilityComponents;
       
-      console.log('✅ Stability sample data regenerated successfully');
     } catch (error) {
       console.error('❌ Error regenerating stability sample data:', error);
     }
   }
 
   offloadStabilityData(): void {
-    console.log('📊 SampleDataService: Offloading stability sample data');
     this.state.isStabilityLoaded = false;
     this.state.stabilityData = null;
     this.state.stabilityComponents = null;
@@ -358,7 +336,6 @@ class SampleDataService {
 
   // Load fitness sample data - this makes it available to the rest of the app
   loadFitnessData(): void {
-    console.log('📊 SampleDataService: Loading fitness sample data for app-wide use');
     this.state.isFitnessLoaded = true;
     
     // Generate fitness sample data using FitnessService
@@ -368,12 +345,10 @@ class SampleDataService {
     
     this.state.fitnessData = FitnessService.calculateFitnessScore(vo2MaxSamples, userAge, userSex);
     
-    console.log('✅ SampleDataService: Fitness sample data loaded:', this.state.fitnessData);
   }
 
   // Offload fitness sample data - this removes it from app-wide use
   offloadFitnessData(): void {
-    console.log('📊 SampleDataService: Offloading fitness sample data');
     this.state.isFitnessLoaded = false;
     this.state.fitnessData = null;
   }
@@ -399,7 +374,6 @@ class SampleDataService {
   // Force regenerate fitness sample data (useful for testing different values)
   regenerateFitnessSampleData(): void {
     if (this.state.isFitnessLoaded) {
-      console.log('🔄 SampleDataService: Regenerating fitness sample data');
       this.loadFitnessData(); // This will overwrite existing data
     }
   }
@@ -530,16 +504,13 @@ class SampleDataService {
 
   // Load Majestic Age sample data
   loadMajesticAgeData(): void {
-    console.log('📊 SampleDataService: Loading Majestic Age sample data');
     this.state.majesticAgeData = this.generateMajesticAgeSampleData();
     this.state.isMajesticAgeLoaded = true;
     
-    console.log('✅ SampleDataService: Majestic Age sample data loaded:', this.state.majesticAgeData);
   }
 
   // Offload Majestic Age sample data
   offloadMajesticAgeData(): void {
-    console.log('📊 SampleDataService: Offloading Majestic Age sample data');
     this.state.isMajesticAgeLoaded = false;
     this.state.majesticAgeData = null;
   }
@@ -565,7 +536,6 @@ class SampleDataService {
   // Force regenerate Majestic Age sample data
   regenerateMajesticAgeSampleData(): void {
     if (this.state.isMajesticAgeLoaded) {
-      console.log('🔄 SampleDataService: Regenerating Majestic Age sample data');
       this.loadMajesticAgeData(); // This will overwrite existing data
     }
   }

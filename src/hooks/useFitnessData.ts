@@ -43,7 +43,6 @@ export const useFitnessData = () => {
       if (sampleDataService.shouldUseFitnessSampleData()) {
         const sampleFitnessData = sampleDataService.getFitnessSampleData();
         if (sampleFitnessData) {
-          console.log('📊 Using fitness sample data from SampleDataService');
           return { fitnessData: sampleFitnessData, isRealData: false };
         }
       }
@@ -54,7 +53,6 @@ export const useFitnessData = () => {
 
       try {
         const rawSamples = await HealthKitService.getVO2MaxSamples(90);
-        console.log('✅ REAL VO₂ max samples fetched successfully:', rawSamples.length);
         
         // Transform raw HealthKit samples to our format
         vo2MaxSamples = rawSamples.map((sample: any) => ({
@@ -69,19 +67,14 @@ export const useFitnessData = () => {
         );
         
         isRealData = vo2MaxSamples.length > 0;
-        console.log(`✅ Filtered to ${vo2MaxSamples.length} Apple Watch predicted samples`);
         
       } catch (error: unknown) {
         if (error instanceof HealthKitAuthorizationError) {
-          console.log('🔒 VO₂ max authorization not granted');
         } else if (error instanceof HealthKitNoDataError) {
-          console.log('📊 No VO₂ max data available');
         } else {
-          console.log('⚠️ Error fetching VO₂ max data:', error);
         }
         
         // No fallback data - only show data when sample data is loaded through settings
-        console.log('📊 No fitness data available - load sample data through settings to see fitness metrics');
         throw new Error('No fitness data available');
       }
 
@@ -95,14 +88,6 @@ export const useFitnessData = () => {
         userAge,
         userSex
       );
-
-      console.log('✅ Fitness score calculated:', {
-        score: fitnessData.components.fitnessScore,
-        band: fitnessData.components.fitnessBand,
-        status: fitnessData.components.status,
-        vo2Max: fitnessData.components.vo2MaxSmoothed,
-        samples: fitnessData.components.validSamples30d
-      });
 
       return { fitnessData, isRealData };
 
@@ -142,7 +127,6 @@ export const useFitnessData = () => {
   }, [calculateFitnessScore]);
 
   const refreshFitnessData = useCallback(() => {
-    console.log('🔄 Refreshing fitness data...');
     fetchFitnessData();
   }, [fetchFitnessData]);
 

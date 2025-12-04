@@ -186,7 +186,7 @@ const FitnessDetailsScreen: React.FC<FitnessDetailsScreenProps> = ({
               <View style={styles.calculationLeft}>
                 <Text style={styles.calculationLabel}>Outlier Removal</Text>
                 <Text style={styles.calculationFormula}>
-                  Remove samples > 2σ from 90d median
+                  Remove samples {'>'} 2σ from 90d median
                 </Text>
                 <Text style={styles.calculationDetail}>
                   Ensures robust statistics

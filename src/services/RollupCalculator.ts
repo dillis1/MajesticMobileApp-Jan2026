@@ -20,21 +20,16 @@ export class RollupCalculator {
   static calculateRollups(input: RollupCalculationInput): RollupCalculationResult {
     const { workoutHistory, currentDate, previousChronicLoad } = input;
 
-    console.log('🔄 [RollupCalculator] calculateRollups called');
-    console.log(`📊 [RollupCalculator] Input: ${workoutHistory.length} workouts, previousChronicLoad: ${previousChronicLoad || 'none'}`);
 
     // Sort workouts by date
     const sortedWorkouts = this.sortWorkoutsByDate(workoutHistory);
-    console.log(`📊 [RollupCalculator] Sorted ${sortedWorkouts.length} workouts by date`);
 
     // Log workouts with EPOC
     const workoutsWithEPOC = sortedWorkouts.filter(w => w.epoc && w.epoc > 0);
-    console.log(`📊 [RollupCalculator] Workouts with EPOC: ${workoutsWithEPOC.length}/${sortedWorkouts.length}`);
     if (workoutsWithEPOC.length > 0) {
       workoutsWithEPOC.forEach((w, i) => {
         const date = new Date(w.endDate);
         const daysAgo = Math.floor((Date.now() - date.getTime()) / (24 * 60 * 60 * 1000));
-        console.log(`   Workout ${i + 1}: ${w.type}, ${daysAgo} days ago, EPOC=${w.epoc?.toFixed(1) || 'N/A'}`);
       });
     }
 
@@ -43,7 +38,6 @@ export class RollupCalculator {
 
     // Calculate acute load (7-day rolling sum)
     const acuteLoad = this.calculateAcuteLoad(sortedWorkouts, currentTimestamp);
-    console.log(`📊 [RollupCalculator] Acute Load (7d): ${acuteLoad.toFixed(1)}`);
 
     // Calculate chronic load (28-day EWMA)
     const chronicLoad = this.calculateChronicLoad(
@@ -51,23 +45,19 @@ export class RollupCalculator {
       currentTimestamp,
       previousChronicLoad
     );
-    console.log(`📊 [RollupCalculator] Chronic Load (28d EWMA): ${chronicLoad.toFixed(1)}`);
 
     // Calculate load ratio
     const loadRatio = chronicLoad > 0 ? acuteLoad / chronicLoad : 0;
-    console.log(`📊 [RollupCalculator] Load Ratio: ${loadRatio.toFixed(2)} (Acute=${acuteLoad.toFixed(1)} / Chronic=${chronicLoad.toFixed(1)})`);
 
     // Get load ratio status
     const loadRatioStatus = this.getLoadRatioStatus(loadRatio);
 
     // Aggregate load focus
     const aggregatedLoadFocus = this.aggregateLoadFocus(sortedWorkouts, currentTimestamp);
-    console.log(`📊 [RollupCalculator] Training Mix: Low=${aggregatedLoadFocus.lowAerobicPct.toFixed(1)}%, High=${aggregatedLoadFocus.highAerobicPct.toFixed(1)}%, Anaerobic=${aggregatedLoadFocus.anaerobicPct.toFixed(1)}%`);
 
     // Count workouts
     const workoutCount7d = this.countWorkoutsInPeriod(sortedWorkouts, currentTimestamp, 7);
     const workoutCount28d = this.countWorkoutsInPeriod(sortedWorkouts, currentTimestamp, 28);
-    console.log(`📊 [RollupCalculator] Workout counts: 7d=${workoutCount7d}, 28d=${workoutCount28d}`);
 
     return {
       acuteLoad,
@@ -94,13 +84,10 @@ export class RollupCalculator {
       return workoutTime >= sevenDaysAgo && workoutTime <= currentTimestamp;
     });
     
-    console.log(`📊 [RollupCalculator] calculateAcuteLoad: Found ${workoutsIn7d.length} workouts in last 7 days`);
     workoutsIn7d.forEach((w, i) => {
-      console.log(`   Workout ${i + 1}: EPOC=${w.epoc?.toFixed(1) || 0}, Date=${w.endDate}`);
     });
     
     const acuteLoad = workoutsIn7d.reduce((sum, w) => sum + (w.epoc || 0), 0);
-    console.log(`📊 [RollupCalculator] calculateAcuteLoad: Sum of EPOC = ${acuteLoad.toFixed(1)}`);
     
     return acuteLoad;
   }

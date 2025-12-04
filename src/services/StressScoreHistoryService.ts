@@ -52,7 +52,6 @@ export class StressScoreHistoryService {
       );
 
       await AsyncStorage.setItem(STRESS_HISTORY_KEY, JSON.stringify(filteredHistory));
-      console.log(`✅ Saved stress score to history. Total entries: ${filteredHistory.length}`);
     } catch (error) {
       console.error('❌ Error saving stress score history:', error);
     }
@@ -102,7 +101,6 @@ export class StressScoreHistoryService {
   static async clearHistory(): Promise<void> {
     try {
       await AsyncStorage.removeItem(STRESS_HISTORY_KEY);
-      console.log('✅ Cleared stress score history');
     } catch (error) {
       console.error('❌ Error clearing stress score history:', error);
     }

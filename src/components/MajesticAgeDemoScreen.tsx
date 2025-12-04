@@ -124,7 +124,7 @@ export const MajesticAgeDemoScreen: React.FC = () => {
           <Text style={styles.infoCardTitle}>⏱️ Pace of Aging</Text>
           <Text style={styles.infoCardText}>
             A hybrid model tracking how fast your physiology is changing over time. 
-            1.0 = expected pace, <1.0 = slower aging, >1.0 = faster aging.
+            1.0 = expected pace, {'<'}1.0 = slower aging, {'>'}1.0 = faster aging.
           </Text>
         </View>
 

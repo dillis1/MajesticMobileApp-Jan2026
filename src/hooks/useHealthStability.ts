@@ -84,12 +84,10 @@ export const useHealthStability = (): UseStabilityReturn => {
     setStabilityState(prev => ({ ...prev, loading: true, error: null }));
 
     try {
-      console.log('🔄 [useHealthStability] Fetching stability data from HealthKit...');
       
       // First, check if sample data is explicitly loaded (for testing)
       const sampleState = sampleDataService.getStabilityState();
       if (sampleState.isStabilityLoaded && sampleState.stabilityData && sampleState.stabilityComponents) {
-        console.log('📊 [useHealthStability] Using stability sample data');
         
         if (!isMountedRef.current) return;
 
@@ -101,23 +99,16 @@ export const useHealthStability = (): UseStabilityReturn => {
           lastUpdated: new Date().toISOString(),
         }));
 
-        console.log('✅ [useHealthStability] Stability sample data loaded successfully');
-        console.log(`📊 [useHealthStability] Stability Score: ${sampleState.stabilityComponents.stabilityScore}, Band: ${sampleState.stabilityComponents.stabilityBand}`);
         return;
       }
       
       // Try to fetch real data from HealthKit (same approach as stress score)
-      console.log('📊 [useHealthStability] Fetching real stability data from HealthKit...');
       const stabilityData = await StabilityDataFetcher.fetchStabilityData();
       
-      console.log(`✅ [useHealthStability] Fetched stability data: ${stabilityData.nights30d.length} nights (30d), ${stabilityData.nights90d.length} nights (90d)`);
-      console.log(`📊 [useHealthStability] HRV nights: ${stabilityData.nights30d.filter(n => n.hrv > 0).length} out of ${stabilityData.nights30d.length}`);
       
       // Calculate stability score from the fetched data
       const stabilityComponents = HealthStabilityService.calculateStabilityScore(stabilityData);
       
-      console.log(`✅ [useHealthStability] Calculated stability score: ${stabilityComponents.stabilityScore}, Band: ${stabilityComponents.stabilityBand}`);
-      console.log(`📊 [useHealthStability] HRV Variability: ${stabilityComponents.instabilityScores?.hrvVariability ?? 'N/A'}`);
       
       if (!isMountedRef.current) return;
 
@@ -129,7 +120,6 @@ export const useHealthStability = (): UseStabilityReturn => {
         lastUpdated: new Date().toISOString(),
       }));
 
-      console.log('✅ [useHealthStability] Stability data loaded and calculated successfully');
       
     } catch (error) {
       if (!isMountedRef.current) return;
@@ -156,7 +146,6 @@ export const useHealthStability = (): UseStabilityReturn => {
    * Refresh stability data (force refetch)
    */
   const refreshStabilityData = useCallback(async (): Promise<void> => {
-    console.log('🔄 Refreshing stability data...');
     await fetchStabilityData();
   }, [fetchStabilityData]);
 

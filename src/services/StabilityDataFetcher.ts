@@ -28,7 +28,6 @@ export class StabilityDataFetcher {
    */
   static async fetchStabilityData(): Promise<StabilityData> {
     try {
-      console.log('🔄 [StabilityDataFetcher] Fetching stability data from HealthKit...');
       
       // Always try to fetch real data first - same approach as stress score
       // Only use sample data if explicitly requested via SampleDataService
@@ -41,13 +40,11 @@ export class StabilityDataFetcher {
         const startDate90d = new Date();
         startDate90d.setDate(startDate90d.getDate() - 90);
         
-        console.log('📊 [StabilityDataFetcher] Fetching 30d and 90d night data from HealthKit...');
         const [nights30d, nights90d] = await Promise.all([
           this.fetchNightData(startDate30d, endDate),
           this.fetchNightData(startDate90d, endDate),
         ]);
         
-        console.log(`✅ [StabilityDataFetcher] Fetched ${nights30d.length} nights (30d), ${nights90d.length} nights (90d)`);
         
         // Process and filter night data
         const processedNights30d = this.processNightData(nights30d);
@@ -56,9 +53,7 @@ export class StabilityDataFetcher {
         // Calculate baselines (rolling 21d from 30d window)
         const baselineStartDate = new Date();
         baselineStartDate.setDate(baselineStartDate.getDate() - 21);
-        console.log(`📊 [StabilityDataFetcher] Fetching baseline data for period: ${baselineStartDate.toISOString()} to ${endDate.toISOString()}`);
         const baselineData = await this.fetchBaselineData(baselineStartDate, endDate);
-        console.log(`📊 [StabilityDataFetcher] Baseline data received: ${baselineData.length} total samples`);
         const personalBaselines = this.calculatePersonalBaselines(baselineData);
         
         // Calculate window statistics (will be fully calculated by HealthStabilityService)
@@ -82,21 +77,17 @@ export class StabilityDataFetcher {
           dataQuality,
         };
         
-        console.log(`✅ [StabilityDataFetcher] Stability data prepared: ${processedNights30d.length} valid nights, HRV nights: ${processedNights30d.filter(n => n.hrv > 0).length}`);
         
         return stabilityData;
       } catch (realDataError) {
-        console.warn('⚠️ [StabilityDataFetcher] Failed to fetch real data, checking for sample data:', realDataError);
         // Fallback to sample data if available
         const { sampleDataService } = require('./SampleDataService');
         if (sampleDataService.shouldUseStabilitySampleData()) {
-          console.log('📊 [StabilityDataFetcher] Using sample stability data as fallback');
           return this.createSampleStabilityData();
         }
         throw realDataError;
       }
     } catch (error) {
-      console.error('❌ [StabilityDataFetcher] Error fetching stability data:', error);
       return this.createFallbackStabilityData();
     }
   }
@@ -133,10 +124,6 @@ export class StabilityDataFetcher {
       const sleepByNight = groupSleepSamplesIntoNights(sleepData);
       
       // Process sleep data FIRST to establish night records with sleep periods
-      console.log(`📊 [StabilityDataFetcher] Processing ${sleepData.length} sleep samples across ${sleepByNight.size} nights...`);
-      if (sleepData.length === 0) {
-        console.warn(`⚠️ [StabilityDataFetcher] No sleep samples found! This will result in no night records.`);
-      }
       
       // Calculate sleep efficiency for each night by aggregating all sleep samples
       sleepByNight.forEach((nightGroup, date) => {
@@ -157,10 +144,8 @@ export class StabilityDataFetcher {
         });
       });
       
-      console.log(`✅ [StabilityDataFetcher] Created ${nightsMap.size} night records from sleep data (${sleepPeriods.length} sleep periods)`);
 
       // Process HRV data - align samples with sleep nights based on actual sleep period timestamps
-      console.log(`📊 [StabilityDataFetcher] Processing ${hrvData.length} HRV samples and aligning with sleep nights...`);
       const hrvByNight = new Map<string, number[]>();
       
       hrvData.forEach(sample => {
@@ -189,7 +174,6 @@ export class StabilityDataFetcher {
         }
       });
       
-      console.log(`📊 [StabilityDataFetcher] HRV samples grouped into ${hrvByNight.size} night periods`);
       
       // Assign HRV medians to night records
       let hrvNightsCount = 0;
@@ -209,7 +193,6 @@ export class StabilityDataFetcher {
             : sortedValues[medianIndex];
           hrvNightsCount++;
           if (hrvNightsCount <= 5) { // Log first 5 nights
-            console.log(`📊 [StabilityDataFetcher] Night ${date}: HRV median = ${night.hrv.toFixed(1)}ms (from ${sortedValues.length} samples)`);
           }
         } else {
           if (!night.hrv) {
@@ -218,7 +201,6 @@ export class StabilityDataFetcher {
         }
       });
       
-      console.log(`✅ [StabilityDataFetcher] Processed HRV data: ${hrvNightsCount} nights with HRV values`);
 
       // Process RHR data - align with sleep nights using actual sleep periods
       rhrData.forEach(sample => {
@@ -273,10 +255,8 @@ export class StabilityDataFetcher {
       }));
       
       const nightsWithHRV = nights.filter(n => n.hrv > 0).length;
-      console.log(`✅ [StabilityDataFetcher] Created ${nights.length} night records, ${nightsWithHRV} with HRV > 0`);
       if (nightsWithHRV > 0) {
         const hrvValues = nights.filter(n => n.hrv > 0).map(n => n.hrv);
-        console.log(`📊 [StabilityDataFetcher] HRV value range in nights: ${Math.min(...hrvValues).toFixed(1)}-${Math.max(...hrvValues).toFixed(1)} ms`);
       }
       
       return nights;
@@ -292,14 +272,11 @@ export class StabilityDataFetcher {
    */
   private static async fetchHRVData(startDate: Date, endDate: Date): Promise<any[]> {
     try {
-      console.log(`📊 [StabilityDataFetcher] Fetching HRV data from ${startDate.toISOString()} to ${endDate.toISOString()}`);
       
       // Ensure HealthKit is initialized - same as getHeartRateVariability()
       // Initialize will check internally if already initialized, so safe to call
       const { HEALTH_PERMISSIONS } = require('../constants/healthConstants');
-      console.log('🔄 [StabilityDataFetcher] Ensuring HealthKit is initialized before fetching HRV...');
       await this.healthKit.initialize(HEALTH_PERMISSIONS);
-      console.log('✅ [StabilityDataFetcher] HealthKit initialization completed');
       // Small delay to ensure permission dialog has time to appear if needed
       await new Promise<void>(resolve => setTimeout(resolve, 500));
       
@@ -313,18 +290,15 @@ export class StabilityDataFetcher {
         // Use getHeartRateVariabilitySamples - same method as stress score
         this.healthKit.getHeartRateVariabilitySamples(options, (error: string, results: any[]) => {
           if (error) {
-            console.warn('⚠️ [StabilityDataFetcher] HRV data fetch error:', error);
             resolve([]);
             return;
           }
           
           if (!results || results.length === 0) {
-            console.warn('⚠️ [StabilityDataFetcher] No HRV samples found in date range');
             resolve([]);
             return;
           }
           
-          console.log(`📊 [StabilityDataFetcher] Retrieved ${results.length} HRV samples from HealthKit`);
           
           // Convert HRV values from seconds to milliseconds if needed (same as getHeartRateVariability)
           const convertedSamples = results.map(sample => {
@@ -339,11 +313,9 @@ export class StabilityDataFetcher {
             };
           });
           
-          console.log(`✅ [StabilityDataFetcher] Converted ${convertedSamples.length} HRV samples to milliseconds`);
           if (convertedSamples.length > 0) {
             const values = convertedSamples.map(s => s.value).filter(v => v > 0);
             if (values.length > 0) {
-              console.log(`📊 [StabilityDataFetcher] HRV value range: ${Math.min(...values).toFixed(1)}-${Math.max(...values).toFixed(1)} ms`);
             }
           }
           
@@ -351,7 +323,6 @@ export class StabilityDataFetcher {
         });
       });
     } catch (error) {
-      console.error('❌ [StabilityDataFetcher] Error fetching HRV data:', error);
       return [];
     }
   }
@@ -370,18 +341,15 @@ export class StabilityDataFetcher {
       return new Promise((resolve, reject) => {
         this.healthKit.getRestingHeartRateSamples(options, (error: string, results: any[]) => {
           if (error) {
-            console.warn('⚠️ [StabilityDataFetcher] RHR data fetch error:', error);
             resolve([]);
             return;
           }
           
           if (!results || results.length === 0) {
-            console.warn(`⚠️ [StabilityDataFetcher] No RHR samples found in date range`);
             resolve([]);
             return;
           }
           
-          console.log(`📊 [StabilityDataFetcher] Retrieved ${results.length} RHR samples from HealthKit`);
           const taggedSamples = results.map(sample => ({
             startDate: sample.startDate,
             endDate: sample.endDate,
@@ -390,10 +358,8 @@ export class StabilityDataFetcher {
           }));
           
           const validValues = taggedSamples.filter(s => s.value > 0);
-          console.log(`📊 [StabilityDataFetcher] RHR samples with valid values: ${validValues.length}/${taggedSamples.length}`);
           if (validValues.length > 0) {
             const values = validValues.map(s => s.value);
-            console.log(`📊 [StabilityDataFetcher] RHR value range: ${Math.min(...values).toFixed(1)}-${Math.max(...values).toFixed(1)} bpm`);
           }
           
           resolve(taggedSamples);
@@ -419,18 +385,15 @@ export class StabilityDataFetcher {
       return new Promise((resolve, reject) => {
         this.healthKit.getSleepSamples(options, (error: string, results: any[]) => {
           if (error) {
-            console.warn('⚠️ [StabilityDataFetcher] Sleep data fetch error:', error);
             resolve([]);
             return;
           }
           
           if (!results || results.length === 0) {
-            console.warn(`⚠️ [StabilityDataFetcher] No sleep samples found in date range`);
             resolve([]);
             return;
           }
           
-          console.log(`📊 [StabilityDataFetcher] Retrieved ${results.length} raw sleep samples from HealthKit`);
           
           // Log sample breakdown by source
           const sourceBreakdown = results.reduce((acc: any, sample: any) => {
@@ -438,7 +401,6 @@ export class StabilityDataFetcher {
             acc[source] = (acc[source] || 0) + 1;
             return acc;
           }, {});
-          console.log(`📊 [StabilityDataFetcher] Sleep samples by source:`, sourceBreakdown);
           
           // Log sample breakdown by value type
           const valueBreakdown = results.reduce((acc: any, sample: any) => {
@@ -446,7 +408,6 @@ export class StabilityDataFetcher {
             acc[value] = (acc[value] || 0) + 1;
             return acc;
           }, {});
-          console.log(`📊 [StabilityDataFetcher] Sleep samples by value:`, valueBreakdown);
           
           // Filter for valid sleep data sources (Apple Watch, Sleep app, or Health app)
           // Include "Health" as a valid source since that's what HealthKit returns for sleep data
@@ -464,7 +425,6 @@ export class StabilityDataFetcher {
               valueType: 'HKCategoryTypeIdentifierSleepAnalysis', // Tag for baseline calculation
             }));
 
-          console.log(`📊 [StabilityDataFetcher] Filtered to ${validSleepSamples.length} valid sleep samples (from ${results.length} total)`);
           
           if (validSleepSamples.length > 0) {
             // Log first few samples for debugging
@@ -474,7 +434,6 @@ export class StabilityDataFetcher {
               endDate: s.endDate,
               source: s.sourceName,
             }));
-            console.log(`📊 [StabilityDataFetcher] Sample sleep data preview:`, samplePreview);
           }
 
           resolve(validSleepSamples);
@@ -618,7 +577,6 @@ export class StabilityDataFetcher {
    */
   private static async fetchBaselineData(startDate: Date, endDate: Date): Promise<any[]> {
     try {
-      console.log(`📊 [StabilityDataFetcher] Fetching baseline data from ${startDate.toISOString()} to ${endDate.toISOString()}`);
       
       // Fetch HRV and RHR data
       const [hrvData, rhrData] = await Promise.all([
@@ -627,35 +585,7 @@ export class StabilityDataFetcher {
       ]);
 
       // Fetch ALL sleep data for baseline (don't filter by source - we need all data for baseline)
-      console.log(`📊 [StabilityDataFetcher] About to fetch baseline sleep data from ${startDate.toISOString()} to ${endDate.toISOString()}...`);
       const sleepData = await this.fetchBaselineSleepData(startDate, endDate);
-      console.log(`📊 [StabilityDataFetcher] Baseline sleep data returned: ${sleepData.length} samples`);
-      if (sleepData.length > 0) {
-        console.log(`📊 [StabilityDataFetcher] First sleep sample preview:`, {
-          valueType: sleepData[0].valueType,
-          value: sleepData[0].value,
-          startDate: sleepData[0].startDate,
-          source: sleepData[0].sourceName,
-        });
-      }
-
-      console.log(`📊 [StabilityDataFetcher] Baseline data fetched: ${hrvData.length} HRV, ${rhrData.length} RHR, ${sleepData.length} sleep samples`);
-      
-      // Debug: Check sleep data structure
-      if (sleepData.length > 0) {
-        console.log(`📊 [StabilityDataFetcher] Sleep data sample structure:`, {
-          length: sleepData.length,
-          firstSample: {
-            hasValueType: !!sleepData[0].valueType,
-            valueType: sleepData[0].valueType,
-            hasValue: 'value' in sleepData[0],
-            hasStartDate: 'startDate' in sleepData[0],
-            keys: Object.keys(sleepData[0]),
-          },
-        });
-      } else {
-        console.warn(`⚠️ [StabilityDataFetcher] sleepData array is empty! Expected sleep samples but got 0.`);
-      }
       
       const allBaselineData = [...hrvData, ...rhrData, ...sleepData];
       
@@ -666,13 +596,6 @@ export class StabilityDataFetcher {
       
       // Debug: Check why sleep samples might not be counted
       const allValueTypes = [...new Set(allBaselineData.map(s => s.valueType).filter(Boolean))];
-      console.log(`📊 [StabilityDataFetcher] All valueTypes in baseline data:`, allValueTypes);
-      console.log(`📊 [StabilityDataFetcher] Baseline data by type: ${hrvCount} HRV, ${rhrCount} RHR, ${sleepCount} sleep (total: ${allBaselineData.length})`);
-      
-      if (sleepData.length > 0 && sleepCount === 0) {
-        console.error(`❌ [StabilityDataFetcher] MISMATCH! sleepData.length=${sleepData.length} but sleepCount=${sleepCount}`);
-        console.error(`❌ [StabilityDataFetcher] First sleep sample valueType:`, sleepData[0]?.valueType);
-      }
       
       return allBaselineData;
     } catch (error) {
@@ -686,31 +609,25 @@ export class StabilityDataFetcher {
    */
   private static async fetchBaselineSleepData(startDate: Date, endDate: Date): Promise<any[]> {
     try {
-      console.log(`📊 [StabilityDataFetcher] fetchBaselineSleepData called for date range: ${startDate.toISOString()} to ${endDate.toISOString()}`);
       const options = {
         startDate: startDate.toISOString(),
         endDate: endDate.toISOString(),
         limit: 1000,
       };
-      console.log(`📊 [StabilityDataFetcher] Calling HealthKit.getSleepSamples with options:`, options);
 
       return new Promise((resolve, reject) => {
         this.healthKit.getSleepSamples(options, (error: string, results: any[]) => {
-          console.log(`📊 [StabilityDataFetcher] HealthKit.getSleepSamples callback called - error: ${error ? 'YES' : 'NO'}, results: ${results?.length || 0}`);
           
           if (error) {
-            console.warn('⚠️ [StabilityDataFetcher] Baseline sleep data fetch error:', error);
             resolve([]);
             return;
           }
           
           if (!results || results.length === 0) {
-            console.warn(`⚠️ [StabilityDataFetcher] No sleep samples found in baseline date range`);
             resolve([]);
             return;
           }
           
-          console.log(`📊 [StabilityDataFetcher] Retrieved ${results.length} raw sleep samples for baseline`);
           
           // Log sample breakdown by source
           const sourceBreakdown = results.reduce((acc: any, sample: any) => {
@@ -718,7 +635,6 @@ export class StabilityDataFetcher {
             acc[source] = (acc[source] || 0) + 1;
             return acc;
           }, {});
-          console.log(`📊 [StabilityDataFetcher] Baseline sleep samples by source:`, sourceBreakdown);
           
           // Include ALL sleep samples for baseline (no source filtering)
           const allSleepSamples = results.map(sample => ({
@@ -726,18 +642,10 @@ export class StabilityDataFetcher {
             valueType: 'HKCategoryTypeIdentifierSleepAnalysis', // Tag for baseline calculation
           }));
 
-          console.log(`📊 [StabilityDataFetcher] Included ${allSleepSamples.length} sleep samples for baseline (all sources)`);
-          console.log(`📊 [StabilityDataFetcher] Sample preview (first 2):`, allSleepSamples.slice(0, 2).map((s: any) => ({
-            valueType: s.valueType,
-            value: s.value,
-            startDate: s.startDate,
-            source: s.sourceName,
-          })));
           resolve(allSleepSamples);
         });
       });
     } catch (error) {
-      console.error('❌ [StabilityDataFetcher] Error fetching baseline sleep data:', error);
       return [];
     }
   }
@@ -760,7 +668,6 @@ export class StabilityDataFetcher {
 
       // Calculate sleep efficiency by aggregating sleep stages per night
       const sleepSamples = baselineData.filter(sample => sample.valueType === 'HKCategoryTypeIdentifierSleepAnalysis');
-      console.log(`📊 [StabilityDataFetcher] Processing ${sleepSamples.length} sleep samples for SE calculation`);
       
       // Group sleep samples by date (night)
       const sleepByNight = new Map<string, any[]>();
@@ -774,7 +681,6 @@ export class StabilityDataFetcher {
         }
       });
       
-      console.log(`📊 [StabilityDataFetcher] Grouped sleep samples into ${sleepByNight.size} nights`);
       
       // Calculate sleep efficiency for each night by aggregating sleep stages
       const seValues: number[] = [];
@@ -792,16 +698,12 @@ export class StabilityDataFetcher {
         
         // Debug logging for first night
         if (seValues.length === 0 && validSamples.length > 0) {
-          console.log(`📊 [StabilityDataFetcher] Night ${date} analysis: ${validSamples.length} samples`);
-          console.log(`📊 [StabilityDataFetcher] Earliest start: ${earliestStart.toISOString()}, Latest end: ${latestEnd.toISOString()}`);
-          console.log(`📊 [StabilityDataFetcher] Calculated timeInBed span: ${timeInBedHours.toFixed(2)}h`);
           const sampleBreakdown = validSamples.slice(0, 5).map((s: any) => ({
             value: s.value,
             start: new Date(s.startDate).toISOString(),
             end: new Date(s.endDate).toISOString(),
             duration: ((new Date(s.endDate).getTime() - new Date(s.startDate).getTime()) / (1000 * 60 * 60)).toFixed(2) + 'h',
           }));
-          console.log(`📊 [StabilityDataFetcher] Sample breakdown (first 5):`, sampleBreakdown);
         }
         
         let coreSleep = 0;
@@ -840,7 +742,6 @@ export class StabilityDataFetcher {
         
         // Debug: Log sleep stage breakdown for first night
         if (seValues.length === 0) {
-          console.log(`📊 [StabilityDataFetcher] Night ${date} sleep breakdown: core=${coreSleep.toFixed(2)}h, asleep=${asleepSleep.toFixed(2)}h, deep=${deepSleep.toFixed(2)}h, rem=${remSleep.toFixed(2)}h, total=${totalSleep.toFixed(2)}h`);
         }
         
         // Calculate sleep efficiency: (total sleep / time in bed) * 100
@@ -848,29 +749,12 @@ export class StabilityDataFetcher {
         if (timeInBedHours > 0 && totalSleep > 0) {
           const efficiency = Math.min(100, (totalSleep / timeInBedHours) * 100);
           seValues.push(efficiency);
-          
-          console.log(`📊 [StabilityDataFetcher] Night ${date}: totalSleep=${totalSleep.toFixed(2)}h, timeInBed=${timeInBedHours.toFixed(2)}h, efficiency=${efficiency.toFixed(1)}%`);
-        } else {
-          console.warn(`⚠️ [StabilityDataFetcher] Night ${date}: Cannot calculate efficiency - timeInBed=${timeInBedHours.toFixed(2)}h, totalSleep=${totalSleep.toFixed(2)}h`);
         }
       });
       
       // Filter out invalid efficiency values (> 100% or <= 0%)
       const validSeValues = seValues.filter(val => val > 0 && val <= 100);
       
-      console.log(`📊 [StabilityDataFetcher] Calculated ${seValues.length} sleep efficiency values from ${sleepByNight.size} nights (${validSeValues.length} valid)`);
-      if (validSeValues.length > 0) {
-        console.log(`📊 [StabilityDataFetcher] Sleep efficiency range: ${Math.min(...validSeValues).toFixed(1)}%-${Math.max(...validSeValues).toFixed(1)}%`);
-      } else if (seValues.length > 0) {
-        console.warn(`⚠️ [StabilityDataFetcher] All ${seValues.length} sleep efficiency values are invalid (outside 0-100% range)`);
-        seValues.forEach((val, idx) => {
-          if (idx < 5) console.warn(`  - Value ${idx + 1}: ${val.toFixed(1)}%`);
-        });
-      } else {
-        console.warn(`⚠️ [StabilityDataFetcher] No valid sleep efficiency values calculated from ${sleepByNight.size} nights`);
-      }
-      
-      console.log(`📊 [StabilityDataFetcher] Baseline calculation: ${validSeValues.length} valid SE samples`);
 
       const baselineResult = {
         hrvMean: this.calculateMean(hrvValues),
@@ -882,7 +766,6 @@ export class StabilityDataFetcher {
         lastUpdated: new Date().toISOString(),
       };
       
-      console.log(`📊 [StabilityDataFetcher] Calculated baselines: HRV mean=${baselineResult.hrvMean.toFixed(1)}ms, RHR mean=${baselineResult.rhrMean.toFixed(1)}bpm, SE mean=${baselineResult.seMean.toFixed(1)}%`);
       
       return baselineResult;
     } catch (error) {

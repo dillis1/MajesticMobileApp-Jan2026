@@ -11,13 +11,10 @@ export class HealthKitDebugHelper {
    * Run comprehensive HealthKit diagnostics
    */
   static async runDiagnostics(): Promise<void> {
-    console.log('🔍 Starting HealthKit diagnostics...');
     
     try {
       // 1. Check availability
-      console.log('1️⃣ Checking HealthKit availability...');
       const isAvailable = await HealthKitService.isAvailable();
-      console.log('HealthKit available:', isAvailable);
       
       if (!isAvailable) {
         Alert.alert('HealthKit Not Available', 'HealthKit is not available on this device');
@@ -25,28 +22,21 @@ export class HealthKitDebugHelper {
       }
 
       // 2. Check if permissions were requested
-      console.log('2️⃣ Checking if permissions were requested...');
       const hasRequested = HealthKitService.hasRequestedPermissions();
-      console.log('Permissions requested:', hasRequested);
 
       // 3. Test data fetching
-      console.log('3️⃣ Testing data fetch...');
       const canFetch = await HealthKitService.verifyPermissions();
-      console.log('Can fetch data:', canFetch);
 
       if (canFetch) {
         // 4. Try fetching actual data
-        console.log('4️⃣ Fetching sample data...');
         try {
           const steps = await HealthKitService.getSteps();
-          console.log('✅ Successfully fetched steps:', steps);
           
           Alert.alert(
             'HealthKit Working! ✅',
             `Successfully fetched ${steps} steps from HealthKit. Everything is working correctly!`
           );
         } catch (dataError) {
-          console.log('❌ Error fetching data:', dataError);
           Alert.alert(
             'Data Fetch Error',
             `HealthKit is available but data fetch failed: ${dataError.message}`
@@ -54,7 +44,6 @@ export class HealthKitDebugHelper {
         }
       } else {
         // 5. Guide user to settings
-        console.log('5️⃣ Permissions not working - guiding user to settings');
         Alert.alert(
           'HealthKit Permissions Required',
           'Please grant Majestic access to your health data:\n\n' +
@@ -74,7 +63,6 @@ export class HealthKitDebugHelper {
       }
 
     } catch (error) {
-      console.log('❌ Diagnostics failed:', error);
       Alert.alert('Diagnostics Failed', `Error: ${error.message}`);
     }
   }
@@ -83,7 +71,6 @@ export class HealthKitDebugHelper {
    * Test specific HealthKit methods
    */
   static async testHealthKitMethods(): Promise<void> {
-    console.log('🧪 Testing HealthKit methods...');
     
     const methods = [
       { name: 'Steps', method: () => HealthKitService.getSteps() },
@@ -96,11 +83,8 @@ export class HealthKitDebugHelper {
 
     for (const { name, method } of methods) {
       try {
-        console.log(`Testing ${name}...`);
         const result = await method();
-        console.log(`✅ ${name}: ${result}`);
       } catch (error) {
-        console.log(`❌ ${name}: ${error.message}`);
       }
     }
   }
@@ -109,7 +93,6 @@ export class HealthKitDebugHelper {
    * Reset and reinitialize HealthKit
    */
   static async resetHealthKit(): Promise<void> {
-    console.log('🔄 Resetting HealthKit...');
     
     try {
       // This would need to be implemented in the native module
@@ -124,7 +107,6 @@ export class HealthKitDebugHelper {
         [{ text: 'OK' }]
       );
     } catch (error) {
-      console.log('❌ Reset failed:', error);
     }
   }
 
@@ -132,7 +114,6 @@ export class HealthKitDebugHelper {
    * Check Health app data availability
    */
   static async checkHealthAppData(): Promise<void> {
-    console.log('📱 Checking Health app data...');
     
     Alert.alert(
       'Check Health App Data',
@@ -154,7 +135,6 @@ export class HealthKitDebugHelper {
    * Show current permission status
    */
   static async showPermissionStatus(): Promise<void> {
-    console.log('📊 Checking permission status...');
     
     try {
       const isAvailable = await HealthKitService.isAvailable();

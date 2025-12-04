@@ -106,11 +106,9 @@ export class TrainingLoadService {
         loadFocus: epocResult.loadFocus,
       };
 
-      console.log(`✅ [TrainingLoadService] Workout processed: EPOC=${epocResult.epoc.toFixed(1)}, LoadFocus=Low:${epocResult.loadFocus.lowAerobicPct.toFixed(1)}%, High:${epocResult.loadFocus.highAerobicPct.toFixed(1)}%, Anaerobic:${epocResult.loadFocus.anaerobicPct.toFixed(1)}%`);
 
       // Add to history
       this.workoutHistory.push(processedWorkout);
-      console.log(`📊 [TrainingLoadService] Workout added to history. Total workouts: ${this.workoutHistory.length}`);
 
       // Check for personalization updates
       await this.checkPersonalizationUpdates(workout);
@@ -222,7 +220,6 @@ export class TrainingLoadService {
       workout.sRPE >= 5
     ) {
       // Use sRPE method instead
-      console.log('Switching to sRPE for strength workout (low HR)');
       return this.calculateEPOCFromRPE({
         rpe: workout.sRPE,
         duration: workout.duration,
@@ -234,7 +231,6 @@ export class TrainingLoadService {
     const driftResult = processor.checkForDrift(workout.heartRateSamples);
     if (driftResult.driftDetected) {
       adjustedEPOC *= driftResult.taperFactor;
-      console.log(`Applied drift taper: ${driftResult.taperFactor}`);
     }
 
     return {
@@ -247,9 +243,6 @@ export class TrainingLoadService {
    * Calculate current training load metrics
    */
   async calculateTrainingLoad(): Promise<TrainingLoadServiceResponse> {
-    console.log('═══════════════════════════════════════════════════════════');
-    console.log('📊 [TrainingLoadService] calculateTrainingLoad called');
-    console.log(`📋 [TrainingLoadService] Workout history length: ${this.workoutHistory.length}`);
     
     try {
       if (this.workoutHistory.length === 0) {
@@ -268,27 +261,17 @@ export class TrainingLoadService {
         sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
         return workoutDate >= sevenDaysAgo;
       });
-      console.log(`📊 [TrainingLoadService] Workouts with EPOC: ${workoutsWithEPOC.length}/${this.workoutHistory.length}`);
-      console.log(`📊 [TrainingLoadService] Workouts in last 7 days: ${workouts7d.length}`);
       if (workoutsWithEPOC.length > 0) {
         const totalEPOC = workoutsWithEPOC.reduce((sum, w) => sum + (w.epoc || 0), 0);
-        console.log(`📊 [TrainingLoadService] Total EPOC from all workouts: ${totalEPOC.toFixed(1)}`);
       }
 
       // Calculate rollups
-      console.log('🔄 [TrainingLoadService] Calculating rollups (acute/chronic load, load ratio, training mix)...');
       const rollups = RollupCalculator.calculateRollups({
         workoutHistory: this.workoutHistory,
         currentDate: new Date().toISOString(),
         previousChronicLoad: this.previousChronicLoad,
       });
 
-      console.log('✅ [TrainingLoadService] Rollup calculation results:');
-      console.log(`   Acute Load (7d): ${rollups.acuteLoad.toFixed(1)}`);
-      console.log(`   Chronic Load (28d EWMA): ${rollups.chronicLoad.toFixed(1)}`);
-      console.log(`   Load Ratio: ${rollups.loadRatio.toFixed(2)}`);
-      console.log(`   Training Mix: Low=${rollups.aggregatedLoadFocus.lowAerobicPct.toFixed(1)}%, High=${rollups.aggregatedLoadFocus.highAerobicPct.toFixed(1)}%, Anaerobic=${rollups.aggregatedLoadFocus.anaerobicPct.toFixed(1)}%`);
-      console.log(`   Workouts 7d: ${rollups.workoutCount7d}, Workouts 28d: ${rollups.workoutCount28d}`);
 
       // Update previous chronic load for next calculation
       this.previousChronicLoad = rollups.chronicLoad;
@@ -310,11 +293,6 @@ export class TrainingLoadService {
         totalWorkouts28d: rollups.workoutCount28d,
       };
 
-      console.log('✅ [TrainingLoadService] Final metrics created:');
-      console.log(`   Total Load (7 days): ${metrics.acuteLoad.toFixed(1)}`);
-      console.log(`   Balance: ${metrics.loadRatio.toFixed(2)}x`);
-      console.log(`   Training Mix: ${metrics.loadFocus.lowAerobicPct.toFixed(0)}% Low • ${metrics.loadFocus.highAerobicPct.toFixed(0)}% High • ${metrics.loadFocus.anaerobicPct.toFixed(0)}% Anaerobic`);
-      console.log('═══════════════════════════════════════════════════════════');
 
       return {
         success: true,
@@ -333,14 +311,11 @@ export class TrainingLoadService {
    * Load workout history from HealthKit
    */
   async loadWorkoutHistory(days: number = 28): Promise<void> {
-    console.log('🔄 [TrainingLoadService] loadWorkoutHistory called, fetching workouts...');
     const endDate = new Date();
     const startDate = new Date();
     startDate.setDate(startDate.getDate() - days);
 
-    console.log(`📊 [TrainingLoadService] Requesting ${days} days of workout history`);
     const workouts = await WorkoutDataFetcher.fetchWorkouts(startDate, endDate);
-    console.log(`✅ [TrainingLoadService] Received ${workouts.length} workouts from WorkoutDataFetcher`);
 
     if (workouts.length === 0) {
       console.warn('⚠️ [TrainingLoadService] No workouts to process! Check WorkoutDataFetcher logs above.');
@@ -348,18 +323,14 @@ export class TrainingLoadService {
     }
 
     // Process each workout
-    console.log(`🔄 [TrainingLoadService] Processing ${workouts.length} workouts...`);
     for (let i = 0; i < workouts.length; i++) {
       const workout = workouts[i];
-      console.log(`📋 [TrainingLoadService] Processing workout ${i + 1}/${workouts.length}: ${workout.type}, ${workout.duration.toFixed(1)} min`);
       const result = await this.processWorkout(workout);
       if (result.success) {
-        console.log(`✅ [TrainingLoadService] Workout ${i + 1} processed: EPOC=${result.epoc?.toFixed(1) || 'N/A'}`);
       } else {
         console.error(`❌ [TrainingLoadService] Workout ${i + 1} failed: ${result.error}`);
       }
     }
-    console.log(`✅ [TrainingLoadService] Finished processing all workouts. Total in history: ${this.workoutHistory.length}`);
   }
 
   /**
@@ -377,7 +348,6 @@ export class TrainingLoadService {
 
     if (update) {
       this.userProfile = PersonalizationEngine.applyUpdate(this.userProfile, update);
-      console.log('Profile updated:', update.updateReason);
     }
   }
 

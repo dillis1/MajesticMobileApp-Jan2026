@@ -10,8 +10,6 @@ import { HEALTH_COLORS } from '../constants/healthConstants';
 import Button from './ui/Button';
 import { ListSection, ListItem } from './ui/List';
 
-// Module load verification
-console.log('[SleepScoreBreakdown] module loaded');
 import { SleepScoreComponents } from '../types/health';
 
 interface SleepScoreBreakdownProps {
@@ -23,14 +21,6 @@ const SleepScoreBreakdown: React.FC<SleepScoreBreakdownProps> = ({
   sleepScoreComponents, 
   onClose 
 }) => {
-  console.log('[SleepScoreBreakdown] Theme snapshot:', {
-    background: HEALTH_COLORS.background,
-    surface: HEALTH_COLORS.cardBackground,
-    border: HEALTH_COLORS.cardBorder,
-    primary: HEALTH_COLORS.primary,
-    textPrimary: HEALTH_COLORS.text.primary,
-    textSecondary: HEALTH_COLORS.text.secondary,
-  });
   const { duration, efficiency, restfulness, stageBalance, timing, restoration, modifiers, final } = sleepScoreComponents;
 
   const formatValue = (value: number) => value.toFixed(2);

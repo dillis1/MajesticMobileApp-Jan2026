@@ -196,9 +196,7 @@ const SampleDataScreen: React.FC<SampleDataScreenProps> = ({ onClose, onTraining
         setStabilityData(state.stabilityData);
         setStabilityComponents(state.stabilityComponents);
         
-        console.log('✅ Stability sample data regenerated');
       } catch (error) {
-        console.error('❌ Error generating stability sample data:', error);
       }
     }
   };
@@ -230,9 +228,7 @@ const SampleDataScreen: React.FC<SampleDataScreenProps> = ({ onClose, onTraining
         const state = sampleDataService.getFitnessState();
         setFitnessData(state.fitnessData);
         
-        console.log('✅ Fitness sample data regenerated');
       } catch (error) {
-        console.error('❌ Error generating fitness sample data:', error);
       }
     }
   };

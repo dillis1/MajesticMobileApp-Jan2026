@@ -67,21 +67,17 @@ export const useMajesticAge = (): UseMajesticAgeReturn => {
     setError(null);
     
     try {
-      console.log(`🧬 Starting Majestic Age calculation for ${sex}, age ${chronologicalAge}`);
       
       // 1. Collect historical data from HealthKit
-      console.log('📊 Collecting historical health data...');
       const historicalNights = await MajesticAgeHealthKitService.collectHistoricalData(90);
       
       if (historicalNights.length === 0) {
         throw new Error('No historical health data available');
       }
       
-      console.log(`✅ Collected ${historicalNights.length} nights of data`);
       
       // 2. Filter valid nights
       const validNights = MajesticAgeService.filterValidNights(historicalNights);
-      console.log(`📋 ${validNights.length} nights meet minimum criteria (≥180 min in bed)`);
       
       // Require minimum data for calculation
       if (validNights.length < 7) {
@@ -89,19 +85,15 @@ export const useMajesticAge = (): UseMajesticAgeReturn => {
       }
       
       // 3. Calculate 28-day rolling baselines
-      console.log('📈 Calculating 28-day rolling baselines...');
       const baselines = MajesticAgeService.calculateBaselines(validNights);
       
       // 4. Detect illness-suspect nights
-      console.log('🦠 Detecting illness-suspect nights...');
       const nightsWithIllnessDetection = MajesticAgeService.detectIllnessNights(validNights, baselines);
       
       // 5. Get population norms
-      console.log('📊 Getting population norms...');
       const norms = MajesticAgeService.getPopulationNorms(sex, chronologicalAge);
       
       // 6. Calculate BAI for each valid night
-      console.log('🧮 Calculating BAI for each night...');
       const baiHistory: number[] = [];
       const nights30d: MajesticNightData[] = [];
       const nights90d: MajesticNightData[] = [];
@@ -123,7 +115,6 @@ export const useMajesticAge = (): UseMajesticAgeReturn => {
       });
       
       // 7. Calculate Majestic Age
-      console.log('🎂 Calculating Majestic Age...');
       const validNightsCount = nightsWithIllnessDetection.filter(n => n.isValid).length;
       const currentBAI = baiHistory.length > 0 ? baiHistory[baiHistory.length - 1] : 0;
       const majesticAgeComponents = MajesticAgeService.calculateMajesticAge(
@@ -133,7 +124,6 @@ export const useMajesticAge = (): UseMajesticAgeReturn => {
       );
       
       // 8. Calculate Pace of Aging
-      console.log('⏱️ Calculating Pace of Aging...');
       const paceComponents = MajesticAgeService.calculatePaceOfAging(
         nights30d,
         nights90d,
@@ -164,7 +154,6 @@ export const useMajesticAge = (): UseMajesticAgeReturn => {
       };
       
       setMajesticAgeData(completeData);
-      console.log('✅ Majestic Age calculation completed successfully');
       
     } catch (err) {
       const errorMessage = err instanceof Error ? err.message : 'Failed to calculate Majestic Age';

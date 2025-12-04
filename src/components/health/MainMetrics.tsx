@@ -225,7 +225,6 @@ const MainMetrics: React.FC<MainMetricsProps> = memo(({ recovery, strain, sleep,
           <TouchableOpacity 
             style={styles.metricContainer}
             onPress={() => {
-              console.log('🔍 Stability card pressed, score:', stabilityScore);
               onStabilityPress?.();
             }}
             activeOpacity={0.7}

@@ -148,6 +148,38 @@ const buildSleepDetailData = (metrics?: HealthMetrics | null): SleepDetailData =
   return real ?? EMPTY_SLEEP_DETAIL_DATA;
 };
 
+const formatTimeForDisplay = (time: string): string => {
+  if (!time || time === 'N/A') {
+    return 'N/A';
+  }
+  const [hours, minutes] = time.split(':').map(Number);
+  if (Number.isNaN(hours) || Number.isNaN(minutes)) {
+    return 'N/A';
+  }
+  const ampm = hours >= 12 ? 'pm' : 'am';
+  const displayHour = hours % 12 || 12;
+  return `${displayHour}:${minutes.toString().padStart(2, '0')} ${ampm}`;
+};
+
+const formatTimeWindow = (startTime: string, endTime: string): string | null => {
+  const formattedStart = formatTimeForDisplay(startTime);
+  const formattedEnd = formatTimeForDisplay(endTime);
+  
+  if (formattedStart === 'N/A' && formattedEnd === 'N/A') {
+    return null;
+  }
+  
+  if (formattedStart === 'N/A') {
+    return `Until ${formattedEnd}`;
+  }
+  
+  if (formattedEnd === 'N/A') {
+    return `From ${formattedStart}`;
+  }
+  
+  return `${formattedStart} - ${formattedEnd}`;
+};
+
 const { width } = Dimensions.get('window');
 
 const SleepScoreDetailsScreen: React.FC<SleepScoreDetailsScreenProps> = ({
@@ -157,6 +189,7 @@ const SleepScoreDetailsScreen: React.FC<SleepScoreDetailsScreenProps> = ({
   sleepMetrics = null,
 }) => {
   const { final: sleepScore } = sleepScoreComponents;
+  console.log('Sleep Metrics >>>', sleepMetrics);
   const sleepDetailData = useMemo(() => buildSleepDetailData(sleepMetrics), [sleepMetrics]);
 
   // Get sleep quality color and status
@@ -222,14 +255,16 @@ const SleepScoreDetailsScreen: React.FC<SleepScoreDetailsScreenProps> = ({
     return startLabel ?? endLabel ?? null;
   }, [sleepDetailData.sleepStartDate, sleepDetailData.sleepEndDate]);
 
+  const sleepTimeWindow = useMemo(() => {
+    return formatTimeWindow(sleepDetailData.sleepStartTime, sleepDetailData.sleepEndTime);
+  }, [sleepDetailData.sleepStartTime, sleepDetailData.sleepEndTime]);
+
   // Calculate sleep stage data
   const sleepStageData = useMemo(() => {
-    // Use inBedMinutes if available, otherwise fall back to totalSleepMinutes + awakeTime
-    // This ensures the chart renders even when timeInBed is not available from HealthKit
-    const totalDuration = sleepDetailData.inBedMinutes > 0 
-      ? sleepDetailData.inBedMinutes 
-      : sleepDetailData.totalSleepMinutes + sleepDetailData.awakeMinutes;
-    
+    // inBedMinutes already includes fallback logic (timeInBed OR totalSleepMinutes + awakeTime)
+    // So we can use it directly as totalDuration
+    const totalDuration = sleepDetailData.inBedMinutes;
+    console.log('sleepStageData >>>', sleepDetailData);
     return {
       timeAsleep: sleepDetailData.totalSleepMinutes,
       totalDuration: totalDuration,
@@ -315,6 +350,11 @@ const SleepScoreDetailsScreen: React.FC<SleepScoreDetailsScreenProps> = ({
             >
               {sleepSessionDate ?? 'Date unavailable'}
             </Text>
+            {sleepTimeWindow && (
+              <Text style={styles.sessionTimeWindow}>
+                {sleepTimeWindow}
+              </Text>
+            )}
           </View>
           </View>
 
@@ -322,7 +362,6 @@ const SleepScoreDetailsScreen: React.FC<SleepScoreDetailsScreenProps> = ({
           <View style={styles.section}>
             <Text style={styles.sectionTitle}>Contributing Factors</Text>
             <ListSection>
-              <ListItem label="Total Sleep" value={formatTime(sleepStageData.timeAsleep)} />
               <ListItem label="Core Sleep" value={formatTime(sleepStageData.lightSleep)} />
               <ListItem label="Deep Sleep" value={formatTime(sleepStageData.deepSleep)} />
               <ListItem label="REM Sleep" value={formatTime(sleepStageData.remSleep)} />
@@ -362,7 +401,7 @@ const SleepScoreDetailsScreen: React.FC<SleepScoreDetailsScreenProps> = ({
               <Text style={styles.timeAsleepUnit}>m</Text>
             </View>
             <Text style={styles.totalDurationText}>
-              Total duration {formatTimeShort(sleepStageData.totalDuration)}
+              Total duration (time in bed) {formatTimeShort(sleepStageData.totalDuration)}
             </Text>
           </View>
 
@@ -1272,6 +1311,12 @@ const styles = StyleSheet.create({
   sessionDateMissing: {
     color: HEALTH_COLORS.text.secondary,
     fontWeight: '500',
+  },
+  sessionTimeWindow: {
+    fontSize: 14,
+    fontWeight: '500',
+    color: HEALTH_COLORS.text.secondary,
+    marginTop: 4,
   },
   realBadge: {
     backgroundColor: '#34d399',

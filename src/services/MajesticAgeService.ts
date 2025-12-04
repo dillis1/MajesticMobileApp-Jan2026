@@ -63,7 +63,6 @@ export class MajesticAgeService {
       const hrvValues = recentNights.map(n => n.hrv).filter(v => v > 0);
       const rhrValues = recentNights.map(n => n.rhr).filter(v => v > 0);
       
-      console.log(`📊 Low quality baseline: ${recentNights.length} nights, ${hrvValues.length} with HRV, ${rhrValues.length} with RHR`);
       
       return {
         hrv28d: hrvValues.length > 0 ? this.calculateMedian(hrvValues) : 0,
@@ -83,7 +82,6 @@ export class MajesticAgeService {
     const rhrValues = recentNights.map(n => n.rhr).filter(v => v > 0);
     const sleepEffValues = recentNights.map(n => n.sleepEfficiency);
 
-    console.log(`📊 Baseline calculation: ${recentNights.length} nights, ${hrvValues.length} with HRV, ${rhrValues.length} with RHR`);
 
     return {
       hrv28d: hrvValues.length > 0 ? this.calculateMedian(hrvValues) : 0,
@@ -121,7 +119,6 @@ export class MajesticAgeService {
    */
   private calculateMeanSleepOnset(nights: MajesticNightData[]): string {
     if (nights.length === 0) {
-      console.log('⚠️ [MajesticAge] No nights provided for sleep onset calculation');
       return '00:00:00';
     }
 
@@ -129,11 +126,8 @@ export class MajesticAgeService {
     const validNights = nights.filter(n => n.sleepOnset && n.sleepOnset !== '00:00:00');
     const onsetTimesInMinutes = validNights.map(n => this.timeToMinutes(n.sleepOnset));
 
-    console.log(`📊 [MajesticAge] Sleep Onset Calculation: ${validNights.length}/${nights.length} nights with valid sleep onset times`);
     
     if (onsetTimesInMinutes.length === 0) {
-      console.log('⚠️ [MajesticAge] No valid sleep onset times found. Sample sleepOnset values:', 
-        nights.slice(0, 3).map(n => n.sleepOnset));
       return '00:00:00';
     }
 
@@ -147,7 +141,6 @@ export class MajesticAgeService {
 
     const meanOnsetTime = `${hours.toString().padStart(2, '0')}:${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
     
-    console.log(`✅ [MajesticAge] Mean sleep onset calculated: ${meanOnsetTime} (from ${onsetTimesInMinutes.length} nights)`);
     
     return meanOnsetTime;
   }

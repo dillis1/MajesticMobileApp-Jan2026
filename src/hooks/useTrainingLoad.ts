@@ -103,7 +103,6 @@ export const useTrainingLoad = (): UseTrainingLoadReturn => {
 
       // Check if sample data should be used
       if (sampleDataService.shouldUseTrainingLoadSampleData()) {
-        console.log('📊 useTrainingLoad: Using training load sample data');
         const sampleData = sampleDataService.getTrainingLoadSampleData();
         
         if (isMountedRef.current && sampleData) {
@@ -172,7 +171,6 @@ export const useTrainingLoad = (): UseTrainingLoadReturn => {
     try {
       // Check if sample data should be used
       if (sampleDataService.shouldUseTrainingLoadSampleData()) {
-        console.log('📊 useTrainingLoad: Refreshing with training load sample data');
         const sampleData = sampleDataService.getTrainingLoadSampleData();
         
         if (isMountedRef.current && sampleData) {

@@ -38,46 +38,31 @@ export const useHealthData = () => {
 
       try {
         heartRate = await HealthKitService.getHeartRate();
-        console.log('✅ REAL heart rate fetched successfully:', heartRate, 'bpm');
       } catch (error) {
-        console.log('❌ Heart rate fetch failed:', error);
       }
 
       try {
         hrv = await HealthKitService.getHeartRateVariability();
         if (hrv > 0) {
-          console.log('✅ REAL HRV fetched successfully:', hrv, 'ms');
         }
       } catch (error) {
-        console.log('❌ HRV fetch failed:', error);
       }
 
       try {
         temperature = await HealthKitService.getBodyTemperature();
         if (temperature > 0) {
-          console.log('✅ REAL temperature fetched successfully:', temperature, '°C');
         }
       } catch (error) {
-        console.log('❌ Temperature fetch failed:', error);
       }
 
       try {
         steps = await HealthKitService.getSteps();
         if (steps > 0) {
-          console.log('✅ REAL steps fetched successfully:', steps);
         }
       } catch (error) {
-        console.log('❌ Steps fetch failed:', error);
       }
 
       // Calculate stress score with real data only
-      console.log('🧠 Calculating stress score with:', {
-        heartRate: heartRate > 0 ? `REAL: ${heartRate} bpm` : 'MISSING',
-        hrv: hrv > 0 ? `REAL: ${hrv} ms` : 'MISSING',
-        temperature: temperature > 0 ? `REAL: ${temperature}°C` : 'MISSING',
-        steps: steps > 0 ? `REAL: ${steps} steps` : 'MISSING'
-      });
-      
       const stressData = StressService.calculateStressScore(
         heartRate,
         hrv,
@@ -86,7 +71,6 @@ export const useHealthData = () => {
       );
 
       if (!stressData.isRealData) {
-        console.log('⚠️ Stress score calculated with incomplete data - score will be 0');
       }
 
       return stressData;
@@ -102,15 +86,9 @@ export const useHealthData = () => {
       // Use sample data since real sleep stage data is complex to implement
       const sampleSleepData = SleepScoreService.generateSampleSleepData();
       const sleepScoreComponents = SleepScoreService.calculateSleepScore(sampleSleepData);
-      
-      console.log('🧠 Sleep score calculated with sample data:', {
-        totalSleep: `${(sampleSleepData.stages.asleepCore + sampleSleepData.stages.asleepDeep + sampleSleepData.stages.asleepREM) / 60} hours`,
-        final: sleepScoreComponents.final
-      });
 
       return sleepScoreComponents;
     } catch (error) {
-      console.log('❌ Sleep score calculation failed:', error);
       return {
         duration: 0,
         efficiency: 0,
@@ -125,33 +103,26 @@ export const useHealthData = () => {
   }, []);
 
   const requestPermissions = useCallback(async (): Promise<boolean> => {
-    console.log('🔐 Requesting HealthKit permissions...');
     setPermissionState('checking');
     
     try {
       const isAvailable = await HealthKitService.isAvailable();
-      console.log('📱 HealthKit available:', isAvailable);
       if (!isAvailable) {
         setPermissionState('denied');
         setState(prev => ({ ...prev, error: 'HealthKit is not available on this device' }));
         return false;
       }
 
-      console.log('🔐 Initializing HealthKit with permissions:', HEALTH_PERMISSIONS);
       // Initialize (may return error even if permissions granted - this is normal!)
       await HealthKitService.initialize(HEALTH_PERMISSIONS);
-      console.log('🔐 HealthKit initialization completed');
 
-      console.log('⏳ Waiting for user to respond to permission prompt...');
       await new Promise<void>(resolve => setTimeout(resolve, 3000));
 
       // IMPORTANT: Verify permissions by actually fetching data
-      console.log('🔍 Verifying permissions by fetching data...');
       const canFetchData = await HealthKitService.verifyPermissions();
       
       if (canFetchData) {
         setPermissionState('granted');
-        console.log('✅ HealthKit permissions verified - can fetch data');
         return true;
       } else {
         setPermissionState('denied');
@@ -159,11 +130,9 @@ export const useHealthData = () => {
           ...prev, 
           error: 'HealthKit permissions required. Please grant access in Settings > Health > Data Access & Devices > Majestic' 
         }));
-        console.log('❌ Cannot fetch data - permissions may be denied');
         return false;
       }
     } catch (error) {
-      console.log('❌ Permission request error:', error);
       setPermissionState('denied');
       setState(prev => ({ ...prev, error: 'Permission request failed' }));
       return false;
@@ -194,7 +163,6 @@ export const useHealthData = () => {
       }
 
       // Fetch all health data
-      console.log('🔄 Starting to fetch health data...');
       
       // Fetch basic metrics with Promise.all (these are more stable)
       const [steps, distance, calories, heartRate, weight, height] = await Promise.all([
@@ -214,47 +182,23 @@ export const useHealthData = () => {
 
       try {
         heartRateVariability = await HealthKitService.getHeartRateVariability();
-        console.log('✅ REAL HRV fetched successfully:', heartRateVariability, 'ms');
       } catch (error) {
-        console.log('❌ HRV fetch failed:', error);
-        console.log('⚠️ Will use default value');
       }
 
       try {
         bodyTemperature = await HealthKitService.getBodyTemperature();
-        console.log('✅ REAL body temperature fetched successfully:', bodyTemperature, '°C');
       } catch (error) {
-        console.log('❌ Body temperature fetch failed:', error);
-        console.log('⚠️ Will use default value');
       }
 
       try {
         restingHeartRate = await HealthKitService.getRestingHeartRate();
-        console.log('✅ REAL resting heart rate fetched successfully:', restingHeartRate, 'bpm');
       } catch (error) {
-        console.log('❌ Resting heart rate fetch failed:', error);
-        console.log('⚠️ Will use default value');
       }
 
       try {
         sleepData = await HealthKitService.getSleepData();
-        console.log('✅ REAL sleep data fetched successfully:', sleepData.totalSleep, 'hours');
       } catch (error) {
-        console.log('❌ Sleep data fetch failed:', error);
-        console.log('⚠️ Will use default value');
       }
-      
-      console.log('📊 REAL HealthKit data fetched:', {
-        steps: `${steps} steps`,
-        distance: `${distance.toFixed(1)} meters`,
-        calories: `${calories} kcal`,
-        heartRate: `${heartRate} bpm`,
-        weight: `${weight.toFixed(1)} lbs`,
-        height: `${height.toFixed(1)} inches`,
-        heartRateVariability: `${heartRateVariability.toFixed(1)} ms`,
-        bodyTemperature: `${bodyTemperature.toFixed(1)} °C`,
-        sleepDuration: `${sleepData.totalSleep.toFixed(1)} hours`
-      });
 
       // Calculate readiness (only if sample data is loaded)
       const readinessState = sampleDataService.getReadinessState();

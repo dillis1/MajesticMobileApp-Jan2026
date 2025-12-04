@@ -97,6 +97,7 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
     requestPermissions,
     permissionState,
   } = useHealthDataConsolidated();
+  console.log('Metrics >>>', metrics);
   const { metrics: trainingLoadMetrics, initialize: initializeTrainingLoad, initialized: trainingLoadInitialized, forceRefresh: forceRefreshTrainingLoad, refresh: refreshTrainingLoad } = useTrainingLoad();
   const { 
     stabilityState, 
@@ -161,15 +162,6 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
     data: stabilityState.data,
   } : null;
   
-  // Debug logging
-  console.log('🔍 Stability Debug:', {
-    hasStabilityComponents: !!stabilityComponents,
-    stabilityScore: stabilityScore,
-    enhancedMetricsStabilityScore: enhancedMetrics?.stabilityScore,
-    showStabilityDetails,
-    stabilityStateLoading: stabilityLoading,
-    stabilityStateError: stabilityError,
-  });
   const [showProfile, setShowProfile] = useState(false);
   const [showStressDetails, setShowStressDetails] = useState(false);
   const [showReadinessDetails, setShowReadinessDetails] = useState(false);
@@ -202,7 +194,6 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
   useEffect(() => {
     // Only auto-calculate if we don't have majesticAgeData yet and profile is loaded
     if (!majesticAgeData && !majesticAgeLoading && !profileLoading && profileAge && profileSex) {
-      console.log('🔄 Auto-calculating Majestic Age with profile data:', { age: profileAge, sex: profileSex });
       calculateMajesticAge(profileAge, profileSex).catch((error) => {
         console.error('Failed to auto-calculate Majestic Age:', error);
       });
@@ -270,7 +261,6 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
                 onReadinessPress={() => setShowReadinessDetails(true)}
                 onSleepPress={() => setShowSleepDetails(true)}
                 onStabilityPress={() => {
-                  console.log('🔍 Setting showStabilityDetails to true');
                   setShowStabilityDetails(true);
                 }}
                 onTrainingLoadPress={() => setShowTrainingLoadDetails(true)}
@@ -350,7 +340,6 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
                   stabilityBand={stabilityBand || 'Unknown'}
                   isRealData={true}
                   onPress={() => {
-                    console.log('🔍 Setting showStabilityDetails to true');
                     setShowStabilityDetails(true);
                   }}
                 />

@@ -43,7 +43,6 @@ export class MajesticAgeHealthKitService {
     const startDate = new Date(date);
     const endDate = new Date(startDate.getTime() + 24 * 60 * 60 * 1000); // Next day
     
-    console.log(`🔍 Collecting Majestic Age data for ${date}`);
     
     try {
       // Collect HRV data (preferred: nightly median in sleep, fallback: daily median)
@@ -79,7 +78,6 @@ export class MajesticAgeHealthKitService {
         usingTemperatureFallback: temperatureData.usingFallback,
       };
     } catch (error) {
-      console.log(`⚠️ Error collecting data for ${date}:`, error);
       throw error;
     }
   }
@@ -126,10 +124,8 @@ export class MajesticAgeHealthKitService {
     try {
       // First, get all HRV samples in the date range
       const allHRVSamples = await this.getAllHRVSamples(startDate, endDate);
-      console.log(`📊 Found ${allHRVSamples.length} total HRV samples in date range`);
       
       if (allHRVSamples.length === 0) {
-        console.log(`⚠️ No HRV samples found in date range`);
         return {
           value: 0,
           isValid: false,
@@ -143,7 +139,6 @@ export class MajesticAgeHealthKitService {
       if (sleepHRVSamples.length >= 3) {
         // Calculate nightly median from sleep window samples
         const medianHRV = this.calculateMedian(sleepHRVSamples.map(s => s.value));
-        console.log(`✅ HRV nightly median (sleep window): ${medianHRV}ms (${sleepHRVSamples.length} samples)`);
         
         return {
           value: medianHRV,
@@ -152,18 +147,15 @@ export class MajesticAgeHealthKitService {
         };
       } else {
         // Fallback: use all HRV samples (not just sleep window) if <3 sleep samples
-        console.log(`⚠️ Insufficient sleep HRV samples (${sleepHRVSamples.length}), using all HRV samples`);
         const dailyHRV = this.calculateMedian(allHRVSamples.map(s => s.value));
         
         if (dailyHRV > 0) {
-          console.log(`✅ HRV daily median (all samples): ${dailyHRV}ms (${allHRVSamples.length} samples)`);
           return {
             value: dailyHRV,
             isValid: true,
             usingFallback: true,
           };
         } else {
-          console.log(`❌ No valid HRV values found`);
           return {
             value: 0,
             isValid: false,
@@ -172,7 +164,6 @@ export class MajesticAgeHealthKitService {
         }
       }
     } catch (error) {
-      console.log(`❌ HRV collection failed:`, error);
       return {
         value: 0,
         isValid: false,
@@ -194,7 +185,6 @@ export class MajesticAgeHealthKitService {
       const restingHR = await this.getRestingHeartRate(startDate, endDate);
       
       if (restingHR > 0) {
-        console.log(`✅ Resting Heart Rate: ${restingHR}bpm`);
         return {
           value: restingHR,
           isValid: true,
@@ -202,7 +192,6 @@ export class MajesticAgeHealthKitService {
         };
       } else {
         // Fallback: 5th percentile of sleep HR
-        console.log(`⚠️ No RestingHeartRate data, using sleep HR fallback`);
         const sleepHRPercentile = await this.getSleepHRPercentile(startDate, endDate, 5);
         
         return {
@@ -212,7 +201,6 @@ export class MajesticAgeHealthKitService {
         };
       }
     } catch (error) {
-      console.log(`❌ RHR collection failed:`, error);
       return {
         value: 0,
         isValid: false,
@@ -279,7 +267,6 @@ export class MajesticAgeHealthKitService {
       // Parse sleep stages using centralized calculator
       const sleepAnalysis = this.parseSleepStages(sleepSamplesToProcess);
       
-      console.log(`✅ Sleep data for ${targetDate}: ${sleepAnalysis.totalSleep}h total, ${sleepAnalysis.efficiency}% efficiency (${sleepSamplesToProcess.length} samples)`);
       
       return {
         totalSleep: sleepAnalysis.totalSleep,
@@ -290,7 +277,6 @@ export class MajesticAgeHealthKitService {
         isValid: sleepAnalysis.timeInBed >= 180, // Minimum 3 hours
       };
     } catch (error) {
-      console.log(`❌ Sleep data collection failed:`, error);
       return {
         totalSleep: 0,
         efficiency: 0,
@@ -316,7 +302,6 @@ export class MajesticAgeHealthKitService {
       const wristTemp = await this.getWristTemperature(startDate, endDate);
       
       if (wristTemp !== undefined && wristTemp !== 0) {
-        console.log(`✅ Wrist temperature: ${wristTemp}°C delta`);
         return {
           wristTemp,
           isValid: true,
@@ -324,7 +309,6 @@ export class MajesticAgeHealthKitService {
         };
       } else {
         // Fallback: BodyTemperature
-        console.log(`⚠️ No wrist temperature data, using body temperature fallback`);
         const bodyTemp = await this.getBodyTemperature(startDate, endDate);
         
         return {
@@ -334,7 +318,6 @@ export class MajesticAgeHealthKitService {
         };
       }
     } catch (error) {
-      console.log(`❌ Temperature collection failed:`, error);
       return {
         isValid: false,
         usingFallback: true,
@@ -350,9 +333,7 @@ export class MajesticAgeHealthKitService {
     try {
       // Ensure HealthKit is initialized - same as StabilityDataFetcher
       const { HEALTH_PERMISSIONS } = require('../constants/healthConstants');
-      console.log('🔄 [MajesticAge] Ensuring HealthKit is initialized before fetching HRV...');
       await HealthKitService.initialize(HEALTH_PERMISSIONS);
-      console.log('✅ [MajesticAge] HealthKit initialization completed');
       // Small delay to ensure permission dialog has time to appear if needed
       await new Promise<void>(resolve => setTimeout(resolve, 500));
       
@@ -362,23 +343,19 @@ export class MajesticAgeHealthKitService {
         limit: 1000,
       };
       
-      console.log(`📊 [MajesticAge] Fetching HRV samples for date range: ${options.startDate} to ${options.endDate}`);
       
       return new Promise((resolve) => {
         HealthKitService.getHeartRateVariabilitySamples(options, (error: string, results: any[]) => {
           if (error) {
-            console.log(`❌ [MajesticAge] HRV samples error:`, error);
             resolve([]);
             return;
           }
           
           if (!results || results.length === 0) {
-            console.log(`⚠️ [MajesticAge] No HRV samples found for date range ${startDate.toISOString()} to ${endDate.toISOString()}`);
             resolve([]);
             return;
           }
           
-          console.log(`📊 [MajesticAge] Retrieved ${results.length} HRV samples from HealthKit`);
           
           // Convert HRV values from seconds to milliseconds if needed (same as StabilityDataFetcher)
           const convertedSamples = results
@@ -396,10 +373,8 @@ export class MajesticAgeHealthKitService {
             })
             .filter(sample => sample.value > 0); // Filter out invalid/zero values
           
-          console.log(`✅ [MajesticAge] Converted ${convertedSamples.length} HRV samples to milliseconds (from ${results.length} total samples)`);
           if (convertedSamples.length > 0) {
             const values = convertedSamples.map(s => s.value);
-            console.log(`📊 [MajesticAge] HRV value range: ${Math.min(...values).toFixed(1)}-${Math.max(...values).toFixed(1)} ms`);
           }
           
           resolve(convertedSamples);
@@ -436,11 +411,9 @@ export class MajesticAgeHealthKitService {
           return sampleTime >= firstSleep && sampleTime <= lastSleep;
         });
         
-        console.log(`📊 Found ${sleepHRVSamples.length} HRV samples in actual sleep window (${firstSleep.toLocaleTimeString()} - ${lastSleep.toLocaleTimeString()})`);
         return sleepHRVSamples;
       }
     } catch (error) {
-      console.log(`⚠️ Could not get sleep data for window filtering:`, error);
     }
     
     // Fallback: Use typical sleep window (10 PM - 8 AM next day)
@@ -456,7 +429,6 @@ export class MajesticAgeHealthKitService {
       return sampleTime >= sleepWindowStart && sampleTime <= sleepWindowEnd;
     });
     
-    console.log(`📊 Found ${sleepHRVSamples.length} HRV samples in typical sleep window (10 PM - 8 AM)`);
     return sleepHRVSamples;
   }
   
@@ -521,7 +493,6 @@ export class MajesticAgeHealthKitService {
       
       HealthKitService.getSleepSamples(options, (error: string, results: any[]) => {
         if (error) {
-          console.log(`❌ Sleep samples error:`, error);
           resolve([]);
         } else {
           resolve(results || []);
@@ -586,24 +557,6 @@ export class MajesticAgeHealthKitService {
   } {
     try {
       const result = calculateSleepEfficiency(samples);
-      
-      // Log detailed sleep efficiency calculation
-      console.log('📊 [MajesticAge] Sleep Efficiency Calculation Details:', {
-        sleepStages: {
-          coreSleep: `${result.coreSleep.toFixed(2)}h`,
-          asleepSleep: `${result.asleepSleep.toFixed(2)}h`,
-          deepSleep: `${result.deepSleep.toFixed(2)}h`,
-          remSleep: `${result.remSleep.toFixed(2)}h`,
-          awakeTime: `${result.awakeTime.toFixed(2)}h`,
-          timeInBed: `${(result.timeInBed / 60).toFixed(2)}h`,
-        },
-        calculation: {
-          totalSleep: `${result.totalSleep.toFixed(2)}h`,
-          formula: `(totalSleep / timeInBed) * 100`,
-          efficiency: `${result.efficiency.toFixed(2)}%`,
-        },
-        sampleCount: samples.length,
-      });
       
       return {
         totalSleep: result.totalSleep,
@@ -672,7 +625,6 @@ export class MajesticAgeHealthKitService {
         // Add small delay to avoid overwhelming the system
         await new Promise(resolve => setTimeout(resolve, 50));
       } catch (error) {
-        console.log(`❌ Failed to collect data for ${dateStr}, skipping:`, error);
         // Skip nights where data collection fails - only use real data
       }
     }

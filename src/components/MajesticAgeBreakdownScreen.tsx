@@ -78,10 +78,8 @@ const MajesticAgeBreakdownScreen: React.FC<MajesticAgeBreakdownScreenProps> = ({
         const hrv = await HealthKitService.getHeartRateVariability();
         if (hrv > 0) {
           setCurrentHRV(hrv);
-          console.log('✅ [MajesticAge] Current HRV fetched:', hrv, 'ms');
         }
       } catch (error) {
-        console.log('⚠️ [MajesticAge] Could not fetch current HRV:', error);
         setCurrentHRV(null);
       }
     };
@@ -91,10 +89,8 @@ const MajesticAgeBreakdownScreen: React.FC<MajesticAgeBreakdownScreenProps> = ({
         const rhr = await HealthKitService.getRestingHeartRate();
         if (rhr > 0) {
           setCurrentRHR(rhr);
-          console.log('✅ [MajesticAge] Current RHR fetched:', rhr, 'bpm');
         }
       } catch (error) {
-        console.log('⚠️ [MajesticAge] Could not fetch current RHR:', error);
         setCurrentRHR(null);
       }
     };
@@ -104,28 +100,8 @@ const MajesticAgeBreakdownScreen: React.FC<MajesticAgeBreakdownScreenProps> = ({
         const sleepData = await HealthKitService.getDetailedSleepData();
         if (sleepData && sleepData.sleepEfficiency > 0) {
           setCurrentSleepEfficiency(sleepData.sleepEfficiency);
-          console.log('✅ [MajesticAge] Current sleep efficiency fetched:', {
-            sleepEfficiency: `${sleepData.sleepEfficiency}%`,
-            sleepStages: {
-              coreSleep: `${sleepData.coreSleep}h`,
-              asleepSleep: `${sleepData.asleepSleep}h`,
-              deepSleep: `${sleepData.deepSleep}h`,
-              remSleep: `${sleepData.remSleep}h`,
-              awakeTime: `${sleepData.awakeTime}h`,
-              timeInBed: `${sleepData.timeInBed}h`,
-            },
-            totalSleep: `${(sleepData.coreSleep + sleepData.asleepSleep + sleepData.deepSleep + sleepData.remSleep).toFixed(2)}h`,
-            calculation: `(${(sleepData.coreSleep + sleepData.asleepSleep + sleepData.deepSleep + sleepData.remSleep).toFixed(2)}h / ${sleepData.timeInBed.toFixed(2)}h) * 100 = ${sleepData.sleepEfficiency}%`,
-          });
-        } else {
-          console.log('⚠️ [MajesticAge] Sleep data available but efficiency is 0 or invalid:', {
-            sleepEfficiency: sleepData?.sleepEfficiency,
-            timeInBed: sleepData?.timeInBed,
-            hasSleepData: !!sleepData,
-          });
         }
       } catch (error) {
-        console.log('⚠️ [MajesticAge] Could not fetch current sleep efficiency:', error);
         setCurrentSleepEfficiency(null);
       }
     };

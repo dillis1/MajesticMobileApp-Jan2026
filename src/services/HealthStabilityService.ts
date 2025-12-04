@@ -94,7 +94,6 @@ export class HealthStabilityService {
       
       // Fallback: Use baseline values if available (for HRV display when nights are empty)
       if (personalBaselines && personalBaselines.hrvMean > 0) {
-        console.log(`📊 [HealthStabilityService] No valid nights, using baseline HRV as fallback: ${personalBaselines.hrvMean.toFixed(1)}ms`);
         emptyStats.hrvMedian = personalBaselines.hrvMean; // Use mean as median approximation
         emptyStats.hrvSD = personalBaselines.hrvSD;
         // Calculate MAD approximation from SD (MAD ≈ 0.67 * SD for normal distribution)
@@ -102,24 +101,18 @@ export class HealthStabilityService {
       }
       
       if (personalBaselines && personalBaselines.rhrMean > 0) {
-        console.log(`📊 [HealthStabilityService] No valid nights, using baseline RHR as fallback: ${personalBaselines.rhrMean.toFixed(1)}bpm`);
         emptyStats.rhrMedian = personalBaselines.rhrMean;
         emptyStats.rhrSD = personalBaselines.rhrSD;
         emptyStats.rhrMAD = personalBaselines.rhrSD * 0.67;
-      } else {
-        console.warn(`⚠️ [HealthStabilityService] No valid nights AND no RHR baseline (rhrMean=${personalBaselines?.rhrMean || 0})`);
       }
       
       if (personalBaselines && personalBaselines.seMean > 0) {
         // Cap SE at 100% (efficiency can't be > 100%)
         const cappedSE = Math.min(100, personalBaselines.seMean);
-        console.log(`📊 [HealthStabilityService] No valid nights, using baseline SE as fallback: ${cappedSE.toFixed(1)}% (original: ${personalBaselines.seMean.toFixed(1)}%)`);
         emptyStats.seMedian = cappedSE;
         emptyStats.seMean = cappedSE; // Use same value for mean as median for consistency
         emptyStats.seSD = personalBaselines.seSD;
         emptyStats.seMAD = personalBaselines.seSD * 0.67;
-      } else {
-        console.warn(`⚠️ [HealthStabilityService] No valid nights AND no SE baseline (seMean=${personalBaselines?.seMean || 0})`);
       }
       
       return emptyStats;
@@ -133,12 +126,7 @@ export class HealthStabilityService {
     const onsetTimes = validNights.map(night => this.parseTimeToMinutes(night.sleepOnset));
     const wakeTimes = validNights.map(night => this.parseTimeToMinutes(night.sleepWake));
 
-    console.log(`📊 [HealthStabilityService] calculateWindowStats: ${validNights.length} valid nights`);
-    console.log(`📊 [HealthStabilityService] HRV values: ${allHrvValues.length} total, ${hrvValues.length} > 0`);
     if (hrvValues.length > 0) {
-      console.log(`📊 [HealthStabilityService] HRV range: ${Math.min(...hrvValues).toFixed(1)}-${Math.max(...hrvValues).toFixed(1)} ms`);
-    } else {
-      console.warn(`⚠️ [HealthStabilityService] No HRV values > 0 found! All HRV values:`, allHrvValues.slice(0, 10));
     }
 
     // Calculate robust statistics
@@ -146,7 +134,6 @@ export class HealthStabilityService {
     const rhrStats = this.calculateRobustStats(rhrValues);
     const seStats = this.calculateRobustStats(seValues);
     
-    console.log(`📊 [HealthStabilityService] HRV stats: median=${hrvStats.median.toFixed(1)}ms, SD=${hrvStats.sd.toFixed(1)}, MAD=${hrvStats.mad.toFixed(1)}`);
 
     // Calculate sleep timing variability (STV)
     const sleepTimingVariability = this.calculateSleepTimingVariability(onsetTimes, wakeTimes);
@@ -314,7 +301,6 @@ export class HealthStabilityService {
     const hrvSD = hrvWeeklyMeans.length >= 2 ? this.calculateStandardDeviation(hrvWeeklyMeans) : 0;
     const rhrSD = rhrWeeklyMeans.length >= 2 ? this.calculateStandardDeviation(rhrWeeklyMeans) : 0;
 
-    console.log(`📊 [HealthStabilityService] Week-to-week swing: ${weeksMap.size} calendar weeks analyzed`);
     weeksMap.forEach((weekNights, weekKey) => {
       const hrvValues = weekNights.filter(n => n.hrv > 0).map(n => n.hrv);
       const rhrValues = weekNights.filter(n => n.rhr > 0).map(n => n.rhr);
@@ -324,26 +310,15 @@ export class HealthStabilityService {
       const rhrMean = rhrValues.length > 0
         ? (rhrValues.reduce((sum, val) => sum + val, 0) / rhrValues.length).toFixed(1)
         : 'N/A';
-      console.log(`   Week ${weekKey}: ${weekNights.length} nights, HRV: ${hrvValues.length} values (mean: ${hrvMean}ms), RHR: ${rhrValues.length} values (mean: ${rhrMean}bpm)`);
     });
     
-    console.log(`📊 [HealthStabilityService] Weekly means: HRV=${hrvWeeklyMeans.length} weeks, RHR=${rhrWeeklyMeans.length} weeks`);
     
     if (hrvWeeklyMeans.length >= 2) {
-      console.log(`📊 [HealthStabilityService] HRV weekly means: [${hrvWeeklyMeans.map(m => m.toFixed(1)).join(', ')}] ms, SD: ${hrvSD.toFixed(2)}`);
-    } else if (hrvWeeklyMeans.length === 1) {
-      console.warn(`⚠️ [HealthStabilityService] Only 1 week with HRV data - need at least 2 weeks to calculate week-to-week swing`);
     }
     
     if (rhrWeeklyMeans.length >= 2) {
-      console.log(`📊 [HealthStabilityService] RHR weekly means: [${rhrWeeklyMeans.map(m => m.toFixed(1)).join(', ')}] bpm, SD: ${rhrSD.toFixed(2)}`);
-    } else if (rhrWeeklyMeans.length === 1) {
-      console.warn(`⚠️ [HealthStabilityService] Only 1 week with RHR data - need at least 2 weeks to calculate week-to-week swing`);
     }
     
-    if (weeksMap.size < 2) {
-      console.warn(`⚠️ [HealthStabilityService] Insufficient calendar weeks (${weeksMap.size}) - need at least 2 weeks of data`);
-    }
 
     return {
       hrvSD,
@@ -455,13 +430,11 @@ export class HealthStabilityService {
     stats: StabilityWindowStats,
     baselines: StabilityData['personalBaselines']
   ): StabilityInstabilityScores {
-    console.log(`📊 [HealthStabilityService] calculateInstabilityScores: HRV median=${stats.hrvMedian.toFixed(1)}, HRV SD=${stats.hrvSD.toFixed(1)}`);
     
     // HRV variability (CV)
     const hrvCV = stats.hrvMedian > 0 ? stats.hrvSD / stats.hrvMedian : 0;
     const hrvVariability = Math.min(hrvCV / this.config.variabilityThresholds.hrvMaxCV, 1);
     
-    console.log(`📊 [HealthStabilityService] HRV variability calculation: CV=${hrvCV.toFixed(3)}, variability=${hrvVariability.toFixed(3)} (threshold=${this.config.variabilityThresholds.hrvMaxCV})`);
 
     // RHR variability (RSD)
     const rhrRSD = stats.rhrMedian > 0 ? stats.rhrSD / stats.rhrMedian : 0;

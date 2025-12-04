@@ -81,19 +81,16 @@ export const useHealthDataConsolidated = (): UseHealthDataReturn => {
       await new Promise<void>(resolve => setTimeout(resolve, 3000));
 
       // IMPORTANT: Verify permissions by actually fetching data
-      console.log('🔍 Verifying permissions by fetching data...');
       const canFetchData = await HealthKitService.verifyPermissions();
       
       if (canFetchData) {
         setPermissionState('granted');
-        console.log('✅ HealthKit permissions verified - can fetch data');
         return true;
       } else {
         setPermissionState('denied');
         updateState({ 
           error: 'HealthKit permissions required. Please grant access in Settings > Health > Data Access & Devices > Majestic' 
         });
-        console.log('❌ Cannot fetch data - permissions may be denied');
         return false;
       }
     } catch (error) {
@@ -126,16 +123,12 @@ export const useHealthDataConsolidated = (): UseHealthDataReturn => {
 
       // Log which data we have
       if (heartRateValue > 0) {
-        console.log('✅ REAL heart rate for stress:', heartRateValue, 'bpm');
       }
       if (hrvValue > 0) {
-        console.log('✅ REAL HRV for stress:', hrvValue, 'ms');
       }
       if (temperatureValue > 0) {
-        console.log('✅ REAL temperature for stress:', temperatureValue, '°C');
       }
       if (stepsValue > 0) {
-        console.log('✅ REAL steps for stress:', stepsValue);
       }
 
       const stressData = StressService.calculateStressScore(
@@ -146,7 +139,6 @@ export const useHealthDataConsolidated = (): UseHealthDataReturn => {
       );
 
       if (!stressData.isRealData) {
-        console.log('⚠️ Stress score calculated with incomplete data - score will be 0');
       }
 
       return stressData;
@@ -171,7 +163,6 @@ export const useHealthDataConsolidated = (): UseHealthDataReturn => {
       
       // If no real sleep data, return empty components
       if (totalSleepHours === 0 || detailedSleepData.timeInBed === 0) {
-        console.log('📊 No sleep data available - returning zero score');
         return {
           components: SleepScoreService.createEmptyComponents(),
           detailedSleepData,
@@ -284,10 +275,7 @@ export const useHealthDataConsolidated = (): UseHealthDataReturn => {
       let caloriesValue = 0;
       if (calories.status === 'fulfilled') {
         caloriesValue = calories.value || 0;
-        console.log(`✅ getActiveCalories succeeded: ${caloriesValue} kcal`);
       } else {
-        console.log(`❌ getActiveCalories failed:`, calories.reason);
-        console.log(`   Error details:`, calories.reason instanceof Error ? calories.reason.message : String(calories.reason));
       }
 
       // Fetch historical Active Energy data for activity load calculations
@@ -297,28 +285,17 @@ export const useHealthDataConsolidated = (): UseHealthDataReturn => {
       let metYesterday = 0;
 
       try {
-        console.log('🔍 Fetching historical Active Energy data for activity load...');
-        console.log(`   Today's Active Energy (caloriesValue): ${caloriesValue.toFixed(0)} kcal`);
         
         // First, verify that today's query works
         if (caloriesValue === 0) {
-          console.log('⚠️ Today\'s Active Energy is 0 - this might indicate a permission or data issue');
         }
         
         // Query 14 days first (enough for load7, load14, and a reasonable average)
         // This is faster than querying 60 days and should be sufficient
         const dailyActiveEnergy = await HealthKitService.getDailyActiveEnergyTotals(14);
         
-        console.log(`📊 Daily Active Energy array length: ${dailyActiveEnergy.length}`);
-        console.log(`📊 Daily Active Energy values (all):`, dailyActiveEnergy.map((v, i) => {
-          const date = new Date();
-          date.setDate(date.getDate() - (dailyActiveEnergy.length - 1 - i));
-          return `${date.toISOString().split('T')[0]}: ${v.toFixed(0)} kcal`;
-        }));
-        
         // Check if we got any non-zero values
         const nonZeroValues = dailyActiveEnergy.filter(v => v > 0);
-        console.log(`📊 Days with data: ${nonZeroValues.length}/${dailyActiveEnergy.length}`);
         
         if (dailyActiveEnergy.length > 0 && nonZeroValues.length > 0) {
           // Calculate 7-day sum (last 7 days)
@@ -340,12 +317,7 @@ export const useHealthDataConsolidated = (): UseHealthDataReturn => {
             metYesterday = 0;
           }
           
-          console.log(`✅ Activity load calculated: load7=${load7.toFixed(0)} kcal, load14=${load14.toFixed(0)} kcal, load60_avg=${load60_avg.toFixed(0)} kcal, metYesterday=${metYesterday.toFixed(0)} kcal`);
         } else {
-          console.log('⚠️ No historical Active Energy data found.');
-          console.log('   This might be because react-native-health\'s getActiveEnergyBurned');
-          console.log('   doesn\'t support historical date range queries.');
-          console.log('   Using today\'s value multiplied by days as fallback.');
           
           // Fallback: use today's calories multiplied by number of days
           // This is not ideal but better than 0
@@ -354,10 +326,7 @@ export const useHealthDataConsolidated = (): UseHealthDataReturn => {
             load14 = caloriesValue * 14;
             load60_avg = caloriesValue;
             metYesterday = caloriesValue;
-            console.log(`   ✅ Fallback values calculated: load7=${load7.toFixed(0)} kcal, load14=${load14.toFixed(0)} kcal, metYesterday=${metYesterday.toFixed(0)} kcal`);
           } else {
-            console.log('   ❌ Today\'s Active Energy is also 0 - cannot calculate fallback');
-            console.log('   This suggests getActiveCalories() is not working either.');
             load7 = 0;
             load14 = 0;
             load60_avg = 0;
@@ -366,7 +335,6 @@ export const useHealthDataConsolidated = (): UseHealthDataReturn => {
         }
       } catch (error) {
         console.error('❌ Error fetching historical Active Energy:', error);
-        console.log('⚠️ Using today\'s value as fallback');
         // Fallback to using today's calories
         if (caloriesValue > 0) {
           load7 = caloriesValue * 7;
@@ -387,12 +355,6 @@ export const useHealthDataConsolidated = (): UseHealthDataReturn => {
       if (hasAnyData || calories.status === 'fulfilled') {
         const { calculateReadiness } = require('../services/ReadinessService');
         
-        console.log(`📊 Creating readiness data:`);
-        console.log(`   - caloriesValue: ${caloriesValue.toFixed(0)} kcal`);
-        console.log(`   - load7: ${load7.toFixed(0)} kcal`);
-        console.log(`   - load14: ${load14.toFixed(0)} kcal`);
-        console.log(`   - load60_avg: ${load60_avg.toFixed(0)} kcal`);
-        console.log(`   - metYesterday: ${metYesterday.toFixed(0)} kcal`);
         
         // Create readiness data from fetched metrics
         readinessData = {
@@ -413,14 +375,11 @@ export const useHealthDataConsolidated = (): UseHealthDataReturn => {
           tempBase: tempValue > 0 ? tempValue : 36.7, // Use current as baseline if no history
         } as ReadinessData;
         
-        console.log(`✅ Readiness data created successfully`);
-        console.log(`   Final load7 value: ${readinessData.load7.toFixed(0)} kcal`);
         
         // Recalculate readiness components from real data
         readinessComponents = calculateReadiness(readinessData);
         readiness = readinessComponents.final;
       } else {
-        console.log('⚠️ No health data available to create readiness data');
       }
 
       // Build health metrics object
