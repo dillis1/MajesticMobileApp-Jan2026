@@ -7,6 +7,7 @@ import {
   parseHealthKitError 
 } from './HealthKitErrors';
 import { calculateSleepEfficiency } from '../utils/SleepEfficiencyCalculator';
+import { ingestSleepSamples } from './SleepIngestionService';
 
 // Try to get the native module directly
 const { AppleHealthKit } = NativeModules;
@@ -945,8 +946,11 @@ class HealthKitService {
             return endDate >= today && endDate < tomorrow;
           });
 
+          // Use ingestion service to select highest-priority source and deduplicate
+          // This prevents double-counting when multiple sources are present
+          const ingestedSamples = ingestSleepSamples(todaySleepSamples);
           
-          const sleepAnalysis = this.parseSleepStages(todaySleepSamples);
+          const sleepAnalysis = this.parseSleepStages(ingestedSamples);
           resolve(sleepAnalysis);
         }
       });
