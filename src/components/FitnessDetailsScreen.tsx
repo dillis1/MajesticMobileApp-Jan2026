@@ -6,9 +6,8 @@ import {
   ScrollView,
   TouchableOpacity,
   Modal,
-  Dimensions,
 } from 'react-native';
-import { HEALTH_COLORS } from '../constants/healthConstants';
+import { HEALTH_COLORS, FITNESS_STATUS_INFO, FITNESS_BANDS } from '../constants/healthConstants';
 import { ListSection, ListItem } from './ui/List';
 import { FitnessData, FitnessBand } from '../types/health';
 
@@ -19,7 +18,101 @@ interface FitnessDetailsScreenProps {
   isRealData?: boolean;
 }
 
-const { width } = Dimensions.get('window');
+// Helper functions
+const getFitnessColor = (band: FitnessBand): string => {
+  const bandKey = band.toLowerCase() as keyof typeof FITNESS_BANDS;
+  return FITNESS_BANDS[bandKey]?.color || HEALTH_COLORS.fitness.low;
+};
+
+const getStatusInfo = (status: string) => {
+  const statusKey = status as keyof typeof FITNESS_STATUS_INFO;
+  return FITNESS_STATUS_INFO[statusKey] || FITNESS_STATUS_INFO.collecting;
+};
+
+const getBandInfo = (band: FitnessBand) => {
+  const bandKey = band.toLowerCase() as keyof typeof FITNESS_BANDS;
+  return FITNESS_BANDS[bandKey] || FITNESS_BANDS.low;
+};
+
+const formatValue = (value: number, decimals: number = 1): string => {
+  return value.toFixed(decimals);
+};
+
+// Sub-components
+interface ScoreHeaderProps {
+  fitnessScore: number;
+  fitnessBand: FitnessBand;
+  status: string;
+  isRealData: boolean;
+}
+
+const ScoreHeader: React.FC<ScoreHeaderProps> = ({
+  fitnessScore,
+  fitnessBand,
+  status,
+  isRealData,
+}) => {
+  const statusInfo = getStatusInfo(status);
+  const bandColor = getFitnessColor(fitnessBand);
+
+  return (
+    <View style={styles.scoreSection}>
+      <View style={styles.scoreContainer}>
+        <Text style={styles.scoreValue}>{fitnessScore.toFixed(1)}</Text>
+        <Text style={styles.scoreUnit}>/100</Text>
+      </View>
+      <Text style={[styles.scoreStatus, { color: bandColor }]}>
+        {fitnessBand}
+      </Text>
+      <Text style={[styles.statusMessage, { color: statusInfo.color }]}>
+        {statusInfo.message}
+      </Text>
+      <View style={isRealData ? styles.realDataBadge : styles.sampleDataBadge}>
+        <Text style={isRealData ? styles.realDataText : styles.sampleDataText}>
+          {isRealData ? 'REAL DATA' : 'SAMPLE DATA'}
+        </Text>
+      </View>
+    </View>
+  );
+};
+
+interface CalculationItemProps {
+  label: string;
+  formula: string;
+  detail: string;
+  value: string | number;
+  isFinal?: boolean;
+  valueColor?: string;
+}
+
+const CalculationItem: React.FC<CalculationItemProps> = ({
+  label,
+  formula,
+  detail,
+  value,
+  isFinal = false,
+  valueColor,
+}) => {
+  const containerStyle = isFinal
+    ? [styles.calculationItem, styles.finalItem]
+    : styles.calculationItem;
+  const labelStyle = isFinal ? styles.finalLabel : styles.calculationLabel;
+  const formulaStyle = isFinal ? styles.finalFormula : styles.calculationFormula;
+  const valueStyle = isFinal
+    ? [styles.finalValue, valueColor && { color: valueColor }]
+    : [styles.calculationValue, valueColor && { color: valueColor }];
+
+  return (
+    <View style={containerStyle}>
+      <View style={styles.calculationLeft}>
+        <Text style={labelStyle}>{label}</Text>
+        <Text style={formulaStyle}>{formula}</Text>
+        {!isFinal && <Text style={styles.calculationDetail}>{detail}</Text>}
+      </View>
+      <Text style={valueStyle}>{value}</Text>
+    </View>
+  );
+};
 
 const FitnessDetailsScreen: React.FC<FitnessDetailsScreenProps> = ({
   fitnessData,
@@ -28,95 +121,19 @@ const FitnessDetailsScreen: React.FC<FitnessDetailsScreenProps> = ({
   isRealData = false,
 }) => {
   const { components, flags } = fitnessData;
-  const { fitnessScore, fitnessBand, vo2MaxSmoothed, acsmPercentile, status, validSamples30d, validSamples90d } = components;
+  const {
+    fitnessScore,
+    fitnessBand,
+    vo2MaxSmoothed,
+    acsmPercentile,
+    status,
+    validSamples30d,
+    validSamples90d,
+  } = components;
 
-  // Get fitness band color
-  const getFitnessColor = (band: FitnessBand) => {
-    switch (band) {
-      case 'Excellent':
-        return HEALTH_COLORS.fitness.excellent;
-      case 'Good':
-        return HEALTH_COLORS.fitness.good;
-      case 'Fair':
-        return HEALTH_COLORS.fitness.fair;
-      case 'Low':
-        return HEALTH_COLORS.fitness.low;
-      default:
-        return HEALTH_COLORS.fitness.low;
-    }
-  };
-
-  // Get status color
-  const getStatusColor = (status: string) => {
-    switch (status) {
-      case 'stable':
-        return HEALTH_COLORS.success;
-      case 'provisional':
-        return HEALTH_COLORS.warning;
-      case 'collecting':
-        return HEALTH_COLORS.text.secondary;
-      case 'frozen_due_to_gap':
-        return HEALTH_COLORS.error;
-      default:
-        return HEALTH_COLORS.text.secondary;
-    }
-  };
-
-  // Get status message
-  const getStatusMessage = (status: string) => {
-    switch (status) {
-      case 'stable':
-        return 'Stable Score';
-      case 'provisional':
-        return 'Provisional Score';
-      case 'collecting':
-        return 'Collecting Data';
-      case 'frozen_due_to_gap':
-        return 'Score Frozen';
-      default:
-        return 'Collecting Data';
-    }
-  };
-
-  // Get band message
-  const getBandMessage = (band: FitnessBand) => {
-    switch (band) {
-      case 'Low':
-        return 'Build aerobic base.';
-      case 'Fair':
-        return 'Developing endurance — keep consistent.';
-      case 'Good':
-        return 'Solid fitness foundation.';
-      case 'Excellent':
-        return 'Strong cardiovascular health.';
-      default:
-        return 'Build aerobic base.';
-    }
-  };
-
-  // Get data quality badge
-  const getDataQualityBadge = () => {
-    return isRealData ? (
-      <View style={styles.realDataBadge}>
-        <Text style={styles.realDataText}>REAL DATA</Text>
-      </View>
-    ) : (
-      <View style={styles.sampleDataBadge}>
-        <Text style={styles.sampleDataText}>SAMPLE DATA</Text>
-      </View>
-    );
-  };
-
-  // Format value helper
-  const formatValue = (value: number, decimals: number = 1) => {
-    return value.toFixed(decimals);
-  };
-
-  // Get component color for calculations
-  const getComponentColor = (value: number) => {
-    if (value === 0) return HEALTH_COLORS.text.secondary;
-    return value > 0 ? '#00FF88' : '#FF3B30';
-  };
+  const statusInfo = getStatusInfo(status);
+  const bandInfo = getBandInfo(fitnessBand);
+  const bandColor = getFitnessColor(fitnessBand);
 
   return (
     <Modal
@@ -135,20 +152,12 @@ const FitnessDetailsScreen: React.FC<FitnessDetailsScreenProps> = ({
         </View>
 
         <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
-          {/* Current Score Display */}
-          <View style={styles.scoreSection}>
-            <View style={styles.scoreContainer}>
-              <Text style={styles.scoreValue}>{fitnessScore.toFixed(1)}</Text>
-              <Text style={styles.scoreUnit}>/100</Text>
-            </View>
-            <Text style={[styles.scoreStatus, { color: getFitnessColor(fitnessBand) }]}>
-              {fitnessBand}
-            </Text>
-            <Text style={[styles.statusMessage, { color: getStatusColor(status) }]}>
-              {getStatusMessage(status)}
-            </Text>
-            {getDataQualityBadge()}
-          </View>
+          <ScoreHeader
+            fitnessScore={fitnessScore}
+            fitnessBand={fitnessBand}
+            status={status}
+            isRealData={isRealData}
+          />
 
           {/* Input Data */}
           <View style={styles.section}>
@@ -165,104 +174,50 @@ const FitnessDetailsScreen: React.FC<FitnessDetailsScreenProps> = ({
           <View style={styles.section}>
             <Text style={styles.sectionTitle}>Calculation Breakdown</Text>
             
-            {/* VO₂ max Processing */}
-            <View style={styles.calculationItem}>
-              <View style={styles.calculationLeft}>
-                <Text style={styles.calculationLabel}>VO₂ max Processing</Text>
-                <Text style={styles.calculationFormula}>
-                  Apple Watch predicted samples only
-                </Text>
-                <Text style={styles.calculationDetail}>
-                  Filtered for Apple Watch source and predicted test type
-                </Text>
-              </View>
-              <Text style={styles.calculationValue}>
-                {formatValue(vo2MaxSmoothed)}
-              </Text>
-            </View>
+            <CalculationItem
+              label="VO₂ max Processing"
+              formula="Apple Watch predicted samples only"
+              detail="Filtered for Apple Watch source and predicted test type"
+              value={formatValue(vo2MaxSmoothed)}
+            />
 
-            {/* Outlier Removal */}
-            <View style={styles.calculationItem}>
-              <View style={styles.calculationLeft}>
-                <Text style={styles.calculationLabel}>Outlier Removal</Text>
-                <Text style={styles.calculationFormula}>
-                  Remove samples {'>'} 2σ from 90d median
-                </Text>
-                <Text style={styles.calculationDetail}>
-                  Ensures robust statistics
-                </Text>
-              </View>
-              <Text style={styles.calculationValue}>
-                {flags.outliersRemoved ? 'Applied' : 'None'}
-              </Text>
-            </View>
+            <CalculationItem
+              label="Outlier Removal"
+              formula="Remove samples > 2σ from 90d median"
+              detail="Ensures robust statistics"
+              value={flags.outliersRemoved ? 'Applied' : 'None'}
+            />
 
-            {/* EWMA Smoothing */}
-            <View style={styles.calculationItem}>
-              <View style={styles.calculationLeft}>
-                <Text style={styles.calculationLabel}>EWMA Smoothing</Text>
-                <Text style={styles.calculationFormula}>
-                  α = 0.25 exponential smoothing
-                </Text>
-                <Text style={styles.calculationDetail}>
-                  Reduces noise while preserving trends
-                </Text>
-              </View>
-              <Text style={styles.calculationValue}>
-                {formatValue(vo2MaxSmoothed)}
-              </Text>
-            </View>
+            <CalculationItem
+              label="EWMA Smoothing"
+              formula="α = 0.25 exponential smoothing"
+              detail="Reduces noise while preserving trends"
+              value={formatValue(vo2MaxSmoothed)}
+            />
 
-            {/* ACSM Normalization */}
-            <View style={styles.calculationItem}>
-              <View style={styles.calculationLeft}>
-                <Text style={styles.calculationLabel}>ACSM Normalization</Text>
-                <Text style={styles.calculationFormula}>
-                  Age × sex percentile conversion
-                </Text>
-                <Text style={styles.calculationDetail}>
-                  Converts to population percentile
-                </Text>
-              </View>
-              <Text style={styles.calculationValue}>
-                {Math.round(acsmPercentile)}th
-              </Text>
-            </View>
+            <CalculationItem
+              label="ACSM Normalization"
+              formula="Age × sex percentile conversion"
+              detail="Converts to population percentile"
+              value={`${Math.round(acsmPercentile)}th`}
+            />
 
-            {/* Band Classification */}
-            <View style={styles.calculationItem}>
-              <View style={styles.calculationLeft}>
-                <Text style={styles.calculationLabel}>Band Classification</Text>
-                <Text style={styles.calculationFormula}>
-                  Based on ACSM percentile ranges
-                </Text>
-                <Text style={styles.calculationDetail}>
-                  {getBandMessage(fitnessBand)}
-                </Text>
-              </View>
-              <Text style={[
-                styles.calculationValue,
-                { color: getFitnessColor(fitnessBand) }
-              ]}>
-                {fitnessBand}
-              </Text>
-            </View>
+            <CalculationItem
+              label="Band Classification"
+              formula="Based on ACSM percentile ranges"
+              detail={bandInfo.meaning}
+              value={fitnessBand}
+              valueColor={bandColor}
+            />
 
-            {/* Final Score */}
-            <View style={[styles.calculationItem, styles.finalItem]}>
-              <View style={styles.calculationLeft}>
-                <Text style={styles.finalLabel}>Final Fitness Score</Text>
-                <Text style={styles.finalFormula}>
-                  ACSM percentile scaled to 0-100
-                </Text>
-              </View>
-              <Text style={[
-                styles.finalValue,
-                { color: getFitnessColor(fitnessBand) }
-              ]}>
-                {fitnessScore.toFixed(1)}
-              </Text>
-            </View>
+            <CalculationItem
+              label="Final Fitness Score"
+              formula="ACSM percentile scaled to 0-100"
+              detail=""
+              value={fitnessScore.toFixed(1)}
+              isFinal
+              valueColor="#FFF"
+            />
           </View>
 
           {/* Methodology */}
@@ -308,7 +263,7 @@ const FitnessDetailsScreen: React.FC<FitnessDetailsScreenProps> = ({
                 </Text>
               )}
               <Text style={styles.qualityNote}>
-                Status: {getStatusMessage(status)} ({validSamples30d} samples in 30d, {validSamples90d} samples in 90d)
+                Status: {statusInfo.message} ({validSamples30d} samples in 30d, {validSamples90d} samples in 90d)
               </Text>
             </View>
           </View>
@@ -418,30 +373,6 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: HEALTH_COLORS.text.primary,
     marginBottom: 16,
-  },
-  dataGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'space-between',
-  },
-  dataItem: {
-    width: (width - 60) / 2,
-    backgroundColor: HEALTH_COLORS.cardBackground,
-    padding: 16,
-    borderRadius: 12,
-    marginBottom: 12,
-    alignItems: 'center',
-  },
-  dataLabel: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: HEALTH_COLORS.text.secondary,
-    marginBottom: 4,
-  },
-  dataValue: {
-    fontSize: 18,
-    fontWeight: '700',
-    color: HEALTH_COLORS.text.primary,
   },
   calculationItem: {
     flexDirection: 'row',

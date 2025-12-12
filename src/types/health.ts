@@ -234,3 +234,86 @@ export interface StressBandInfo {
   meaning: string;
   color: string;
 }
+
+// Fitness Score Types
+export type FitnessBand = 'Low' | 'Fair' | 'Good' | 'Excellent';
+export type FitnessStatus = 'collecting' | 'provisional' | 'stable' | 'frozen_due_to_gap';
+
+export interface VO2MaxSample {
+  value: number;
+  timestamp: string;
+  source: string;
+  testType: 'predicted' | 'lab';
+}
+
+export interface FitnessComponents {
+  vo2MaxRaw: number;
+  vo2MaxSmoothed: number;
+  acsmPercentile: number;
+  fitnessScore: number;
+  fitnessBand: FitnessBand;
+  status: FitnessStatus;
+  validSamples30d: number;
+  validSamples90d: number;
+  lastCalculated: string;
+}
+
+export interface FitnessData {
+  vo2MaxSamples: VO2MaxSample[];
+  components: FitnessComponents;
+  projection: FitnessProjection;
+  functionalBenchmark: FunctionalBenchmark;
+  flags: {
+    insufficientSamples: boolean;
+    invalidSourcesRemoved: boolean;
+    outliersRemoved: boolean;
+    frozenGaps: boolean;
+  };
+  lastUpdated: string;
+  calculationVersion: string;
+}
+
+export interface FitnessProjection {
+  currentAge: number;
+  currentVO2Max: number;
+  bestPath: {
+    age: number[];
+    vo2Max: number[];
+  };
+  populationAverage: {
+    age: number[];
+    vo2Max: number[];
+  };
+  bandTransitions: Array<{
+    age: number;
+    fromBand: FitnessBand;
+    toBand: FitnessBand;
+  }>;
+}
+
+export interface FunctionalBenchmark {
+  vo2Max: number;
+  age: number;
+  sex: 'male' | 'female';
+  percentile: number;
+  band: FitnessBand;
+  equivalentActivity: string;
+}
+
+export interface ACSMPercentileData {
+  age: number;
+  sex: 'male' | 'female';
+  percentiles: {
+    p25: number;
+    p50: number;
+    p75: number;
+    p90: number;
+  };
+}
+
+export interface FitnessBandInfo {
+  band: FitnessBand;
+  range: [number, number];
+  meaning: string;
+  color: string;
+}
