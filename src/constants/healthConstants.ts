@@ -172,6 +172,11 @@ export const HEALTH_COLORS = {
     same: '#0A84FF', // Blue - same as chronological age
     older: '#FF6B6B', // Red - older than chronological age
   },
+  symptomRadar: {
+    no_signs: '#2C2C2E', // Same as card background - neutral
+    minor_signs: '#F59E0B', // Mild amber - elevated but not alarming
+    major_signs: '#DC2626', // Restrained red - significant strain
+  },
   
   // Text colors
   text: {

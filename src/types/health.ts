@@ -1,5 +1,6 @@
 import { StressData } from '../services/StressService';
 import { TrainingLoadMetrics } from './trainingLoad';
+import { SymptomRadarData } from './symptomRadar';
 
 export interface HealthMetrics {
   recovery: number;
@@ -63,6 +64,7 @@ export interface HealthDataState {
   stressScoreComponents: StressScoreComponents | null;
   stressData: StressData | null;
   readinessData: ReadinessData | null;
+  symptomRadarData: SymptomRadarData | null;
   loading: boolean;
   error: string | null;
 }

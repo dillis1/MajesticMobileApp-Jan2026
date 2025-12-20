@@ -42,6 +42,7 @@ export const useHealthDataConsolidated = (): UseHealthDataReturn => {
     stressScoreComponents: null,
     stressData: null,
     readinessData: null,
+    symptomRadarData: null,
     loading: false,
     error: null,
   });

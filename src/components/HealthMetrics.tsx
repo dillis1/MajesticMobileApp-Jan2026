@@ -42,9 +42,13 @@ import StressCardV1_4 from './StressCardV1_4';
 import StrainScoreCard from './StrainScoreCard';
 import StabilityScoreCard from './StabilityScoreCard';
 import MajesticAgeScoreCard from './MajesticAgeScoreCard';
+import SymptomRadarCard from './SymptomRadarCard';
+import SymptomRadarDetailsScreen from './SymptomRadarDetailsScreen';
 import { StressServiceV1_2, StressV1_2State } from '../services/StressServiceV1_2';
 import { StressServiceV1_3, StressV1_3State } from '../services/StressServiceV1_3';
 import { StressServiceV1_4, StressV1_4State } from '../services/StressServiceV1_4';
+import { SymptomRadarService } from '../services/SymptomRadarService';
+import { SymptomRadarData } from '../types/symptomRadar';
 
 interface HealthMetricsComponentProps {
   onUploadPress?: () => void;
@@ -188,6 +192,8 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
   const [showTrainingLoadDetails, setShowTrainingLoadDetails] = useState(false);
   const [showFitnessDetails, setShowFitnessDetails] = useState(false);
   const [showMajesticAgeDetails, setShowMajesticAgeDetails] = useState(false);
+  const [showSymptomRadarDetails, setShowSymptomRadarDetails] = useState(false);
+  const [symptomRadarData, setSymptomRadarData] = useState<SymptomRadarData | null>(null);
   const scrollY = useRef(new Animated.Value(0)).current;
   const stressV1_3LastUpdateRef = useRef<number>(0);
   const stressV1_4LastUpdateRef = useRef<number>(0);
@@ -341,6 +347,19 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
     const { newState } = StressServiceV1_4.calculateStressV1_4(inputs, stressV1_4State);
     setStressV1_4State(newState);
   }, [stressData, stressV1_4State]);
+
+  // Calculate Symptom Radar on mount
+  useEffect(() => {
+    const calculateSymptomRadar = async () => {
+      try {
+        const data = await SymptomRadarService.calculate();
+        setSymptomRadarData(data);
+      } catch (error) {
+        console.error('Failed to calculate Symptom Radar:', error);
+      }
+    };
+    calculateSymptomRadar();
+  }, []);
 
   // Derived booleans to avoid accidentally rendering raw numbers as children
   // Always show fitness card (even if there's an error or no data, so user can see the state)
@@ -533,6 +552,18 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
               </View>
             )}
           
+          {/* Symptom Radar - health strain detection */}
+            {symptomRadarData && (
+              <View style={styles.cardContainer}>
+                <SymptomRadarCard 
+                  radarLevel={symptomRadarData.radarLevel}
+                  status={symptomRadarData.status}
+                  confidenceScore={symptomRadarData.confidenceScore}
+                  onPress={() => setShowSymptomRadarDetails(true)}
+                />
+              </View>
+            )}
+          
           {/* Rank 5: Fitness */}
             {shouldShowFitnessCard ? (
               <View style={styles.cardContainer}>
@@ -700,6 +731,12 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
           />
         </Modal>
       )}
+
+      <SymptomRadarDetailsScreen
+        radarData={symptomRadarData}
+        visible={showSymptomRadarDetails}
+        onClose={() => setShowSymptomRadarDetails(false)}
+      />
     </>
   );
 };

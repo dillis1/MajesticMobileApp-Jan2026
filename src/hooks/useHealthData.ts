@@ -3,6 +3,7 @@ import { Alert } from 'react-native';
 import HealthKitService from '../services/HealthKitBridge';
 import { StressService, StressData } from '../services/StressService';
 import { SleepScoreService } from '../services/SleepScoreService';
+import { SymptomRadarService } from '../services/SymptomRadarService';
 import { sampleDataService } from '../services/SampleDataService';
 import { 
   HealthKitAuthorizationError,
@@ -13,6 +14,7 @@ import {
   HealthDataState, 
   SleepScoreComponents
 } from '../types/health';
+import { SymptomRadarData } from '../types/symptomRadar';
 import { HEALTH_PERMISSIONS } from '../constants/healthConstants';
 import HealthKitDataMapper from '../utils/HealthKitDataMapper';
 
@@ -27,6 +29,7 @@ export const useHealthData = () => {
     stressScoreComponents: null,
     stressData: null,
     readinessData: null,
+    symptomRadarData: null,
     loading: false,
     error: null,
   });
@@ -368,6 +371,14 @@ export const useHealthData = () => {
       // Calculate stress score
       const stressData = await calculateStressScore();
 
+      // Calculate Symptom Radar
+      let symptomRadarData: SymptomRadarData | null = null;
+      try {
+        symptomRadarData = await SymptomRadarService.calculate();
+      } catch (error) {
+        console.error('Symptom Radar calculation failed:', error);
+      }
+
       const healthData: HealthMetrics = {
         recovery: 0,
         strain: 0,
@@ -429,6 +440,7 @@ export const useHealthData = () => {
         stressScoreComponents,
         stressData,
         readinessData,
+        symptomRadarData,
         loading: false 
       }));
     } catch (err) {

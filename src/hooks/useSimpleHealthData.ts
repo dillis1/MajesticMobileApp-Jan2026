@@ -23,6 +23,7 @@ export const useHealthData = () => {
     stressScoreComponents: null,
     stressData: null,
     readinessData: null,
+    symptomRadarData: null,
     loading: false,
     error: null,
   });
