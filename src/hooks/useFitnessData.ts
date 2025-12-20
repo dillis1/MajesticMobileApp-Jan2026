@@ -2,7 +2,6 @@ import { useState, useEffect, useCallback } from 'react';
 import { Alert } from 'react-native';
 import HealthKitService from '../services/HealthKitBridge';
 import { FitnessService } from '../services/FitnessService';
-import { sampleDataService } from '../services/SampleDataService';
 import { 
   HealthKitAuthorizationError,
   HealthKitNoDataError
@@ -39,43 +38,65 @@ export const useFitnessData = () => {
 
   const calculateFitnessScore = useCallback(async (): Promise<{ fitnessData: FitnessData; isRealData: boolean }> => {
     try {
-      // Check if sample data should be used
-      if (sampleDataService.shouldUseFitnessSampleData()) {
-        const sampleFitnessData = sampleDataService.getFitnessSampleData();
-        if (sampleFitnessData) {
-          return { fitnessData: sampleFitnessData, isRealData: false };
-        }
-      }
-
-      // Fetch real VO₂ max data from HealthKit
+      // Fetch real VO₂ max data from HealthKit only
       let vo2MaxSamples: VO2MaxSample[] = [];
       let isRealData = false;
 
       try {
         const rawSamples = await HealthKitService.getVO2MaxSamples(90);
         
+        // Log raw HealthKit data for verification
+        console.log('📊 HealthKit VO₂ max data verification:');
+        console.log(`   Total raw samples from HealthKit: ${rawSamples.length}`);
+        if (rawSamples.length > 0) {
+          console.log(`   First sample:`, {
+            value: rawSamples[0].value,
+            date: rawSamples[0].startDate,
+            source: rawSamples[0].sourceRevision?.source?.name,
+            testType: rawSamples[0].metadata?.HKVO2MaxTestType,
+          });
+          console.log(`   Last sample:`, {
+            value: rawSamples[rawSamples.length - 1].value,
+            date: rawSamples[rawSamples.length - 1].startDate,
+            source: rawSamples[rawSamples.length - 1].sourceRevision?.source?.name,
+            testType: rawSamples[rawSamples.length - 1].metadata?.HKVO2MaxTestType,
+          });
+        }
+        
         // Transform raw HealthKit samples to our format
         vo2MaxSamples = rawSamples.map((sample: any) => ({
           value: sample.value,
-          date: sample.startDate,
+          timestamp: sample.startDate,
           source: sample.sourceRevision?.source?.name || 'Apple Watch',
           testType: sample.metadata?.HKVO2MaxTestType || 'predicted',
-          metadata: sample.metadata
         })).filter((sample: VO2MaxSample) => 
           sample.source === 'Apple Watch' && 
           sample.testType === 'predicted'
         );
         
+        // Log filtered samples
+        console.log(`   Filtered Apple Watch predicted samples: ${vo2MaxSamples.length}`);
+        if (vo2MaxSamples.length > 0) {
+          console.log(`   Sample values:`, vo2MaxSamples.map(s => `${s.value} ml/kg/min (${s.date})`).join(', '));
+        }
+        
         isRealData = vo2MaxSamples.length > 0;
+        
+        if (!isRealData) {
+          console.warn('⚠️ No valid VO₂ max samples found after filtering');
+          throw new HealthKitNoDataError('No VO₂ max samples found from Apple Watch');
+        }
+        
+        console.log(`✅ Using ${vo2MaxSamples.length} real HealthKit VO₂ max samples`);
         
       } catch (error: unknown) {
         if (error instanceof HealthKitAuthorizationError) {
+          throw new Error('HealthKit authorization required for fitness data');
         } else if (error instanceof HealthKitNoDataError) {
+          throw new Error('No VO₂ max data available. Please perform walking workouts with your Apple Watch to generate fitness data.');
         } else {
+          throw new Error('Failed to fetch fitness data from HealthKit');
         }
-        
-        // No fallback data - only show data when sample data is loaded through settings
-        throw new Error('No fitness data available');
       }
 
       // Get user demographics (simplified - in production, this would come from user profile)

@@ -5,10 +5,12 @@ import { HEALTH_COLORS } from '../constants/healthConstants';
 import { FitnessBand } from '../types/health';
 
 interface FitnessScoreCardProps {
-  fitnessScore: number;
-  fitnessBand: FitnessBand;
+  fitnessScore?: number;
+  fitnessBand?: FitnessBand;
   vo2Max?: number; // VO2 max value in ml/kg/min
   isRealData?: boolean;
+  loading?: boolean;
+  error?: string | null;
   onPress?: () => void;
 }
 
@@ -44,22 +46,18 @@ const VO2MAX_ADVICE_MAP: Record<FitnessBand, VO2MaxLevelInfo> = {
 
 const FitnessScoreCard: React.FC<FitnessScoreCardProps> = memo(({
   fitnessScore,
-  fitnessBand,
+  fitnessBand = 'Low',
   vo2Max,
   isRealData = false,
+  loading = false,
+  error = null,
   onPress,
 }) => {
-  // Calculate progress percentage for VO2 max (0-100)
-  // VO2 max typically ranges from 20-70 ml/kg/min, we'll normalize to 0-100 for display
+  // Use fitness score (0-100) for progress percentage
   const progressPercentage = useMemo(() => {
-    if (!vo2Max || vo2Max === 0) {
-      // If no VO2 max, use fitness score percentage
-      return Math.min(Math.max(fitnessScore, 0), 100);
-    }
-    // Normalize VO2 max to 0-100 range (assuming 20-70 range)
-    const normalized = ((vo2Max - 20) / (70 - 20)) * 100;
-    return Math.min(Math.max(normalized, 0), 100);
-  }, [vo2Max, fitnessScore]);
+    const score = fitnessScore ?? 0;
+    return Math.min(Math.max(score, 0), 100);
+  }, [fitnessScore]);
   
   // SVG progress ring constants
   const RING_SIZE = 180;
@@ -105,7 +103,7 @@ const FitnessScoreCard: React.FC<FitnessScoreCardProps> = memo(({
           <Text style={styles.title}>FITNESS</Text>
         </View>
 
-        {/* Circular Progress Ring with VO2 Max Score */}
+        {/* Circular Progress Ring with Fitness Score */}
         <View style={styles.scoreRingContainer}>
           {/* SVG Progress Ring */}
           <Svg width={180} height={180} style={styles.svgContainer}>
@@ -137,24 +135,51 @@ const FitnessScoreCard: React.FC<FitnessScoreCardProps> = memo(({
           
           {/* Score content in center */}
           <View style={styles.scoreContent}>
-            <Text style={[styles.scoreValue, { color: HEALTH_COLORS.text.primary }]}>
-              {vo2Max ? vo2Max.toFixed(1) : fitnessScore.toFixed(1)}
-            </Text>
-            <Text style={styles.scoreUnit}>{vo2Max ? 'ml/kg/min' : '%'}</Text>
+            {loading ? (
+              <>
+                <Text style={[styles.scoreValue, { color: HEALTH_COLORS.text.secondary }]}>
+                  ...
+                </Text>
+                <Text style={styles.scoreUnit}>Loading</Text>
+              </>
+            ) : error ? (
+              <>
+                <Text style={[styles.scoreValue, { color: HEALTH_COLORS.text.secondary, fontSize: 32 }]}>
+                  —
+                </Text>
+                <Text style={styles.scoreUnit}>No Data</Text>
+              </>
+            ) : (
+              <>
+                <Text style={[styles.scoreValue, { color: HEALTH_COLORS.text.primary }]}>
+                  {(fitnessScore ?? 0).toFixed(1)}
+                </Text>
+                <Text style={styles.scoreUnit}>%</Text>
+              </>
+            )}
           </View>
         </View>
 
-        {/* VO2 Max Level Info */}
-        <View style={styles.levelInfo}>
-          <Text style={styles.primaryLabel}>{vo2MaxLevel.label}</Text>
-          <Text style={styles.secondaryLabel}>{vo2MaxLevel.cue}</Text>
-          <Text style={styles.shortAdvice}>{vo2MaxLevel.advice}</Text>
-        </View>
-
-        {/* Sample Data Indicator */}
-        {!isRealData && (
-          <Text style={styles.sampleDataText}>Sample Data</Text>
+        {/* VO2 Max Level Info or Error Message */}
+        {error ? (
+          <View style={styles.levelInfo}>
+            <Text style={styles.primaryLabel}>No Fitness Data</Text>
+            <Text style={styles.secondaryLabel}>Unable to calculate score</Text>
+            <Text style={styles.shortAdvice}>{error}</Text>
+          </View>
+        ) : loading ? (
+          <View style={styles.levelInfo}>
+            <Text style={styles.primaryLabel}>Loading...</Text>
+            <Text style={styles.secondaryLabel}>Fetching fitness data</Text>
+          </View>
+        ) : (
+          <View style={styles.levelInfo}>
+            <Text style={styles.primaryLabel}>{vo2MaxLevel.label}</Text>
+            <Text style={styles.secondaryLabel}>{vo2MaxLevel.cue}</Text>
+            <Text style={styles.shortAdvice}>{vo2MaxLevel.advice}</Text>
+          </View>
         )}
+
       </View>
     </View>
   );

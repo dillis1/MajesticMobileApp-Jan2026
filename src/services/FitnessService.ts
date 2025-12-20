@@ -103,7 +103,7 @@ export class FitnessService {
     cutoffDate.setDate(cutoffDate.getDate() - days);
     
     return samples.filter(sample => 
-      new Date(sample.date) >= cutoffDate
+      new Date(sample.timestamp) >= cutoffDate
     );
   }
 
@@ -183,7 +183,7 @@ export class FitnessService {
     
     // Sort by date (oldest first)
     const sortedSamples = [...samples].sort((a, b) => 
-      new Date(a.date).getTime() - new Date(b.date).getTime()
+      new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime()
     );
     
     let smoothed = sortedSamples[0].value;
@@ -464,7 +464,7 @@ export class FitnessService {
       
       samples.push({
         value: Math.round(value * 10) / 10,
-        date: date.toISOString().split('T')[0],
+        timestamp: date.toISOString(),
         source: 'Apple Watch',
         testType: 'predicted'
       });

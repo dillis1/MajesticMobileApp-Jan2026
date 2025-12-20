@@ -1185,8 +1185,7 @@ class HealthKitService {
 
       // Check if the method exists on the native module
       if (typeof this.healthKit!.getVO2MaxSamples !== 'function') {
-        const sampleData = this.generateFallbackVO2MaxData();
-        resolve(sampleData);
+        reject(new HealthKitNoDataError('VO2Max samples not available - HealthKit method not found'));
         return;
       }
 
@@ -1201,31 +1200,10 @@ class HealthKitService {
   }
 
   /**
-   * Generate fallback VO₂ max data to avoid circular dependency
+   * Generate fallback VO₂ max data - REMOVED
+   * This method generated random sample data which caused inconsistent fitness scores.
+   * Now throws an error instead to ensure only real HealthKit data is used.
    */
-  private generateFallbackVO2MaxData(): HealthKitSample[] {
-    const samples: HealthKitSample[] = [];
-    const now = new Date();
-    
-    for (let i = 0; i < 8; i++) {
-      const date = new Date(now.getTime() - i * MS_PER_DAY);
-      const baseValue = 40 + Math.random() * 10; // Base VO₂ max between 40-50
-      
-      samples.push({
-        value: baseValue,
-        startDate: date.toISOString(),
-        endDate: date.toISOString(),
-        sourceRevision: {
-          source: { name: 'Apple Watch' }
-        },
-        metadata: {
-          HKVO2MaxTestType: 'predicted'
-        }
-      });
-    }
-    
-    return samples;
-  }
 
   // ============================================================================
   // Readiness (Delegates to ReadinessService)

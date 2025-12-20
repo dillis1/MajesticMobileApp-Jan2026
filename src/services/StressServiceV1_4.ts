@@ -1,0 +1,770 @@
+/**
+ * Stress Service v1.4 - Interval-based stress calculation with circadian awareness
+ * Implements 15-minute interval-based stress with activity state machine, time-of-day bins,
+ * dual baselines, wake-up handling, and explicit null windows (no forward-filling)
+ */
+
+export type ActivityState = 'RESTING' | 'ACTIVE' | 'COOLDOWN';
+export type TimeOfDayBin = 'MORNING' | 'MIDDAY' | 'AFTERNOON' | 'EVENING' | 'NIGHT';
+export type StressBand = 'Restored' | 'Relaxed' | 'Engaged' | 'Stressed';
+export type StressStatus = 'active' | 'collecting' | 'frozen_due_to_gap';
+export type GateReason = 'sleep' | 'activity' | 'cooldown' | 'insufficient_hrv' | 'insufficient_hr';
+
+export interface StressV1_4Inputs {
+  HR_now: number; // Current heart rate
+  RMSSD_5min: number; // RMSSD over last 5-minute window
+  Temp_now: number; // Current peripheral/skin temperature
+  motionIndex: number; // Movement index (0 = still, 1 = active)
+  isAwake: boolean; // Boolean sleep/wake classification
+  timestamp: number; // Unix timestamp in milliseconds
+  wakeTime?: number; // Unix timestamp of most recent wake time (optional)
+}
+
+export interface StressV1_4Window {
+  windowStart: number; // Unix timestamp of window start
+  windowEnd: number; // Unix timestamp of window end
+  timeOfDayBin: TimeOfDayBin;
+  state: ActivityState;
+  isProvisional: boolean;
+  stressScore: number | null; // null if window is not eligible
+  stressBand: StressBand | null;
+  raw?: {
+    S_raw: number;
+    h: number;
+    v: number;
+    tC: number;
+  };
+  gatedReason?: GateReason;
+}
+
+export interface StressV1_4HistoricalDataPoint {
+  timestamp: number; // Unix timestamp in milliseconds
+  HR: number;
+  RMSSD: number;
+  Temp?: number;
+  timeOfDayBin: TimeOfDayBin;
+  state: ActivityState;
+}
+
+export interface StressV1_4BaselineSet {
+  fastBaseline_3d: {
+    HR: number | null;
+    RMSSD: number | null;
+    Temp?: number | null;
+  };
+  slowBaseline_7_10d: {
+    HR: number | null;
+    RMSSD: number | null;
+    Temp?: number | null;
+  };
+}
+
+export interface StressV1_4State {
+  // Baselines per time-of-day bin
+  baselines: Record<TimeOfDayBin, StressV1_4BaselineSet>;
+  
+  // Historical data for baseline calculation (RESTING only)
+  historicalData: StressV1_4HistoricalDataPoint[];
+  
+  // Activity state machine
+  activityState: ActivityState;
+  activityStateTimestamp: number; // When state last changed
+  cooldownStartTime: number | null; // When cooldown started
+  
+  // Daily statistics for normalization
+  dailyStats: {
+    rawValues: number[]; // S_raw values for valid windows today
+    validWindowCount: number;
+  };
+  
+  // Previous smoothed score (for EMA)
+  prevScore: number | null;
+  
+  // Wake-up tracking
+  lastWakeTime: number | null;
+  
+  // Time series of 15-minute windows
+  timeSeries: StressV1_4Window[];
+  
+  // Status
+  status: StressStatus;
+  
+  // Days since start
+  daysSinceStart: number;
+}
+
+export interface StressV1_4CalculationResult {
+  window: StressV1_4Window;
+  breakdown?: {
+    HR_ratio: number;
+    h: number;
+    v: number;
+    tC: number;
+    S_raw: number;
+    fastBaseline_HR: number;
+    fastBaseline_RMSSD: number;
+    slowBaseline_HR: number;
+    slowBaseline_RMSSD: number;
+    combinedBaseline_HR: number;
+    combinedBaseline_RMSSD: number;
+    median: number;
+    iqr: number;
+    z: number;
+    L: number;
+    S_scaled: number;
+    S_smoothed: number;
+    isProvisional: boolean;
+  };
+}
+
+export class StressServiceV1_4 {
+  // Constants
+  private static readonly WINDOW_DURATION_MS = 15 * 60 * 1000; // 15 minutes
+  private static readonly ALPHA_UP = 0.10;
+  private static readonly ALPHA_DOWN = 0.20;
+  private static readonly MOTION_THRESHOLD_ACTIVE = 0.20;
+  private static readonly MOTION_THRESHOLD_RESTING = 0.15;
+  private static readonly COOLDOWN_DURATION_MS = 20 * 60 * 1000; // 20 minutes
+  private static readonly COOLDOWN_MOTION_DURATION_MS = 60 * 1000; // 60 seconds
+  private static readonly K_NORMALIZATION = 1.4;
+  private static readonly HRV_WEIGHT = 26;
+  private static readonly HR_WEIGHT = 12;
+  private static readonly TEMP_WEIGHT = 3;
+  private static readonly ROLLING_WINDOW_3D_MS = 3 * 24 * 60 * 60 * 1000; // 3 days
+  private static readonly ROLLING_WINDOW_7_10D_MS = 7 * 24 * 60 * 60 * 1000; // 7 days (can extend to 10)
+  private static readonly POST_WAKE_GUARDRAIL_MS = 120 * 60 * 1000; // 120 minutes
+  private static readonly MIN_VALID_WINDOWS_FOR_FINAL = 5;
+  
+  // Time-of-day bin definitions
+  private static readonly TIME_BINS: Record<TimeOfDayBin, { start: number; end: number }> = {
+    MORNING: { start: 6, end: 10 },
+    MIDDAY: { start: 10, end: 14 },
+    AFTERNOON: { start: 14, end: 18 },
+    EVENING: { start: 18, end: 22 },
+    NIGHT: { start: 22, end: 6 }, // Wraps around midnight
+  };
+
+  /**
+   * Get time-of-day bin for a given timestamp
+   */
+  private static getTimeOfDayBin(timestamp: number): TimeOfDayBin {
+    const date = new Date(timestamp);
+    const hour = date.getHours();
+    
+    if (hour >= 6 && hour < 10) return 'MORNING';
+    if (hour >= 10 && hour < 14) return 'MIDDAY';
+    if (hour >= 14 && hour < 18) return 'AFTERNOON';
+    if (hour >= 18 && hour < 22) return 'EVENING';
+    return 'NIGHT'; // 22:00 - 06:00
+  }
+
+  /**
+   * Get stress band from score
+   */
+  private static getStressBand(score: number | null): StressBand | null {
+    if (score === null) return null;
+    if (score <= 24) return 'Restored';
+    if (score <= 49) return 'Relaxed';
+    if (score <= 74) return 'Engaged';
+    return 'Stressed';
+  }
+
+  /**
+   * Calculate window start time (rounds down to nearest 15-minute boundary)
+   */
+  private static getWindowStart(timestamp: number): number {
+    const date = new Date(timestamp);
+    const minutes = date.getMinutes();
+    const roundedMinutes = Math.floor(minutes / 15) * 15;
+    date.setMinutes(roundedMinutes, 0, 0);
+    return date.getTime();
+  }
+
+  /**
+   * Update activity state machine
+   */
+  private static updateActivityState(
+    currentState: ActivityState,
+    motionIndex: number,
+    isAwake: boolean,
+    stateTimestamp: number,
+    cooldownStartTime: number | null,
+    currentTimestamp: number
+  ): { newState: ActivityState; newStateTimestamp: number; newCooldownStartTime: number | null } {
+    if (!isAwake) {
+      // Reset to RESTING when asleep
+      return {
+        newState: 'RESTING',
+        newStateTimestamp: currentTimestamp,
+        newCooldownStartTime: null,
+      };
+    }
+
+    // ACTIVE state: motionIndex >= 0.20
+    if (motionIndex >= this.MOTION_THRESHOLD_ACTIVE) {
+      return {
+        newState: 'ACTIVE',
+        newStateTimestamp: currentTimestamp,
+        newCooldownStartTime: null,
+      };
+    }
+
+    // Transition from ACTIVE to COOLDOWN
+    if (currentState === 'ACTIVE' && motionIndex < this.MOTION_THRESHOLD_RESTING) {
+      return {
+        newState: 'COOLDOWN',
+        newStateTimestamp: currentTimestamp,
+        newCooldownStartTime: currentTimestamp,
+      };
+    }
+
+    // COOLDOWN state: wait 20 minutes before returning to RESTING
+    if (currentState === 'COOLDOWN') {
+      const cooldownElapsed = currentTimestamp - (cooldownStartTime || currentTimestamp);
+      if (cooldownElapsed >= this.COOLDOWN_DURATION_MS) {
+        return {
+          newState: 'RESTING',
+          newStateTimestamp: currentTimestamp,
+          newCooldownStartTime: null,
+        };
+      }
+      // Check if motion increased during cooldown (restart cooldown timer)
+      if (motionIndex >= this.MOTION_THRESHOLD_RESTING) {
+        return {
+          newState: 'COOLDOWN',
+          newStateTimestamp: currentTimestamp,
+          newCooldownStartTime: currentTimestamp, // Restart cooldown
+        };
+      }
+      return {
+        newState: 'COOLDOWN',
+        newStateTimestamp: stateTimestamp,
+        newCooldownStartTime: cooldownStartTime || currentTimestamp,
+      };
+    }
+
+    // RESTING state: stay in RESTING if motion is low
+    if (currentState === 'RESTING' && motionIndex < this.MOTION_THRESHOLD_RESTING) {
+      return {
+        newState: 'RESTING',
+        newStateTimestamp: stateTimestamp,
+        newCooldownStartTime: null,
+      };
+    }
+
+    // Default: stay in current state
+    return {
+      newState: currentState,
+      newStateTimestamp: stateTimestamp,
+      newCooldownStartTime: cooldownStartTime,
+    };
+  }
+
+  /**
+   * Calculate median of an array
+   */
+  private static calculateMedian(values: number[]): number {
+    if (values.length === 0) return 0;
+    const sorted = [...values].sort((a, b) => a - b);
+    const mid = Math.floor(sorted.length / 2);
+    return sorted.length % 2 === 0
+      ? (sorted[mid - 1] + sorted[mid]) / 2
+      : sorted[mid];
+  }
+
+  /**
+   * Update baselines for a specific time-of-day bin
+   */
+  private static updateBaselinesForBin(
+    historicalData: StressV1_4HistoricalDataPoint[],
+    bin: TimeOfDayBin,
+    currentTimestamp: number
+  ): StressV1_4BaselineSet {
+    // Filter data for this bin and RESTING state only
+    const binData = historicalData.filter(
+      point =>
+        point.timeOfDayBin === bin &&
+        point.state === 'RESTING' &&
+        point.timestamp >= currentTimestamp - this.ROLLING_WINDOW_7_10D_MS
+    );
+
+    // Fast baseline: 3 days
+    const fastData = binData.filter(
+      point => point.timestamp >= currentTimestamp - this.ROLLING_WINDOW_3D_MS
+    );
+
+    // Slow baseline: 7-10 days (using 7 days for now)
+    const slowData = binData;
+
+    const fastHR = fastData.map(p => p.HR).filter(hr => hr > 0);
+    const fastRMSSD = fastData.map(p => p.RMSSD).filter(rmssd => rmssd > 0);
+    const fastTemp = fastData.map(p => p.Temp).filter((t): t is number => t !== undefined && t > 0);
+
+    const slowHR = slowData.map(p => p.HR).filter(hr => hr > 0);
+    const slowRMSSD = slowData.map(p => p.RMSSD).filter(rmssd => rmssd > 0);
+    const slowTemp = slowData.map(p => p.Temp).filter((t): t is number => t !== undefined && t > 0);
+
+    return {
+      fastBaseline_3d: {
+        HR: fastHR.length > 0 ? this.calculateMedian(fastHR) : null,
+        RMSSD: fastRMSSD.length > 0 ? this.calculateMedian(fastRMSSD) : null,
+        Temp: fastTemp.length > 0 ? this.calculateMedian(fastTemp) : null,
+      },
+      slowBaseline_7_10d: {
+        HR: slowHR.length > 0 ? this.calculateMedian(slowHR) : null,
+        RMSSD: slowRMSSD.length > 0 ? this.calculateMedian(slowRMSSD) : null,
+        Temp: slowTemp.length > 0 ? this.calculateMedian(slowTemp) : null,
+      },
+    };
+  }
+
+  /**
+   * Combine fast and slow baselines with circadian weighting
+   */
+  private static combineBaselines(
+    fast: number | null,
+    slow: number | null,
+    timeSinceWake: number | null
+  ): number | null {
+    if (fast === null && slow === null) return null;
+    if (fast === null) return slow;
+    if (slow === null) return fast;
+
+    // Adjust weights based on time since wake
+    let rollingWeight = 0.70;
+    let circadianWeight = 0.30;
+
+    if (timeSinceWake !== null && timeSinceWake < this.POST_WAKE_GUARDRAIL_MS) {
+      rollingWeight = 0.55;
+      circadianWeight = 0.45;
+    } else {
+      rollingWeight = 0.75;
+      circadianWeight = 0.25;
+    }
+
+    return rollingWeight * fast + circadianWeight * slow;
+  }
+
+  /**
+   * Sigmoid function
+   */
+  private static sigmoid(x: number): number {
+    return 1 / (1 + Math.exp(-x));
+  }
+
+  /**
+   * Percentile calculation
+   */
+  private static percentile(sortedArray: number[], p: number): number {
+    if (sortedArray.length === 0) return 0;
+    const index = (p / 100) * (sortedArray.length - 1);
+    const lower = Math.floor(index);
+    const upper = Math.ceil(index);
+    const weight = index - lower;
+    return sortedArray[lower] * (1 - weight) + sortedArray[upper] * weight;
+  }
+
+  /**
+   * Validate data quality
+   */
+  private static validateDataQuality(inputs: StressV1_4Inputs): { passed: boolean; issues: string[] } {
+    const issues: string[] = [];
+
+    if (inputs.HR_now < 30 || inputs.HR_now > 240) {
+      issues.push(`HR out of range: ${inputs.HR_now} bpm`);
+    }
+    if (inputs.RMSSD_5min < 5) {
+      issues.push(`RMSSD too low: ${inputs.RMSSD_5min} ms`);
+    }
+    if (!inputs.RMSSD_5min || inputs.RMSSD_5min === 0) {
+      issues.push('RMSSD missing');
+    }
+
+    return {
+      passed: issues.length === 0,
+      issues,
+    };
+  }
+
+  /**
+   * Calculate stress for a 15-minute window
+   */
+  static calculateStressV1_4(
+    inputs: StressV1_4Inputs,
+    state: StressV1_4State
+  ): { result: StressV1_4CalculationResult; newState: StressV1_4State } {
+    const windowStart = this.getWindowStart(inputs.timestamp);
+    const windowEnd = windowStart + this.WINDOW_DURATION_MS;
+    const timeOfDayBin = this.getTimeOfDayBin(inputs.timestamp);
+    
+    // Update activity state
+    const activityUpdate = this.updateActivityState(
+      state.activityState,
+      inputs.motionIndex,
+      inputs.isAwake,
+      state.activityStateTimestamp,
+      state.cooldownStartTime,
+      inputs.timestamp
+    );
+
+    // Update wake time tracking
+    let lastWakeTime = state.lastWakeTime;
+    if (inputs.wakeTime !== undefined && inputs.wakeTime > (lastWakeTime || 0)) {
+      lastWakeTime = inputs.wakeTime;
+    }
+    const timeSinceWake = lastWakeTime ? inputs.timestamp - lastWakeTime : null;
+
+    // Check if window is eligible for calculation
+    const isEligible =
+      inputs.isAwake &&
+      activityUpdate.newState === 'RESTING' &&
+      this.validateDataQuality(inputs).passed;
+
+    // Create window object
+    const window: StressV1_4Window = {
+      windowStart,
+      windowEnd,
+      timeOfDayBin,
+      state: activityUpdate.newState,
+      isProvisional: false,
+      stressScore: null,
+      stressBand: null,
+    };
+
+    // If not eligible, return null window
+    if (!isEligible) {
+      let gateReason: GateReason | undefined;
+      if (!inputs.isAwake) {
+        gateReason = 'sleep';
+      } else if (activityUpdate.newState === 'ACTIVE') {
+        gateReason = 'activity';
+      } else if (activityUpdate.newState === 'COOLDOWN') {
+        gateReason = 'cooldown';
+      } else if (!this.validateDataQuality(inputs).passed) {
+        const issues = this.validateDataQuality(inputs).issues;
+        if (issues.some(i => i.includes('RMSSD'))) {
+          gateReason = 'insufficient_hrv';
+        } else {
+          gateReason = 'insufficient_hr';
+        }
+      }
+
+      window.gatedReason = gateReason;
+
+      // Update state without calculating stress
+      const newState: StressV1_4State = {
+        ...state,
+        activityState: activityUpdate.newState,
+        activityStateTimestamp: activityUpdate.newStateTimestamp,
+        cooldownStartTime: activityUpdate.newCooldownStartTime,
+        lastWakeTime,
+        timeSeries: [...state.timeSeries, window],
+      };
+
+      return {
+        result: { window },
+        newState,
+      };
+    }
+
+    // Window is eligible - calculate stress
+    // First, prepare the new historical data point (we'll add it to historical data before calculating baselines)
+    const newHistoricalDataPoint: StressV1_4HistoricalDataPoint = {
+      timestamp: inputs.timestamp,
+      HR: inputs.HR_now,
+      RMSSD: inputs.RMSSD_5min,
+      Temp: inputs.Temp_now,
+      timeOfDayBin,
+      state: 'RESTING',
+    };
+
+    // Create updated historical data array (include new point, filter old data)
+    const updatedHistoricalData = [
+      ...state.historicalData.filter(
+        point => point.timestamp >= inputs.timestamp - this.ROLLING_WINDOW_7_10D_MS
+      ),
+      newHistoricalDataPoint,
+    ];
+
+    // Update baselines for this time-of-day bin using updated historical data
+    const binBaselines = this.updateBaselinesForBin(
+      updatedHistoricalData,
+      timeOfDayBin,
+      inputs.timestamp
+    );
+
+    // Combine fast and slow baselines
+    const combinedHR = this.combineBaselines(
+      binBaselines.fastBaseline_3d.HR,
+      binBaselines.slowBaseline_7_10d.HR,
+      timeSinceWake
+    );
+    const combinedRMSSD = this.combineBaselines(
+      binBaselines.fastBaseline_3d.RMSSD,
+      binBaselines.slowBaseline_7_10d.RMSSD,
+      timeSinceWake
+    );
+    const combinedTemp = this.combineBaselines(
+      binBaselines.fastBaseline_3d.Temp,
+      binBaselines.slowBaseline_7_10d.Temp,
+      timeSinceWake
+    ) || inputs.Temp_now + 0.5; // Fallback
+
+    // Check if baselines are ready
+    if (combinedHR === null || combinedRMSSD === null) {
+      // Baselines not ready - return null window
+      window.gatedReason = 'insufficient_hr';
+      const newState: StressV1_4State = {
+        ...state,
+        activityState: activityUpdate.newState,
+        activityStateTimestamp: activityUpdate.newStateTimestamp,
+        cooldownStartTime: activityUpdate.newCooldownStartTime,
+        lastWakeTime,
+        timeSeries: [...state.timeSeries, window],
+        // Still update historical data even if baselines aren't ready
+        historicalData: updatedHistoricalData,
+      };
+      return {
+        result: { window },
+        newState,
+      };
+    }
+
+    // Calculate physiological features
+    const HR_ratio = (inputs.HR_now - combinedHR) / combinedHR;
+    const h = this.sigmoid(4 * HR_ratio);
+
+    const v_raw = -Math.log(inputs.RMSSD_5min / combinedRMSSD);
+    const v = Math.max(0, v_raw);
+
+    const tC = Math.max(0, (combinedTemp || inputs.Temp_now + 0.5) - inputs.Temp_now);
+
+    // Raw stress
+    const S_raw = this.HRV_WEIGHT * v + this.HR_WEIGHT * h + this.TEMP_WEIGHT * tC;
+
+    // Check if within post-wake guardrail
+    const isProvisional = timeSinceWake !== null && timeSinceWake < this.POST_WAKE_GUARDRAIL_MS;
+
+    // Normalization
+    const validWindowsToday = state.dailyStats.validWindowCount;
+    let S_scaled: number;
+    let median: number;
+    let iqr: number;
+    let z: number;
+    let L: number;
+
+    if (validWindowsToday < this.MIN_VALID_WINDOWS_FOR_FINAL || isProvisional) {
+      // Pass 1: Provisional normalization (soft map to 25-75)
+      S_scaled = 25 + (S_raw / 70) * 50; // Map 0-70 raw to 25-75 scaled
+      S_scaled = Math.max(0, Math.min(100, S_scaled));
+      
+      // Clamp provisional scores to Restored/Relaxed only
+      if (isProvisional) {
+        S_scaled = Math.min(49, S_scaled);
+      }
+
+      median = S_raw;
+      iqr = 1;
+      z = 0;
+      L = S_scaled / 100;
+    } else {
+      // Pass 2: Final normalization (percentile-based)
+      const newRawValues = [...state.dailyStats.rawValues, S_raw];
+      const sortedValues = [...newRawValues].sort((a, b) => a - b);
+      
+      median = this.percentile(sortedValues, 50);
+      const p25 = this.percentile(sortedValues, 25);
+      const p75 = this.percentile(sortedValues, 75);
+      iqr = Math.max(p75 - p25, 1e-6);
+
+      z = (S_raw - median) / iqr;
+      L = 1 / (1 + Math.exp(-this.K_NORMALIZATION * z));
+      S_scaled = 100 * L;
+    }
+
+    // Asymmetric smoothing (only if we have a previous score)
+    let S_smoothed: number;
+    if (state.prevScore === null) {
+      S_smoothed = S_scaled;
+    } else if (S_scaled > state.prevScore) {
+      S_smoothed = this.ALPHA_UP * S_scaled + (1 - this.ALPHA_UP) * state.prevScore;
+    } else {
+      S_smoothed = this.ALPHA_DOWN * S_scaled + (1 - this.ALPHA_DOWN) * state.prevScore;
+    }
+
+    S_smoothed = Math.max(0, Math.min(100, S_smoothed));
+
+    // Update window with results
+    window.stressScore = Math.round(S_smoothed);
+    window.stressBand = this.getStressBand(window.stressScore);
+    window.isProvisional = isProvisional;
+    window.raw = {
+      S_raw,
+      h,
+      v,
+      tC,
+    };
+
+    // Update baselines for all bins using the updated historical data
+    // (We already created updatedHistoricalData above, which includes the new point)
+    const updatedBaselines: Record<TimeOfDayBin, StressV1_4BaselineSet> = {
+      MORNING: this.updateBaselinesForBin(
+        updatedHistoricalData,
+        'MORNING',
+        inputs.timestamp
+      ),
+      MIDDAY: this.updateBaselinesForBin(
+        updatedHistoricalData,
+        'MIDDAY',
+        inputs.timestamp
+      ),
+      AFTERNOON: this.updateBaselinesForBin(
+        updatedHistoricalData,
+        'AFTERNOON',
+        inputs.timestamp
+      ),
+      EVENING: this.updateBaselinesForBin(
+        updatedHistoricalData,
+        'EVENING',
+        inputs.timestamp
+      ),
+      NIGHT: this.updateBaselinesForBin(
+        updatedHistoricalData,
+        'NIGHT',
+        inputs.timestamp
+      ),
+    };
+
+    // Update daily stats
+    const newDailyStats = {
+      rawValues: [...state.dailyStats.rawValues, S_raw],
+      validWindowCount: state.dailyStats.validWindowCount + 1,
+    };
+
+    // Update state
+    const newState: StressV1_4State = {
+      ...state,
+      baselines: updatedBaselines,
+      historicalData: updatedHistoricalData, // Already filtered and includes new point
+      activityState: activityUpdate.newState,
+      activityStateTimestamp: activityUpdate.newStateTimestamp,
+      cooldownStartTime: activityUpdate.newCooldownStartTime,
+      dailyStats: newDailyStats,
+      prevScore: S_smoothed,
+      lastWakeTime,
+      timeSeries: [...state.timeSeries, window],
+      status: newDailyStats.validWindowCount >= this.MIN_VALID_WINDOWS_FOR_FINAL ? 'active' : 'collecting',
+    };
+
+    return {
+      result: {
+        window,
+        breakdown: {
+          HR_ratio,
+          h,
+          v,
+          tC,
+          S_raw,
+          fastBaseline_HR: binBaselines.fastBaseline_3d.HR || 0,
+          fastBaseline_RMSSD: binBaselines.fastBaseline_3d.RMSSD || 0,
+          slowBaseline_HR: binBaselines.slowBaseline_7_10d.HR || 0,
+          slowBaseline_RMSSD: binBaselines.slowBaseline_7_10d.RMSSD || 0,
+          combinedBaseline_HR: combinedHR,
+          combinedBaseline_RMSSD: combinedRMSSD,
+          median,
+          iqr,
+          z,
+          L,
+          S_scaled,
+          S_smoothed,
+          isProvisional,
+        },
+      },
+      newState,
+    };
+  }
+
+  /**
+   * Get current stress score from most recent valid window
+   */
+  static getCurrentStressScore(state: StressV1_4State): number | null {
+    // Find most recent window with a valid score
+    for (let i = state.timeSeries.length - 1; i >= 0; i--) {
+      if (state.timeSeries[i].stressScore !== null) {
+        return state.timeSeries[i].stressScore;
+      }
+    }
+    return null;
+  }
+
+  /**
+   * Initialize state
+   */
+  static initializeState(
+    HR_rest_longterm?: number,
+    RMSSD_longterm?: number
+  ): StressV1_4State {
+    const emptyBaselineSet: StressV1_4BaselineSet = {
+      fastBaseline_3d: {
+        HR: HR_rest_longterm || null,
+        RMSSD: RMSSD_longterm || null,
+        Temp: null,
+      },
+      slowBaseline_7_10d: {
+        HR: HR_rest_longterm || null,
+        RMSSD: RMSSD_longterm || null,
+        Temp: null,
+      },
+    };
+
+    return {
+      baselines: {
+        MORNING: { ...emptyBaselineSet },
+        MIDDAY: { ...emptyBaselineSet },
+        AFTERNOON: { ...emptyBaselineSet },
+        EVENING: { ...emptyBaselineSet },
+        NIGHT: { ...emptyBaselineSet },
+      },
+      historicalData: [],
+      activityState: 'RESTING',
+      activityStateTimestamp: Date.now(),
+      cooldownStartTime: null,
+      dailyStats: {
+        rawValues: [],
+        validWindowCount: 0,
+      },
+      prevScore: null,
+      lastWakeTime: null,
+      timeSeries: [],
+      status: 'collecting',
+      daysSinceStart: 0,
+    };
+  }
+
+  /**
+   * Convert legacy StressData to v1.4 inputs
+   */
+  static convertToV1_4Inputs(
+    heartRate: number,
+    hrv: number,
+    temperature: number,
+    steps: number,
+    isAwake: boolean = true,
+    timestamp?: number,
+    wakeTime?: number
+  ): StressV1_4Inputs {
+    // Estimate motion index from steps
+    const motionIndex = Math.min(1.0, (steps / 100000) * 0.1);
+
+    return {
+      HR_now: heartRate,
+      RMSSD_5min: hrv,
+      Temp_now: temperature > 0 ? temperature : 36.5,
+      motionIndex,
+      isAwake,
+      timestamp: timestamp || Date.now(),
+      wakeTime,
+    };
+  }
+}
+

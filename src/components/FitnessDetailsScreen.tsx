@@ -6,16 +6,18 @@ import {
   ScrollView,
   TouchableOpacity,
   Modal,
+  ActivityIndicator,
 } from 'react-native';
 import { HEALTH_COLORS, FITNESS_STATUS_INFO, FITNESS_BANDS } from '../constants/healthConstants';
 import { ListSection, ListItem } from './ui/List';
 import { FitnessData, FitnessBand } from '../types/health';
 
 interface FitnessDetailsScreenProps {
-  fitnessData: FitnessData;
+  fitnessData: FitnessData | null;
   visible: boolean;
   onClose: () => void;
   isRealData?: boolean;
+  loading?: boolean;
 }
 
 // Helper functions
@@ -119,7 +121,46 @@ const FitnessDetailsScreen: React.FC<FitnessDetailsScreenProps> = ({
   visible,
   onClose,
   isRealData = false,
+  loading = false,
 }) => {
+  // Show loading state
+  if (loading || !fitnessData) {
+    return (
+      <Modal
+        visible={visible}
+        animationType="slide"
+        presentationStyle="pageSheet"
+      >
+        <View style={styles.container}>
+          {/* Header */}
+          <View style={styles.header}>
+            <TouchableOpacity onPress={onClose} style={styles.closeButton}>
+              <Text style={styles.closeButtonText}>✕</Text>
+            </TouchableOpacity>
+            <Text style={styles.title}>Fitness Score Details</Text>
+            <View style={styles.placeholder} />
+          </View>
+
+          <View style={styles.loadingContainer}>
+            {loading ? (
+              <>
+                <ActivityIndicator size="large" color={HEALTH_COLORS.primary} />
+                <Text style={styles.loadingText}>Loading fitness data...</Text>
+              </>
+            ) : (
+              <>
+                <Text style={styles.emptyText}>No fitness data available</Text>
+                <Text style={styles.emptySubtext}>
+                  Fitness scores require VO₂ max data from your Apple Watch.
+                </Text>
+              </>
+            )}
+          </View>
+        </View>
+      </Modal>
+    );
+  }
+
   const { components, flags } = fitnessData;
   const {
     fitnessScore,
@@ -167,8 +208,40 @@ const FitnessDetailsScreen: React.FC<FitnessDetailsScreenProps> = ({
               <ListItem label="ACSM Percentile" value={`${Math.round(acsmPercentile)}th`} />
               <ListItem label="30-day Samples" value={`${validSamples30d}`} />
               <ListItem label="90-day Samples" value={`${validSamples90d}`} />
+              <ListItem label="Data Source" value={isRealData ? "✅ HealthKit" : "⚠️ Unknown"} />
             </ListSection>
           </View>
+          
+          {/* Data Verification */}
+          {fitnessData.vo2MaxSamples && fitnessData.vo2MaxSamples.length > 0 && (
+            <View style={styles.section}>
+              <Text style={styles.sectionTitle}>Data Verification</Text>
+              <View style={styles.verificationContent}>
+                <Text style={styles.verificationText}>
+                  ✅ <Text style={styles.verificationBold}>Verified HealthKit Data</Text>
+                </Text>
+                <Text style={styles.verificationDetail}>
+                  Total samples: {fitnessData.vo2MaxSamples.length}
+                </Text>
+                <Text style={styles.verificationDetail}>
+                  Source: {fitnessData.vo2MaxSamples[0]?.source || 'Apple Watch'}
+                </Text>
+                <Text style={styles.verificationDetail}>
+                  Test type: {fitnessData.vo2MaxSamples[0]?.testType || 'predicted'}
+                </Text>
+                {fitnessData.vo2MaxSamples.length > 0 && (
+                  <>
+                    <Text style={styles.verificationDetail}>
+                      Sample count: {fitnessData.vo2MaxSamples.length} samples from HealthKit
+                    </Text>
+                    <Text style={styles.verificationDetail}>
+                      Date range: {fitnessData.vo2MaxSamples[fitnessData.vo2MaxSamples.length - 1]?.timestamp?.split('T')[0] || 'N/A'} to {fitnessData.vo2MaxSamples[0]?.timestamp?.split('T')[0] || 'N/A'}
+                    </Text>
+                  </>
+                )}
+              </View>
+            </View>
+          )}
 
           {/* Calculation Breakdown */}
           <View style={styles.section}>
@@ -480,6 +553,51 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: HEALTH_COLORS.text.secondary,
     lineHeight: 16,
+  },
+  verificationContent: {
+    backgroundColor: HEALTH_COLORS.cardBackground,
+    padding: 16,
+    borderRadius: 12,
+  },
+  verificationText: {
+    fontSize: 14,
+    color: HEALTH_COLORS.text.primary,
+    marginBottom: 8,
+    lineHeight: 20,
+  },
+  verificationBold: {
+    fontWeight: '600',
+  },
+  verificationDetail: {
+    fontSize: 12,
+    color: HEALTH_COLORS.text.secondary,
+    marginTop: 4,
+    lineHeight: 16,
+  },
+  loadingContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 40,
+  },
+  loadingText: {
+    marginTop: 16,
+    fontSize: 16,
+    color: HEALTH_COLORS.text.secondary,
+    textAlign: 'center',
+  },
+  emptyText: {
+    fontSize: 18,
+    fontWeight: '600',
+    color: HEALTH_COLORS.text.primary,
+    textAlign: 'center',
+    marginBottom: 8,
+  },
+  emptySubtext: {
+    fontSize: 14,
+    color: HEALTH_COLORS.text.secondary,
+    textAlign: 'center',
+    lineHeight: 20,
   },
 });
 

@@ -22,6 +22,7 @@ import ProfileScreen from './ProfileScreen';
 import StressScoreDetailsScreen from './StressScoreDetailsScreen';
 import StressScoreDetailsScreenV1_2 from './StressScoreDetailsScreenV1_2';
 import StressScoreDetailsScreenV1_3 from './StressScoreDetailsScreenV1_3';
+import StressScoreDetailsScreenV1_4 from './StressScoreDetailsScreenV1_4';
 import ReadinessScoreDetailsScreen from './ReadinessScoreDetailsScreen';
 import ReadinessScoreDetailsScreenV1_2 from './ReadinessScoreDetailsScreenV1_2';
 import SleepScoreDetailsScreen from './SleepScoreDetailsScreen';
@@ -37,11 +38,13 @@ import TrainingLoadScoreCard from './TrainingLoadScoreCard';
 import StressScoreCard from './StressScoreCard';
 import StressCardV1_2 from './StressCardV1_2';
 import StressCardV1_3 from './StressCardV1_3';
+import StressCardV1_4 from './StressCardV1_4';
 import StrainScoreCard from './StrainScoreCard';
 import StabilityScoreCard from './StabilityScoreCard';
 import MajesticAgeScoreCard from './MajesticAgeScoreCard';
 import { StressServiceV1_2, StressV1_2State } from '../services/StressServiceV1_2';
 import { StressServiceV1_3, StressV1_3State } from '../services/StressServiceV1_3';
+import { StressServiceV1_4, StressV1_4State } from '../services/StressServiceV1_4';
 
 interface HealthMetricsComponentProps {
   onUploadPress?: () => void;
@@ -174,10 +177,12 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
   const [showStressDetails, setShowStressDetails] = useState(false);
   const [showStressDetailsV1_2, setShowStressDetailsV1_2] = useState(false);
   const [showStressDetailsV1_3, setShowStressDetailsV1_3] = useState(false);
+  const [showStressDetailsV1_4, setShowStressDetailsV1_4] = useState(false);
   const [showReadinessDetails, setShowReadinessDetails] = useState(false);
   const [showReadinessDetailsV1_2, setShowReadinessDetailsV1_2] = useState(false);
   const [stressV1_2State, setStressV1_2State] = useState<StressV1_2State | null>(null);
   const [stressV1_3State, setStressV1_3State] = useState<StressV1_3State | null>(null);
+  const [stressV1_4State, setStressV1_4State] = useState<StressV1_4State | null>(null);
   const [showSleepDetails, setShowSleepDetails] = useState(false);
   const [showStabilityDetails, setShowStabilityDetails] = useState(false);
   const [showTrainingLoadDetails, setShowTrainingLoadDetails] = useState(false);
@@ -185,6 +190,7 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
   const [showMajesticAgeDetails, setShowMajesticAgeDetails] = useState(false);
   const scrollY = useRef(new Animated.Value(0)).current;
   const stressV1_3LastUpdateRef = useRef<number>(0);
+  const stressV1_4LastUpdateRef = useRef<number>(0);
   
   // Check if readiness sample data is loaded
   const readinessState = sampleDataService.getReadinessState();
@@ -235,6 +241,17 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
       setStressV1_3State(initialState);
     }
   }, [stressData, stressV1_3State]);
+
+  // Initialize v1.4 stress state
+  useEffect(() => {
+    if (stressData && !stressV1_4State) {
+      const initialState = StressServiceV1_4.initializeState(
+        stressData.heartRate > 0 ? stressData.heartRate - 10 : 60,
+        stressData.hrv > 0 ? stressData.hrv : 35
+      );
+      setStressV1_4State(initialState);
+    }
+  }, [stressData, stressV1_4State]);
 
   // Calculate v1.2 stress score (for display only, state updates handled separately)
   const stressV1_2Score = React.useMemo(() => {
@@ -293,9 +310,41 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
     setStressV1_3State(newState);
   }, [stressData, stressV1_3State]);
 
+  // Calculate v1.4 stress score (interval-based)
+  const stressV1_4Score = React.useMemo(() => {
+    if (!stressData || !stressV1_4State) return stressData?.stressScore || 0;
+    return StressServiceV1_4.getCurrentStressScore(stressV1_4State) || stressData.stressScore || 0;
+  }, [stressData, stressV1_4State]);
+
+  // Update v1.4 state when stressData changes (throttled to avoid excessive updates)
+  // v1.4 uses 15-minute intervals, so we update less frequently
+  useEffect(() => {
+    if (!stressData || !stressV1_4State) return;
+
+    const now = Date.now();
+    // Throttle updates to every 15 seconds (since windows are 15 minutes)
+    if (now - stressV1_4LastUpdateRef.current < 15000) {
+      return;
+    }
+
+    stressV1_4LastUpdateRef.current = now;
+
+    const inputs = StressServiceV1_4.convertToV1_4Inputs(
+      stressData.heartRate,
+      stressData.hrv,
+      stressData.temperature,
+      stressData.steps,
+      true, // Assume awake
+      now
+    );
+
+    const { newState } = StressServiceV1_4.calculateStressV1_4(inputs, stressV1_4State);
+    setStressV1_4State(newState);
+  }, [stressData, stressV1_4State]);
+
   // Derived booleans to avoid accidentally rendering raw numbers as children
-  const shouldShowFitnessCard =
-    typeof fitnessScore === 'number' && fitnessScore > 0 && Boolean(fitnessBand);
+  // Always show fitness card (even if there's an error or no data, so user can see the state)
+  const shouldShowFitnessCard = true;
   const shouldShowStrainCard =
     typeof metrics?.strain === 'number' && metrics.strain > 0;
 
@@ -459,6 +508,17 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
               </View>
             )}
           
+          {/* Rank 3: Stress v1.4 */}
+            {stressData && stressData.stressScore !== undefined && (
+              <View style={styles.cardContainer}>
+                <StressCardV1_4 
+                  stressScore={stressV1_4Score}
+                  isRealData={stressData.isRealData}
+                  onPress={() => setShowStressDetailsV1_4(true)}
+                />
+              </View>
+            )}
+          
           {/* Health Stability Monitor - after Stress */}
             {enhancedMetrics && (
               <View style={styles.cardContainer}>
@@ -477,10 +537,12 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
             {shouldShowFitnessCard ? (
               <View style={styles.cardContainer}>
                 <FitnessScoreCard 
-                  fitnessScore={fitnessScore as number}
-                  fitnessBand={fitnessBand!}
+                  fitnessScore={fitnessScore}
+                  fitnessBand={fitnessBand}
                   vo2Max={vo2MaxValue}
                   isRealData={fitnessIsRealData}
+                  loading={fitnessLoading}
+                  error={fitnessError}
                   onPress={() => setShowFitnessDetails(true)}
                 />
               </View>
@@ -563,6 +625,16 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
         />
       )}
 
+      {stressData && (
+        <StressScoreDetailsScreenV1_4
+          stressData={stressData}
+          visible={showStressDetailsV1_4}
+          onClose={() => setShowStressDetailsV1_4(false)}
+          v1_4State={stressV1_4State}
+          onStateUpdate={setStressV1_4State}
+        />
+      )}
+
       {readinessComponents && (
         <ReadinessScoreDetailsScreen
           readinessData={readinessData}
@@ -606,14 +678,13 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
         onClose={() => setShowStabilityDetails(false)}
       />
 
-      {fitnessData && (
-        <FitnessDetailsScreen
-          fitnessData={fitnessData}
-          visible={showFitnessDetails}
-          onClose={() => setShowFitnessDetails(false)}
-          isRealData={fitnessIsRealData}
-        />
-      )}
+      <FitnessDetailsScreen
+        fitnessData={fitnessData}
+        visible={showFitnessDetails}
+        onClose={() => setShowFitnessDetails(false)}
+        isRealData={fitnessIsRealData}
+        loading={fitnessLoading}
+      />
 
       {majesticAge !== null && chronologicalAge !== null && (
         <Modal
