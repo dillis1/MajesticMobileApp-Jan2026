@@ -326,17 +326,23 @@ export class SymptomRadarService {
    */
   static async calculate(): Promise<SymptomRadarData> {
     try {
+      console.log('  📦 [SymptomRadar] Step 1: Loading history...');
       // 1. Load history (excludes today)
       const history = await SymptomRadarHistoryService.getHistory();
+      console.log(`  📦 [SymptomRadar] History loaded (${history.length} entries)`);
 
       // 2. Count valid nights from PAST entries only
       const validNights = SymptomRadarHistoryService.countValidNights(history);
 
       // 3. Check for data gap in recent history
       const hasGap = SymptomRadarHistoryService.hasDataGap(history);
+      console.log(`  📊 [SymptomRadar] Step 2-3: validNights=${validNights}, hasGap=${hasGap}`);
 
+      console.log('  📡 [SymptomRadar] Step 4: Fetching signals (this may take time)...');
       // 4. Fetch today's signals and historical baselines
       const { signals, hrvSampleCount } = await this.fetchAndProcessSignals();
+      const availableCount = signals.filter(s => s.available).length;
+      console.log(`  📡 [SymptomRadar] Signals fetched: ${availableCount}/${signals.length} available`);
 
       // 5. Apply HRV half-weight if sparse
       this.applyHRVHalfWeight(signals, hrvSampleCount);
@@ -347,6 +353,7 @@ export class SymptomRadarService {
       // 7. Calculate confidence
       const confidenceScore = calculateConfidence(signals);
       const todayDataSufficient = confidenceScore >= CONFIDENCE_THRESHOLDS.SUFFICIENT;
+      console.log(`  🎯 [SymptomRadar] Step 5-7: confidence=${confidenceScore}%, sufficient=${todayDataSufficient}`);
 
       // 8. Determine status
       const status = getStatus(validNights, hasGap, todayDataSufficient);
@@ -360,6 +367,7 @@ export class SymptomRadarService {
         : null;
 
       const radarLevel = getRadarLevel(radarScore);
+      console.log(`  🧮 [SymptomRadar] Step 8-9: status=${status}, score=${radarScore}, level=${radarLevel}`);
 
       // 10. Get drivers
       const drivers = getDrivers(signals);
@@ -368,6 +376,7 @@ export class SymptomRadarService {
       const todayCountsAsValid =
         status !== 'frozen_due_to_gap' && status !== 'insufficient_data';
 
+      console.log('  💾 [SymptomRadar] Step 11: Saving to history...');
       await SymptomRadarHistoryService.saveEntry({
         date: SymptomRadarHistoryService.getTodayDateString(),
         idi: idi.smoothed,
@@ -377,6 +386,7 @@ export class SymptomRadarService {
         confidenceScore,
         validNights: validNights + (todayCountsAsValid ? 1 : 0),
       });
+      console.log('  ✅ [SymptomRadar] Calculation complete!');
 
       // 12. Return result
       return {
@@ -392,7 +402,7 @@ export class SymptomRadarService {
         calculationVersion: CALCULATION_VERSION,
       };
     } catch (error) {
-      console.error('❌ Error calculating Symptom Radar:', error);
+      console.error('❌ [SymptomRadar] Error in calculate():', error);
       return this.createFallbackResult();
     }
   }

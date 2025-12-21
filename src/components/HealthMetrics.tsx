@@ -351,11 +351,37 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
   // Calculate Symptom Radar on mount
   useEffect(() => {
     const calculateSymptomRadar = async () => {
+      console.log('🔵 [SymptomRadar] Starting calculation...');
+      const startTime = Date.now();
+      
       try {
-        const data = await SymptomRadarService.calculate();
+        // Add 10-second timeout to prevent infinite hanging
+        const timeoutPromise = new Promise<never>((_, reject) => 
+          setTimeout(() => reject(new Error('Symptom Radar calculation timed out after 10s')), 10000)
+        );
+        
+        const data = await Promise.race([
+          SymptomRadarService.calculate(),
+          timeoutPromise
+        ]);
+        
+        console.log(`🟢 [SymptomRadar] Completed in ${Date.now() - startTime}ms, status: ${data.status}`);
         setSymptomRadarData(data);
       } catch (error) {
-        console.error('Failed to calculate Symptom Radar:', error);
+        console.error(`🔴 [SymptomRadar] Failed after ${Date.now() - startTime}ms:`, error);
+        // Set fallback so tile renders with error state
+        setSymptomRadarData({
+          radarScore: null,
+          radarLevel: 'no_signs',
+          status: 'insufficient_data',
+          confidenceScore: 0,
+          drivers: [],
+          signals: [],
+          idi: { raw: 0, smoothed: 0, yesterdayIDI: null, yesterdayValid: false },
+          validNights: 0,
+          lastCalculated: new Date().toISOString(),
+          calculationVersion: '1.4.0',
+        });
       }
     };
     calculateSymptomRadar();
