@@ -13,6 +13,9 @@ interface SleepCardData {
   totalSleepMinutes: number;
   sleepStartTime: string;
   sleepEndTime: string;
+  sleepStartDate: string;
+  sleepEndDate: string;
+  sleepStages: any[];
   source: SleepCardSource;
 }
 
@@ -27,6 +30,9 @@ interface SleepScoreCardProps {
     | 'coreSleep'
     | 'sleepStartTime'
     | 'sleepEndTime'
+    | 'sleepStartDate'
+    | 'sleepEndDate'
+    | 'sleepStages'
   > | null;
   onPress?: () => void;
 }
@@ -51,6 +57,9 @@ const SleepScoreCard: React.FC<SleepScoreCardProps> = memo(({
       totalSleepMinutes: 0,
       sleepStartTime: 'N/A',
       sleepEndTime: 'N/A',
+      sleepStartDate: 'N/A',
+      sleepEndDate: 'N/A',
+      sleepStages: [],
       source: 'missing',
     };
 
@@ -71,6 +80,9 @@ const SleepScoreCard: React.FC<SleepScoreCardProps> = memo(({
       totalSleepMinutes,
       sleepStartTime,
       sleepEndTime,
+      sleepStartDate: sleepMetrics.sleepStartDate ?? 'N/A',
+      sleepEndDate: sleepMetrics.sleepEndDate ?? 'N/A',
+      sleepStages: sleepMetrics.sleepStages ?? [],
       source: hasRealDuration && isRealData ? 'real' : 'missing',
     };
   }, [sleepMetrics, isRealData]);
@@ -141,70 +153,99 @@ const SleepScoreCard: React.FC<SleepScoreCardProps> = memo(({
     isValidTimeString(sleepData.sleepStartTime) &&
     isValidTimeString(sleepData.sleepEndTime);
 
-  // Calculate time bar position and width
+  // Determine if a sleep stage value represents actual sleep (not awake/inbed)
+  const isAsleepStage = (value: string | number): boolean => {
+    // Numeric values: 1 = INBED, 2 = AWAKE, 3+ = asleep
+    // Handle both pure numbers and numeric strings (including padded like "03")
+    const numValue = typeof value === 'number' ? value : Number(value);
+    if (Number.isFinite(numValue) && /^\d+$/.test(String(value).trim())) {
+      return numValue >= 3;
+    }
+    // String values for asleep stages
+    const ASLEEP_STRINGS = ['ASLEEP', 'CORE', 'DEEP', 'REM'];
+    return ASLEEP_STRINGS.includes(String(value).toUpperCase());
+  };
+
+  // Calculate time bar segments based on sleep session and stages
   const timeBarMetrics = useMemo(() => {
-    if (!hasSleepSchedule) {
+    // Require valid ISO dates for accurate calculation
+    const sessionStart = sleepData.sleepStartDate && sleepData.sleepStartDate !== 'N/A'
+      ? new Date(sleepData.sleepStartDate).getTime()
+      : null;
+    const sessionEnd = sleepData.sleepEndDate && sleepData.sleepEndDate !== 'N/A'
+      ? new Date(sleepData.sleepEndDate).getTime()
+      : null;
+
+    // If we don't have valid session dates, fall back to hasSleepSchedule check
+    if (!sessionStart || !sessionEnd || !Number.isFinite(sessionStart) || !Number.isFinite(sessionEnd)) {
+      if (!hasSleepSchedule) {
+        return null;
+      }
+      // Fallback: show a single full-width segment
+      return {
+        segments: [{ left: 0, width: 100 }],
+        startLabel: sleepData.sleepStartTime,
+        endLabel: sleepData.sleepEndTime,
+      };
+    }
+
+    const sessionDurationMs = sessionEnd - sessionStart;
+    if (sessionDurationMs <= 0) {
       return null;
     }
 
-    const startMinutes = timeToMinutes(sleepData.sleepStartTime);
-    let endMinutes = timeToMinutes(sleepData.sleepEndTime);
-    
-    // Total minutes in a day
-    const totalMinutes = 24 * 60;
-    
-    // Check if sleep spans midnight
-    const spansMidnight = endMinutes <= startMinutes;
-    
-    // If sleep spans midnight, add 24 hours to end time
-    if (spansMidnight) {
-      endMinutes += totalMinutes;
+    const samples = sleepData.sleepStages || [];
+
+    // If no samples, show full bar as one segment
+    if (samples.length === 0) {
+      return {
+        segments: [{ left: 0, width: 100 }],
+        startLabel: sleepData.sleepStartTime,
+        endLabel: sleepData.sleepEndTime,
+      };
     }
-    
-    // Calculate sleep duration
-    const sleepDuration = endMinutes - startMinutes;
-    const widthPercent = (sleepDuration / totalMinutes) * 100;
-    
-    // Calculate start position
-    const startMinutesNormalized = startMinutes % totalMinutes;
-    let leftPercent = (startMinutesNormalized / totalMinutes) * 100;
-    
-    // Calculate end position
-    let endPosition = leftPercent + widthPercent;
-    
-    // For midnight-spanning sleep, we want to show it as a continuous segment
-    // that appears wider and more centered. Start it from a position that makes it centered
-    if (spansMidnight) {
-      // Calculate the center point of the sleep period
-      const sleepCenter = (startMinutesNormalized + (endMinutes % totalMinutes)) / 2;
-      // Normalize center to 0-1440 range
-      const normalizedCenter = sleepCenter % totalMinutes;
-      // Center the segment on the bar (around 50%)
-      const targetCenter = 50; // Center of the bar
-      leftPercent = targetCenter - (widthPercent / 2);
-      
-      // Ensure it doesn't go below 0%
-      if (leftPercent < 0) {
-        leftPercent = 0;
+
+    // Build segments from asleep samples
+    const segments: { left: number; width: number }[] = [];
+
+    for (const sample of samples) {
+      const stageValue = sample.value ?? sample.stage;
+      if (!isAsleepStage(stageValue)) {
+        continue; // Skip AWAKE/INBED samples
       }
-      
-      // Calculate end position
-      endPosition = Math.min(100, leftPercent + widthPercent);
-      
-      // If it goes past 100%, adjust
-      if (endPosition > 100) {
-        const overflow = endPosition - 100;
-        leftPercent = Math.max(0, leftPercent - overflow / 2);
-        endPosition = 100;
+
+      const sampleStart = new Date(sample.startDate).getTime();
+      const sampleEnd = new Date(sample.endDate).getTime();
+
+      // Clamp to session bounds
+      const clampedStart = Math.max(sampleStart, sessionStart);
+      const clampedEnd = Math.min(sampleEnd, sessionEnd);
+
+      if (clampedEnd <= clampedStart) {
+        continue;
       }
+
+      const leftPct = ((clampedStart - sessionStart) / sessionDurationMs) * 100;
+      const widthPct = ((clampedEnd - clampedStart) / sessionDurationMs) * 100;
+
+      segments.push({ left: leftPct, width: widthPct });
     }
-    
+
+    // If no asleep segments found, show full bar as fallback
+    if (segments.length === 0) {
+      return {
+        segments: [{ left: 0, width: 100 }],
+        startLabel: sleepData.sleepStartTime,
+        endLabel: sleepData.sleepEndTime,
+      };
+    }
+
     return {
-      left: Math.max(0, Math.min(100, leftPercent)),
-      width: Math.max(widthPercent, 2), // Minimum 2% width for visibility
-      endPosition: Math.max(0, Math.min(100, endPosition)), // End position for label
+      segments,
+      startLabel: sleepData.sleepStartTime,
+      endLabel: sleepData.sleepEndTime,
     };
-  }, [hasSleepSchedule, sleepData.sleepStartTime, sleepData.sleepEndTime]);
+  }, [hasSleepSchedule, sleepData.sleepStartDate, sleepData.sleepEndDate, sleepData.sleepStages, sleepData.sleepStartTime, sleepData.sleepEndTime]);
 
   // Calculate progress ring rotation (0-360 degrees based on score 0-100)
   const progressRotation = useMemo(() => {
@@ -279,31 +320,37 @@ const SleepScoreCard: React.FC<SleepScoreCardProps> = memo(({
             <>
               <View style={styles.timeBar}>
                 <View style={styles.timeBarBackground} />
-                <View
-                  style={[
-                    styles.timeBarSegment,
-                    {
-                      left: `${timeBarMetrics.left}%`,
-                      width: `${timeBarMetrics.width}%`,
-                    },
-                  ]}
-                />
+                {/* Render each asleep segment */}
+                {timeBarMetrics.segments.map((seg, idx) => (
+                  <View
+                    key={idx}
+                    style={[
+                      styles.timeBarSegment,
+                      {
+                        left: `${seg.left}%`,
+                        width: `${seg.width}%`,
+                      },
+                    ]}
+                  />
+                ))}
+                {/* Start dot at left edge (0%) */}
                 <View
                   style={[
                     styles.timeDot,
                     {
-                      left: `${timeBarMetrics.left}%`,
+                      left: '0%',
                       position: 'absolute',
                       top: -2,
                       transform: [{ translateX: -4 }],
                     },
                   ]}
                 />
+                {/* End dot at right edge (100%) */}
                 <View
                   style={[
                     styles.timeDot,
                     {
-                      left: `${timeBarMetrics.endPosition}%`,
+                      left: '100%',
                       position: 'absolute',
                       top: -2,
                       transform: [{ translateX: -4 }],
@@ -312,12 +359,10 @@ const SleepScoreCard: React.FC<SleepScoreCardProps> = memo(({
                 />
               </View>
               <View style={styles.timeLabelsContainer}>
-                <View style={[styles.timeLabel, { left: `${timeBarMetrics.left}%` }]}>
-                  <Text style={styles.timeText}>{formatTime(sleepData.sleepStartTime)}</Text>
-                </View>
-                <View style={[styles.timeLabel, { left: `${timeBarMetrics.endPosition}%` }]}>
-                  <Text style={styles.timeText}>{formatTime(sleepData.sleepEndTime)}</Text>
-                </View>
+                {/* Start label at left edge */}
+                <Text style={styles.timeText}>{formatTime(timeBarMetrics.startLabel)}</Text>
+                {/* End label at right edge */}
+                <Text style={styles.timeText}>{formatTime(timeBarMetrics.endLabel)}</Text>
               </View>
             </>
           ) : (
@@ -487,15 +532,9 @@ const styles = StyleSheet.create({
     borderRadius: 2,
   },
   timeLabelsContainer: {
-    position: 'relative',
+    flexDirection: 'row',
+    justifyContent: 'space-between',
     width: '100%',
-    height: 30,
-  },
-  timeLabel: {
-    alignItems: 'center',
-    position: 'absolute',
-    minWidth: 70,
-    transform: [{ translateX: -35 }], // Center the label on its position
   },
   timeDot: {
     width: 8,

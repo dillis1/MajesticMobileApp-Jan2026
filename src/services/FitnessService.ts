@@ -87,12 +87,20 @@ export class FitnessService {
    * Filter valid VO₂ max samples (Apple Watch predicted only)
    */
   private static filterValidSamples(samples: VO2MaxSample[]): VO2MaxSample[] {
-    return samples.filter(sample => 
-      sample.source === 'Apple Watch' && 
-      sample.testType === 'predicted' &&
-      sample.value > 0 &&
-      sample.value < 100 // Reasonable upper bound
-    );
+    return samples.filter(sample => {
+      // Guard against undefined source
+      const source = (sample.source || '').toLowerCase();
+      const isValidSource = source.includes('watch') || source.includes('apple');
+      
+      // Accept predicted tests (HealthKit returns numeric 2 for predicted)
+      const testType = String(sample.testType || '');
+      const isPredicted = testType === 'predicted' || testType === '2';
+      
+      // Physiologically valid VO2Max range
+      const isValidValue = sample.value >= 15 && sample.value <= 80;
+      
+      return isValidSource && isPredicted && isValidValue;
+    });
   }
 
   /**
@@ -147,11 +155,14 @@ export class FitnessService {
       return this.getDefaultComponents(status);
     }
 
-    // Calculate median of last 30d
-    const vo2MaxRaw = this.calculateMedian(filteredSamples.map(s => s.value));
+    // Get the latest reading (most recent by timestamp)
+    const sortedByDate = [...filteredSamples].sort((a, b) => 
+      new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()
+    );
+    const vo2MaxRaw = sortedByDate[0].value; // Latest reading
     
-    // Apply EWMA smoothing
-    const vo2MaxSmoothed = this.applyEWMASmoothing(filteredSamples, this.EWMA_ALPHA);
+    // vo2MaxSmoothed is same as raw (we want latest, not smoothed)
+    const vo2MaxSmoothed = vo2MaxRaw;
     
     // Convert to ACSM percentile
     const acsmPercentile = this.convertToACSMPercentile(vo2MaxSmoothed, userAge, userSex);

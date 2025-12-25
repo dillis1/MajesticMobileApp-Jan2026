@@ -302,12 +302,29 @@ export class HeartRateProcessor {
    * Calculate delta times between samples
    */
   private calculateDeltaTimes(samples: HeartRateSample[]): HeartRateSample[] {
-    return samples.map((sample, i) => {
+    // Guard against null/undefined/empty
+    if (!samples || samples.length === 0) {
+      return [];
+    }
+
+    // Sort samples by timestamp (oldest first) to ensure positive deltaTime
+    // HealthKit may return samples in descending order
+    const sortedSamples = [...samples].sort((a, b) => {
+      const timeA = new Date(a.timestamp).getTime();
+      const timeB = new Date(b.timestamp).getTime();
+      // Handle invalid timestamps
+      if (isNaN(timeA) && isNaN(timeB)) return 0;
+      if (isNaN(timeA)) return 1;  // Invalid goes to end
+      if (isNaN(timeB)) return -1;
+      return timeA - timeB;
+    });
+
+    return sortedSamples.map((sample, i) => {
       if (i === 0) {
         return { ...sample, deltaTime: 0 };
       }
 
-      const prevTime = new Date(samples[i - 1].timestamp).getTime();
+      const prevTime = new Date(sortedSamples[i - 1].timestamp).getTime();
       const currentTime = new Date(sample.timestamp).getTime();
       const deltaTime = (currentTime - prevTime) / 1000; // Convert to seconds
 

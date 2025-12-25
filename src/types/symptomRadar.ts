@@ -256,3 +256,8 @@ export function getInterpretation(status: RadarStatus, level: RadarLevel): Radar
   return STATUS_INTERPRETATIONS[status];
 }
 
+
+
+
+
+

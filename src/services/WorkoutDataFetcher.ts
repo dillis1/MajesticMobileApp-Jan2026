@@ -20,24 +20,31 @@ export class WorkoutDataFetcher {
     startDate: Date,
     endDate: Date
   ): Promise<WorkoutData[]> {
+    console.log(`[WorkoutDataFetcher] Fetching workouts from ${startDate.toISOString()} to ${endDate.toISOString()}`);
 
     try {
       const workouts = await this.getWorkoutsFromHealthKit(startDate, endDate);
-      
+      console.log(`[WorkoutDataFetcher] Got ${workouts.length} raw workouts from HealthKit`);
       
       if (workouts.length === 0) {
         return [];
       }
       
+      // Log first workout structure
+      if (workouts.length > 0) {
+        console.log(`[WorkoutDataFetcher] First workout structure:`, JSON.stringify(workouts[0], null, 2));
+      }
+      
       // Fetch heart rate data for each workout
       const workoutsWithHR = await Promise.all(
-        workouts.map(async (workout) => {
+        workouts.map(async (workout, index) => {
           try {
+            console.log(`[WorkoutDataFetcher] Fetching HR for workout ${index + 1}: ${workout.startDate} to ${workout.endDate}`);
             const heartRateSamples = await this.fetchHeartRateForWorkout(
               workout.startDate,
               workout.endDate
             );
-            
+            console.log(`[WorkoutDataFetcher] Got ${heartRateSamples.length} HR samples for workout ${index + 1}`);
             
             return {
               ...workout,
@@ -52,6 +59,7 @@ export class WorkoutDataFetcher {
         })
       );
 
+      console.log(`[WorkoutDataFetcher] Returning ${workoutsWithHR.length} workouts with HR data`);
       return workoutsWithHR;
     } catch (error) {
       console.error('❌ [WorkoutDataFetcher] Error fetching workouts:', error);
@@ -126,17 +134,29 @@ export class WorkoutDataFetcher {
    * Handles both HealthKitSample format (from getWorkoutSamples) and raw workout format (from getWorkouts)
    */
   private static parseWorkout(raw: any): WorkoutData {
+    console.log(`[WorkoutDataFetcher] 🔍 parseWorkout raw:`, {
+      startDate: raw.startDate,
+      endDate: raw.endDate,
+      activityType: raw.activityType,
+      value: raw.value,
+    });
+    
     const startDate = new Date(raw.startDate);
     const endDate = new Date(raw.endDate);
     const duration = (endDate.getTime() - startDate.getTime()) / (1000 * 60); // Minutes
+    
+    console.log(`[WorkoutDataFetcher] 🔍 Parsed dates: start=${startDate}, end=${endDate}, duration=${duration} min`);
 
     // Handle both formats: HealthKitSample (value contains activityType) and raw workout (activityType property)
     const activityType = raw.activityType || raw.value || 'HKWorkoutActivityTypeOther';
+    const mappedType = this.mapWorkoutType(activityType);
+    console.log(`[WorkoutDataFetcher] 🔍 Activity: ${activityType} -> ${mappedType}`);
+    
     const uuid = raw.uuid || raw.id || `${raw.startDate}_${activityType}`;
 
     return {
       id: uuid,
-      type: this.mapWorkoutType(activityType),
+      type: mappedType,
       startDate: raw.startDate,
       endDate: raw.endDate,
       duration,

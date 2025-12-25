@@ -22,12 +22,20 @@ export class TRIMPCalculator {
   static calculateTRIMP(input: TRIMPCalculationInput): TRIMPCalculationResult {
     const { heartRateSamples, userProfile, workoutType, duration } = input;
 
+    console.log('[TRIMP] 🔍 Input HR samples:', heartRateSamples?.length || 0);
+    if (heartRateSamples && heartRateSamples.length > 0) {
+      console.log('[TRIMP] 🔍 First HR sample:', JSON.stringify(heartRateSamples[0]));
+    }
+
     // Process heart rate samples
     const processor = new HeartRateProcessor();
     const processedResult = processor.processHeartRateSamples(heartRateSamples);
     const cleanSamples = processedResult.cleanSamples;
 
+    console.log('[TRIMP] 🔍 Clean samples after processing:', cleanSamples?.length || 0);
+
     if (cleanSamples.length === 0) {
+      console.log('[TRIMP] ⚠️ No clean samples, returning empty result');
       return this.createEmptyResult();
     }
 

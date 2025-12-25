@@ -168,10 +168,19 @@ export function selectPrioritySource(samples: HealthKitSample[]): HealthKitSampl
 }
 
 /**
- * Deduplicate samples by removing contained intervals
+ * Deduplicate samples by removing contained intervals of the SAME stage type.
+ * Different stage types (AWAKE vs CORE vs DEEP etc.) are never deduplicated against each other.
  */
 export function deduplicateSamples(samples: HealthKitSample[]): HealthKitSample[] {
   if (samples.length === 0) return [];
+
+  // Log before counts
+  const beforeCounts: Record<string, number> = {};
+  samples.forEach(s => {
+    const stage = String(s.value).toUpperCase();
+    beforeCounts[stage] = (beforeCounts[stage] || 0) + 1;
+  });
+  console.log('[Dedup] Before - total:', samples.length, 'by stage:', beforeCounts);
 
   const sorted = [...samples].sort((a, b) => 
     new Date(a.startDate).getTime() - new Date(b.startDate).getTime()
@@ -182,9 +191,14 @@ export function deduplicateSamples(samples: HealthKitSample[]): HealthKitSample[
   for (const sample of sorted) {
     const sampleStart = new Date(sample.startDate).getTime();
     const sampleEnd = new Date(sample.endDate).getTime();
+    const sampleStage = String(sample.value).toUpperCase();
     
-    // Check if this sample is contained within any existing sample
+    // Only deduplicate against samples of the SAME stage type
     const isContained = result.some(existing => {
+      const existingStage = String(existing.value).toUpperCase();
+      // Different stage types are never considered duplicates
+      if (sampleStage !== existingStage) return false;
+      
       const existingStart = new Date(existing.startDate).getTime();
       const existingEnd = new Date(existing.endDate).getTime();
       return sampleStart >= existingStart && sampleEnd <= existingEnd;
@@ -194,6 +208,14 @@ export function deduplicateSamples(samples: HealthKitSample[]): HealthKitSample[
       result.push(sample);
     }
   }
+
+  // Log after counts
+  const afterCounts: Record<string, number> = {};
+  result.forEach(s => {
+    const stage = String(s.value).toUpperCase();
+    afterCounts[stage] = (afterCounts[stage] || 0) + 1;
+  });
+  console.log('[Dedup] After - total:', result.length, 'by stage:', afterCounts);
 
   return result;
 }

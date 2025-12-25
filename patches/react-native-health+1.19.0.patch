@@ -1,0 +1,235 @@
+diff --git a/node_modules/react-native-health/RCTAppleHealthKit/RCTAppleHealthKit+Methods_Activity.h b/node_modules/react-native-health/RCTAppleHealthKit/RCTAppleHealthKit+Methods_Activity.h
+index ca57852..049d59d 100644
+--- a/node_modules/react-native-health/RCTAppleHealthKit/RCTAppleHealthKit+Methods_Activity.h
++++ b/node_modules/react-native-health/RCTAppleHealthKit/RCTAppleHealthKit+Methods_Activity.h
+@@ -14,5 +14,6 @@
+ - (void)activity_getBasalEnergyBurned:(NSDictionary *)input callback:(RCTResponseSenderBlock)callback;
+ - (void)activity_getAppleExerciseTime:(NSDictionary *)input callback:(RCTResponseSenderBlock)callback;
+ - (void)activity_getAppleStandTime:(NSDictionary *)input callback:(RCTResponseSenderBlock)callback;
++- (void)activity_getPhysicalEffortSamples:(NSDictionary *)input callback:(RCTResponseSenderBlock)callback;
+ 
+ @end
+diff --git a/node_modules/react-native-health/RCTAppleHealthKit/RCTAppleHealthKit+Methods_Activity.m b/node_modules/react-native-health/RCTAppleHealthKit/RCTAppleHealthKit+Methods_Activity.m
+index 6ad2208..b1500de 100644
+--- a/node_modules/react-native-health/RCTAppleHealthKit/RCTAppleHealthKit+Methods_Activity.m
++++ b/node_modules/react-native-health/RCTAppleHealthKit/RCTAppleHealthKit+Methods_Activity.m
+@@ -149,7 +149,97 @@ - (void)activity_getAppleStandTime:(NSDictionary *)input callback:(RCTResponseSe
+                                               callback(@[RCTMakeError(@"error getting stand time:", error, nil)]);
+                                               return;
+                                           }
+-                                      }];
++                                         }];
++}
++
++- (void)activity_getPhysicalEffortSamples:(NSDictionary *)input callback:(RCTResponseSenderBlock)callback
++{
++    if (@available(iOS 17.0, *)) {
++        HKQuantityType *physicalEffortType = [HKQuantityType quantityTypeForIdentifier:HKQuantityTypeIdentifierPhysicalEffort];
++        
++        if (physicalEffortType == nil) {
++            callback(@[RCTMakeError(@"Physical Effort type not available", nil, nil)]);
++            return;
++        }
++        
++        NSDate *startDate = [RCTAppleHealthKit dateFromOptions:input key:@"startDate" withDefault:nil];
++        NSDate *endDate = [RCTAppleHealthKit dateFromOptions:input key:@"endDate" withDefault:[NSDate date]];
++        BOOL ascending = [RCTAppleHealthKit boolFromOptions:input key:@"ascending" withDefault:false];
++        NSUInteger limit = [RCTAppleHealthKit uintFromOptions:input key:@"limit" withDefault:HKObjectQueryNoLimit];
++        
++        if (startDate == nil) {
++            callback(@[RCTMakeError(@"startDate is required in options", nil, nil)]);
++            return;
++        }
++        
++        NSPredicate *predicate = [HKQuery predicateForSamplesWithStartDate:startDate endDate:endDate options:HKQueryOptionStrictStartDate];
++        
++        NSSortDescriptor *sortDescriptor = [[NSSortDescriptor alloc] initWithKey:HKSampleSortIdentifierStartDate ascending:ascending];
++        
++        HKSampleQuery *query = [[HKSampleQuery alloc] initWithSampleType:physicalEffortType
++                                                              predicate:predicate
++                                                                  limit:limit
++                                                        sortDescriptors:@[sortDescriptor]
++                                                         resultsHandler:^(HKSampleQuery *query, NSArray *results, NSError *error) {
++            if (error) {
++                NSLog(@"error getting physical effort samples: %@", error);
++                callback(@[RCTMakeError(@"error getting physical effort samples", error, nil)]);
++                return;
++            }
++            
++            NSMutableArray *data = [NSMutableArray array];
++            
++            HKUnit *countUnit = [HKUnit countUnit];
++            NSUInteger skippedCount = 0;
++            
++            NSLog(@"[PhysicalEffort] Processing %lu samples", (unsigned long)results.count);
++            
++            for (id sampleObj in results) {
++                // Type guard - ensure we have an HKQuantitySample
++                if (![sampleObj isKindOfClass:[HKQuantitySample class]]) {
++                    continue;
++                }
++                HKQuantitySample *sample = (HKQuantitySample *)sampleObj;
++                
++                // Check unit compatibility before conversion
++                if (![sample.quantity isCompatibleWithUnit:countUnit]) {
++                    skippedCount++;
++                    // Note: sample.quantity description includes value+unit for debugging
++                    NSString *sourceName = sample.sourceRevision.source.name ?: @"Unknown";
++                    NSLog(@"[PhysicalEffort] Skipping incompatible sample: %@ from source: %@", 
++                          sample.quantity, sourceName);
++                    continue;
++                }
++                
++                double value = [sample.quantity doubleValueForUnit:countUnit];
++                
++                NSString *startDateString = [RCTAppleHealthKit buildISO8601StringFromDate:sample.startDate];
++                NSString *endDateString = [RCTAppleHealthKit buildISO8601StringFromDate:sample.endDate];
++                // sourceRevision/source may be nil; Obj-C nil messaging returns nil, fallback handles it
++                NSString *sourceName = sample.sourceRevision.source.name ?: @"Unknown";
++                
++                NSDictionary *elem = @{
++                    @"value": @(value),
++                    @"startDate": startDateString,
++                    @"endDate": endDateString,
++                    @"source": sourceName,
++                };
++                
++                [data addObject:elem];
++            }
++            
++            if (skippedCount > 0) {
++                NSLog(@"[PhysicalEffort] Skipped %lu incompatible samples, returning %lu samples",
++                      (unsigned long)skippedCount, (unsigned long)data.count);
++            }
++            
++            callback(@[[NSNull null], data]);
++        }];
++        
++        [self.healthStore executeQuery:query];
++    } else {
++        callback(@[RCTMakeError(@"Physical Effort requires iOS 17.0 or later", nil, nil)]);
++    }
+ }
+ 
+ @end
+diff --git a/node_modules/react-native-health/RCTAppleHealthKit/RCTAppleHealthKit+Methods_Vitals.h b/node_modules/react-native-health/RCTAppleHealthKit/RCTAppleHealthKit+Methods_Vitals.h
+index 2b7fd09..f21b9ac 100644
+--- a/node_modules/react-native-health/RCTAppleHealthKit/RCTAppleHealthKit+Methods_Vitals.h
++++ b/node_modules/react-native-health/RCTAppleHealthKit/RCTAppleHealthKit+Methods_Vitals.h
+@@ -14,6 +14,7 @@
+ - (void)vitals_getRestingHeartRate:(NSDictionary *)input callback:(RCTResponseSenderBlock)callback;
+ - (void)vitals_getWalkingHeartRateAverage:(NSDictionary *)input callback:(RCTResponseSenderBlock)callback;
+ - (void)vitals_getBodyTemperatureSamples:(NSDictionary *)input callback:(RCTResponseSenderBlock)callback;
++- (void)vitals_getWristTemperatureSamples:(NSDictionary *)input callback:(RCTResponseSenderBlock)callback;
+ - (void)vitals_getBloodPressureSamples:(NSDictionary *)input callback:(RCTResponseSenderBlock)callback;
+ - (void)vitals_getRespiratoryRateSamples:(NSDictionary *)input callback:(RCTResponseSenderBlock)callback;
+ - (void)vitals_getRestingHeartRateSamples:(NSDictionary *)input callback:(RCTResponseSenderBlock)callback;
+diff --git a/node_modules/react-native-health/RCTAppleHealthKit/RCTAppleHealthKit+Methods_Vitals.m b/node_modules/react-native-health/RCTAppleHealthKit/RCTAppleHealthKit+Methods_Vitals.m
+index 62d1c7c..820c37f 100644
+--- a/node_modules/react-native-health/RCTAppleHealthKit/RCTAppleHealthKit+Methods_Vitals.m
++++ b/node_modules/react-native-health/RCTAppleHealthKit/RCTAppleHealthKit+Methods_Vitals.m
+@@ -346,6 +346,44 @@ - (void)vitals_getBodyTemperatureSamples:(NSDictionary *)input callback:(RCTResp
+     }];
+ }
+ 
++- (void)vitals_getWristTemperatureSamples:(NSDictionary *)input callback:(RCTResponseSenderBlock)callback
++{
++    if (@available(iOS 16.0, *)) {
++        HKQuantityType *wristTemperatureType = [HKQuantityType quantityTypeForIdentifier:HKQuantityTypeIdentifierAppleSleepingWristTemperature];
++        
++        HKUnit *unit = [RCTAppleHealthKit hkUnitFromOptions:input key:@"unit" withDefault:[HKUnit degreeCelsiusUnit]];
++        NSUInteger limit = [RCTAppleHealthKit uintFromOptions:input key:@"limit" withDefault:HKObjectQueryNoLimit];
++        BOOL ascending = [RCTAppleHealthKit boolFromOptions:input key:@"ascending" withDefault:false];
++        NSDate *startDate = [RCTAppleHealthKit dateFromOptions:input key:@"startDate" withDefault:nil];
++        NSDate *endDate = [RCTAppleHealthKit dateFromOptions:input key:@"endDate" withDefault:[NSDate date]];
++        
++        if(startDate == nil){
++            callback(@[RCTMakeError(@"startDate is required in options", nil, nil)]);
++            return;
++        }
++        
++        NSPredicate *predicate = [RCTAppleHealthKit predicateForSamplesBetweenDates:startDate endDate:endDate];
++        
++        [self fetchQuantitySamplesOfType:wristTemperatureType
++                                    unit:unit
++                               predicate:predicate
++                               ascending:ascending
++                                   limit:limit
++                              completion:^(NSArray *results, NSError *error) {
++            if(results){
++                callback(@[[NSNull null], results]);
++                return;
++            } else {
++                NSLog(@"error getting wrist temperature samples: %@", error);
++                callback(@[RCTMakeError(@"error getting wrist temperature samples:", error, nil)]);
++                return;
++            }
++        }];
++    } else {
++        // iOS < 16: Return empty array for graceful degradation
++        callback(@[[NSNull null], @[]]);
++    }
++}
+ 
+ - (void)vitals_getBloodPressureSamples:(NSDictionary *)input callback:(RCTResponseSenderBlock)callback
+ {
+diff --git a/node_modules/react-native-health/RCTAppleHealthKit/RCTAppleHealthKit+TypesAndPermissions.m b/node_modules/react-native-health/RCTAppleHealthKit/RCTAppleHealthKit+TypesAndPermissions.m
+index 287399f..3794d0e 100644
+--- a/node_modules/react-native-health/RCTAppleHealthKit/RCTAppleHealthKit+TypesAndPermissions.m
++++ b/node_modules/react-native-health/RCTAppleHealthKit/RCTAppleHealthKit+TypesAndPermissions.m
+@@ -83,6 +83,12 @@ - (nullable HKObjectType *)getReadPermFromText:(nonnull NSString*)key {
+         return [HKObjectType quantityTypeForIdentifier:HKQuantityTypeIdentifierAppleStandTime];
+     } else if ([@"AppleExerciseTime" isEqualToString: key] && systemVersion >= 9.3) {
+         return [HKObjectType quantityTypeForIdentifier:HKQuantityTypeIdentifierAppleExerciseTime];
++    } else if ([@"PhysicalEffort" isEqualToString: key]) {
++        if (@available(iOS 17.0, *)) {
++            return [HKObjectType quantityTypeForIdentifier:HKQuantityTypeIdentifierPhysicalEffort];
++        } else {
++            return nil;
++        }
+     } else if ([@"RunningPower" isEqualToString:key]) {
+         if (@available(iOS 16.0, *)) {
+             return [HKObjectType quantityTypeForIdentifier:HKQuantityTypeIdentifierRunningPower];
+@@ -207,6 +213,12 @@ - (nullable HKObjectType *)getReadPermFromText:(nonnull NSString*)key {
+         return [HKObjectType quantityTypeForIdentifier:HKQuantityTypeIdentifierVO2Max];
+     } else if ([@"BodyTemperature" isEqualToString: key]) {
+         return [HKObjectType quantityTypeForIdentifier:HKQuantityTypeIdentifierBodyTemperature];
++    } else if ([@"AppleSleepingWristTemperature" isEqualToString: key]) {
++        if (@available(iOS 16.0, *)) {
++            return [HKObjectType quantityTypeForIdentifier:HKQuantityTypeIdentifierAppleSleepingWristTemperature];
++        } else {
++            return nil;
++        }
+     } else if ([@"BloodPressureSystolic" isEqualToString: key]) {
+         return [HKObjectType quantityTypeForIdentifier:HKQuantityTypeIdentifierBloodPressureSystolic];
+     } else if ([@"BloodPressureDiastolic" isEqualToString: key]) {
+diff --git a/node_modules/react-native-health/RCTAppleHealthKit/RCTAppleHealthKit.m b/node_modules/react-native-health/RCTAppleHealthKit/RCTAppleHealthKit.m
+index e8ddce1..c9f65fb 100644
+--- a/node_modules/react-native-health/RCTAppleHealthKit/RCTAppleHealthKit.m
++++ b/node_modules/react-native-health/RCTAppleHealthKit/RCTAppleHealthKit.m
+@@ -417,6 +417,12 @@ + (BOOL)requiresMainQueueSetup
+     [self activity_getAppleStandTime:input callback:callback];
+ }
+ 
++RCT_EXPORT_METHOD(getPhysicalEffortSamples:(NSDictionary *)input callback:(RCTResponseSenderBlock)callback)
++{
++    [self _initializeHealthStore];
++    [self activity_getPhysicalEffortSamples:input callback:callback];
++}
++
+ RCT_EXPORT_METHOD(getVo2MaxSamples:(NSDictionary *)input callback:(RCTResponseSenderBlock)callback)
+ {
+     [self _initializeHealthStore];
+@@ -429,6 +435,12 @@ + (BOOL)requiresMainQueueSetup
+     [self vitals_getBodyTemperatureSamples:input callback:callback];
+ }
+ 
++RCT_EXPORT_METHOD(getWristTemperatureSamples:(NSDictionary *)input callback:(RCTResponseSenderBlock)callback)
++{
++    [self _initializeHealthStore];
++    [self vitals_getWristTemperatureSamples:input callback:callback];
++}
++
+ RCT_EXPORT_METHOD(getBloodPressureSamples:(NSDictionary *)input callback:(RCTResponseSenderBlock)callback)
+ {
+     [self _initializeHealthStore];

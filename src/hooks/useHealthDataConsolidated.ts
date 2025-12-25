@@ -25,6 +25,7 @@ interface DetailedSleepStats {
   sleepStartDate: string;
   sleepEndDate: string;
   awakenings: number;
+  rawSamples?: any[];
 }
 
 interface UseHealthDataReturn extends HealthDataState {
@@ -195,6 +196,7 @@ export const useHealthDataConsolidated = (): UseHealthDataReturn => {
         sleepStartDate: 'N/A',
         sleepEndDate: 'N/A',
         awakenings: 0,
+        rawSamples: [],
       };
       return {
         components: SleepScoreService.createEmptyComponents(),
@@ -204,6 +206,10 @@ export const useHealthDataConsolidated = (): UseHealthDataReturn => {
   }, []);
 
   const fetchHealthData = useCallback(async (): Promise<void> => {
+    const runId = `health-${Date.now()}`;
+    const start = Date.now();
+    console.log(`[Refresh][health][${runId}] start`);
+
     if (!isMountedRef.current) return;
 
     updateState({ loading: true, error: null });
@@ -402,7 +408,7 @@ export const useHealthDataConsolidated = (): UseHealthDataReturn => {
         heartRateVariability: heartRateVariability.status === 'fulfilled' ? heartRateVariability.value : 0,
         bodyTemperature: bodyTemperature.status === 'fulfilled' ? bodyTemperature.value : 0,
         sleepDuration: totalSleepHours,
-        sleepStages: [],
+        sleepStages: detailedSleepData.rawSamples || [],
         sleepDebt: 0, // TODO: Calculate from historical sleep data
         activityLoad: calories.status === 'fulfilled' ? calories.value : 0,
         restingHeartRate: restingHeartRate.status === 'fulfilled' ? restingHeartRate.value : 0,
@@ -457,6 +463,8 @@ export const useHealthDataConsolidated = (): UseHealthDataReturn => {
           readinessData,
           loading: false,
         });
+
+        console.log(`[Refresh][health][${runId}] success in ${Date.now() - start}ms`);
       }
     } catch (error) {
       console.error('Health data fetch failed:', error);
@@ -467,6 +475,7 @@ export const useHealthDataConsolidated = (): UseHealthDataReturn => {
           error: errorMessage,
           loading: false,
         });
+        console.error(`[Refresh][health][${runId}] failed in ${Date.now() - start}ms: ${errorMessage}`);
         
         // Only show alert for non-permission errors
         if (!(error instanceof HealthKitAuthorizationError)) {
@@ -477,6 +486,7 @@ export const useHealthDataConsolidated = (): UseHealthDataReturn => {
   }, [permissionState, requestPermissions, calculateSleepScore, calculateStressScore, updateState]);
 
   const refetch = useCallback(async (): Promise<void> => {
+    console.log('[Refresh][health] refetch requested');
     await fetchHealthData();
   }, [fetchHealthData]);
 

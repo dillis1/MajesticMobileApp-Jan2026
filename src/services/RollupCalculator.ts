@@ -46,8 +46,9 @@ export class RollupCalculator {
       previousChronicLoad
     );
 
-    // Calculate load ratio
-    const loadRatio = chronicLoad > 0 ? acuteLoad / chronicLoad : 0;
+    // Calculate load ratio (ACWR = 7-day average / 28-day average)
+    const acuteAverage = acuteLoad / 7;
+    const loadRatio = chronicLoad > 0 ? acuteAverage / chronicLoad : 0;
 
     // Get load ratio status
     const loadRatioStatus = this.getLoadRatioStatus(loadRatio);
@@ -199,13 +200,15 @@ export class RollupCalculator {
     let totalHighAerobic = 0;
     let totalAnaerobic = 0;
 
-    recentWorkouts.forEach(w => {
+    recentWorkouts.forEach((w, i) => {
+      console.log(`[RollupCalculator] Workout ${i + 1}: epoc=${w.epoc}, loadFocus=${JSON.stringify(w.loadFocus)}`);
       if (w.loadFocus) {
         totalLowAerobic += w.loadFocus.lowAerobic;
         totalHighAerobic += w.loadFocus.highAerobic;
         totalAnaerobic += w.loadFocus.anaerobic;
       }
     });
+    console.log(`[RollupCalculator] Total loadFocus: low=${totalLowAerobic}, high=${totalHighAerobic}, anaerobic=${totalAnaerobic}`);
 
     const total = totalLowAerobic + totalHighAerobic + totalAnaerobic;
 

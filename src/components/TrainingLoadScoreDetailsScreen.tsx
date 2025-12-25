@@ -31,7 +31,7 @@ const TrainingLoadScoreDetailsScreen: React.FC<TrainingLoadScoreDetailsScreenPro
     // Calculate how much each component contributes to the load ratio
     const acuteContribution = acuteLoad;
     const chronicContribution = chronicLoad;
-    const ratio = acuteLoad / chronicLoad;
+    const ratio = (acuteLoad / 7) / chronicLoad;
 
     return {
       acuteLoad,

@@ -319,3 +319,89 @@ export interface FitnessBandInfo {
   meaning: string;
   color: string;
 }
+
+// Health Stability Monitor Types
+export interface StabilityNightData {
+  date: string;
+  hrv: number;
+  rhr: number;
+  sleepEfficiency: number;
+  sleepOnset: string;
+  sleepWake: string;
+  timeInBed: number;
+  wristTemperature?: number;
+  respiratoryRate?: number;
+  sedentaryHours?: number;
+  sedentaryHourly?: number[];  // Array[16] for hours 6-22, 1=sedentary, 0=active
+  isIllnessSuspect: boolean;
+  weight: number;
+}
+
+export interface StabilityConfig {
+  window30d: number;
+  window90d: number;
+  baselineWindow: number;
+  minTimeInBed: number;
+  illnessRhrZThreshold: number;
+  illnessTempThreshold: number;
+  illnessSeThreshold: number;
+  outOfRangeThreshold: number;
+  weights: {
+    hrvVariability: number;
+    rhrVariability: number;
+    seVariability: number;
+    sleepTimingVariability: number;
+    weekToWeekSwing: number;
+    outOfRangeNights: number;
+    multiSignalDisruptions: number;
+  };
+  ewmaAlpha: number;
+  illnessNightWeight: number;
+  bandThresholds: {
+    stable: [number, number];
+    watchlist: [number, number];
+    variable: [number, number];
+  };
+  gating: {
+    minNightsProvisional: number;
+    minNightsStable: number;
+    maxMissingNights: number;
+  };
+  variabilityThresholds: {
+    hrvMaxCV: number;
+    rhrMaxRSD: number;
+    seMaxCV: number;
+    stvMaxMinutes: number;
+    orrMaxFraction: number;
+  };
+}
+
+export interface StabilityWindowStats {
+  mean: number;
+  median: number;
+  sd: number;
+  mad: number;
+  rsd: number;
+  cv: number;
+  validNights: number;
+  missingNights: number;
+}
+
+export interface StabilityData {
+  nights30d: StabilityNightData[];
+  nights90d: StabilityNightData[];
+  personalBaselines: {
+    hrv: { mean: number; sd: number; mad: number };
+    rhr: { mean: number; sd: number; mad: number };
+    sleepEfficiency: { mean: number; sd: number; mad: number };
+    wristTemperature?: { mean: number; sd: number; mad: number };
+    respiratoryRate?: { mean: number; sd: number; mad: number };
+    sedentaryHours?: { mean: number; sd: number; mad: number };
+  };
+  dataQuality: {
+    dataAvailability: number;
+    hrvAvailability: number;
+    sleepAvailability: number;
+    sparseHRV: boolean;
+  };
+}

@@ -154,7 +154,7 @@ export interface EPOCCalculationResult {
 
 export interface DampingInfo {
   applied: boolean;
-  reason?: 'long_easy' | 'hard_cap' | 'soft_saturation';
+  reason?: 'long_easy' | 'hard_cap' | 'soft_saturation' | 'recovery';
   originalEPOC: number;
   dampingFactor: number;
 }
@@ -328,6 +328,11 @@ export interface TrainingLoadConfig {
   longEasyHRThreshold: number; // %HRmax, default: 0.75
   longEasyDampingFactor: number; // Default: 0.50
   
+  // Recovery damping (walking-intensity)
+  recoveryHRThreshold: number;    // %HRmax below which activity is "recovery"
+  recoveryDampingFactor: number;  // Multiplier for recovery EPOC
+  recoveryMaxEPOC: number;        // Hard cap for recovery activity
+  
   // EPOC caps
   hardCap: number;          // Default: 400
   softSaturationStart: number; // Default: 320
@@ -378,6 +383,9 @@ export const DEFAULT_TRAINING_LOAD_CONFIG: TrainingLoadConfig = {
   longEasyThreshold: 90,
   longEasyHRThreshold: 0.75,
   longEasyDampingFactor: 0.50,
+  recoveryHRThreshold: 0.60,
+  recoveryDampingFactor: 0.10,
+  recoveryMaxEPOC: 10,
   hardCap: 400,
   softSaturationStart: 320,
   loadRatioOptimalMin: 0.8,

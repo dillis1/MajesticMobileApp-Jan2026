@@ -266,7 +266,7 @@
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEBUG_INFORMATION_FORMAT = dwarf;
-				DEVELOPMENT_TEAM = 5LFXA3XSWY;
+				DEVELOPMENT_TEAM = WYJXK5C3WU;
 				ENABLE_BITCODE = NO;
 				INFOPLIST_FILE = majestic/Info.plist;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.healthcare-fitness";

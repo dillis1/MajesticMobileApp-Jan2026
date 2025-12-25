@@ -4,8 +4,10 @@ import HealthKitService from '../services/HealthKitBridge';
 import { FitnessService } from '../services/FitnessService';
 import { 
   HealthKitAuthorizationError,
-  HealthKitNoDataError
+  HealthKitNoDataError,
+  HealthKitNotInitializedError
 } from '../services/HealthKitErrors';
+import { HEALTH_PERMISSIONS } from '../constants/healthConstants';
 import { 
   FitnessData, 
   FitnessBand, 
@@ -43,6 +45,9 @@ export const useFitnessData = () => {
       let isRealData = false;
 
       try {
+        // Ensure HealthKit is initialized before fetching
+        await HealthKitService.initialize(HEALTH_PERMISSIONS);
+        
         const rawSamples = await HealthKitService.getVO2MaxSamples(90);
         
         // Log raw HealthKit data for verification
@@ -64,36 +69,50 @@ export const useFitnessData = () => {
         }
         
         // Transform raw HealthKit samples to our format
-        vo2MaxSamples = rawSamples.map((sample: any) => ({
+        // Note: HealthKit returns sourceName directly, not nested in sourceRevision
+        const allSamples = rawSamples.map((sample: any) => ({
           value: sample.value,
           timestamp: sample.startDate,
-          source: sample.sourceRevision?.source?.name || 'Apple Watch',
-          testType: sample.metadata?.HKVO2MaxTestType || 'predicted',
-        })).filter((sample: VO2MaxSample) => 
-          sample.source === 'Apple Watch' && 
-          sample.testType === 'predicted'
-        );
+          source: sample.sourceName || sample.sourceRevision?.source?.name || 'Unknown',
+          testType: String(sample.metadata?.HKVO2MaxTestType ?? 'unknown'),
+        }));
+        
+        // Log first few samples for debugging
+        console.log(`   Total samples from HealthKit: ${allSamples.length}`);
+        if (allSamples.length > 0) {
+          console.log(`   First sample: value=${allSamples[0].value}, source="${allSamples[0].source}"`);
+        }
+        
+        // Filter: accept any sample with a valid VO2Max value (15-80 range is physiologically valid)
+        vo2MaxSamples = allSamples.filter((sample: VO2MaxSample) => {
+          const hasValidValue = sample.value >= 15 && sample.value <= 80;
+          return hasValidValue;
+        });
         
         // Log filtered samples
-        console.log(`   Filtered Apple Watch predicted samples: ${vo2MaxSamples.length}`);
-        if (vo2MaxSamples.length > 0) {
-          console.log(`   Sample values:`, vo2MaxSamples.map(s => `${s.value} ml/kg/min (${s.date})`).join(', '));
-        }
+        console.log(`   ✅ Valid samples after filtering: ${vo2MaxSamples.length}`);
         
         isRealData = vo2MaxSamples.length > 0;
         
         if (!isRealData) {
           console.warn('⚠️ No valid VO₂ max samples found after filtering');
+          console.warn('   Raw sample count was:', rawSamples.length);
           throw new HealthKitNoDataError('No VO₂ max samples found from Apple Watch');
         }
         
         console.log(`✅ Using ${vo2MaxSamples.length} real HealthKit VO₂ max samples`);
         
       } catch (error: unknown) {
+        console.error('🔴 Actual VO2Max fetch error:', error);
+        console.error('🔴 Error type:', error?.constructor?.name);
+        console.error('🔴 Error message:', error instanceof Error ? error.message : String(error));
+        
         if (error instanceof HealthKitAuthorizationError) {
           throw new Error('HealthKit authorization required for fitness data');
         } else if (error instanceof HealthKitNoDataError) {
           throw new Error('No VO₂ max data available. Please perform walking workouts with your Apple Watch to generate fitness data.');
+        } else if (error instanceof HealthKitNotInitializedError) {
+          throw new Error('HealthKit not initialized. Please restart the app.');
         } else {
           throw new Error('Failed to fetch fitness data from HealthKit');
         }
@@ -119,6 +138,10 @@ export const useFitnessData = () => {
   }, []);
 
   const fetchFitnessData = useCallback(async () => {
+    const runId = `fitness-${Date.now()}`;
+    const start = Date.now();
+    console.log(`[Refresh][fitness][${runId}] start`);
+
     setState(prev => ({ ...prev, loading: true, error: null }));
 
     try {
@@ -136,6 +159,7 @@ export const useFitnessData = () => {
         error: null,
       }));
 
+      console.log(`[Refresh][fitness][${runId}] success in ${Date.now() - start}ms`);
     } catch (err: unknown) {
       console.error('❌ Error fetching fitness data:', err);
       const errorMessage = err instanceof Error ? err.message : 'Failed to fetch fitness data';
@@ -144,10 +168,12 @@ export const useFitnessData = () => {
         loading: false,
         error: errorMessage,
       }));
+      console.error(`[Refresh][fitness][${runId}] failed in ${Date.now() - start}ms: ${errorMessage}`);
     }
   }, [calculateFitnessScore]);
 
   const refreshFitnessData = useCallback(() => {
+    console.log('[Refresh][fitness] refresh requested');
     fetchFitnessData();
   }, [fetchFitnessData]);
 

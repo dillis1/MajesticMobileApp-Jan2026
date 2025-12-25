@@ -16,8 +16,7 @@ import {
   RefreshButton,
   HealthFooter,
 } from './health';
-import MainMetrics from './health/MainMetrics';
-import SecondaryMetrics from './health/SecondaryMetrics';
+import SignalRingRow from './SignalRingRow';
 import ProfileScreen from './ProfileScreen';
 import StressScoreDetailsScreen from './StressScoreDetailsScreen';
 import StressScoreDetailsScreenV1_2 from './StressScoreDetailsScreenV1_2';
@@ -45,10 +44,10 @@ import MajesticAgeScoreCard from './MajesticAgeScoreCard';
 import SymptomRadarCard from './SymptomRadarCard';
 import SymptomRadarDetailsScreen from './SymptomRadarDetailsScreen';
 import { StressServiceV1_2, StressV1_2State } from '../services/StressServiceV1_2';
-import { StressServiceV1_3, StressV1_3State } from '../services/StressServiceV1_3';
-import { StressServiceV1_4, StressV1_4State } from '../services/StressServiceV1_4';
 import { SymptomRadarService } from '../services/SymptomRadarService';
 import { SymptomRadarData } from '../types/symptomRadar';
+import { StressServiceV1_3, StressV1_3State } from '../services/StressServiceV1_3';
+import { StressServiceV1_4, StressV1_4State } from '../services/StressServiceV1_4';
 
 interface HealthMetricsComponentProps {
   onUploadPress?: () => void;
@@ -357,7 +356,7 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
       try {
         // Add 10-second timeout to prevent infinite hanging
         const timeoutPromise = new Promise<never>((_, reject) => 
-          setTimeout(() => reject(new Error('Symptom Radar calculation timed out after 10s')), 10000)
+          setTimeout(() => reject(new Error('Symptom Radar calculation timed out after 15s')), 15000)
         );
         
         const data = await Promise.race([
@@ -432,58 +431,16 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
         <DebugRawTextGuard label="HealthMetrics.ScrollView">
           <View>
             <HealthHeader onProfilePress={() => setShowProfile(true)} />
-            <View style={styles.stickyMainMetrics}>
-              <MainMetrics 
-                recovery={enhancedMetrics?.recovery || 0}
-                strain={enhancedMetrics?.strain || 0}
-                sleep={enhancedMetrics?.sleep || 0}
-                readiness={enhancedMetrics?.readiness || 0}
-                stressScore={enhancedMetrics?.stressScore}
-                stabilityScore={enhancedMetrics?.stabilityScore}
-                fitnessScore={enhancedMetrics?.fitnessScore}
-                trainingLoadMetrics={trainingLoadMetrics}
-                majesticAge={majesticAge}
-                chronologicalAge={chronologicalAge || profileAge || null}
-                onStressPress={() => setShowStressDetails(true)}
-                onReadinessPress={() => setShowReadinessDetails(true)}
-                onSleepPress={() => setShowSleepDetails(true)}
-                onStabilityPress={() => {
-                  setShowStabilityDetails(true);
-                }}
-                onTrainingLoadPress={() => setShowTrainingLoadDetails(true)}
-                onFitnessPress={() => setShowFitnessDetails(true)}
-                onMajesticAgePress={async () => {
-                  if (majesticAge === null || chronologicalAge === null) {
-                    // Calculate Majestic Age if not already calculated
-                    if (profileAge && profileSex) {
-                      try {
-                        await calculateMajesticAge(profileAge, profileSex);
-                      } catch (error) {
-                        console.error('Failed to calculate Majestic Age:', error);
-                      }
-                    } else {
-                      // Show alert if profile is not set
-                      Alert.alert(
-                        'Profile Required',
-                        'Please set your age and sex in the Profile screen to calculate Majestic Age.'
-                      );
-                    }
-                  } else {
-                    // Show breakdown screen if already calculated
-                    setShowMajesticAgeDetails(true);
-                  }
-                }}
-                isReadinessDataLoaded={isReadinessDataLoaded}
-                scrollY={scrollY}
-              />
-            </View>
-            {enhancedMetrics && (
-              <SecondaryMetrics
-                heartRate={enhancedMetrics.heartRate || 0}
-                steps={enhancedMetrics.steps || 0}
-                calories={enhancedMetrics.calories || 0}
-              />
-            )}
+            <SignalRingRow
+              sleep={{ score: enhancedMetrics?.sleep || 0, onPress: () => setShowSleepDetails(true) }}
+              readiness={{ score: enhancedMetrics?.readiness || 0, onPress: () => setShowReadinessDetails(true) }}
+              stress={{ score: enhancedMetrics?.stressScore || 0, onPress: () => setShowStressDetails(true) }}
+              physicalEffort={{ score: 0, onPress: () => {} }}
+              trainingLoad={{ score: Math.round((trainingLoadMetrics?.loadRatio || 0) * 50), onPress: () => setShowTrainingLoadDetails(true) }}
+              stability={{ score: enhancedMetrics?.stabilityScore || 0, onPress: () => setShowStabilityDetails(true) }}
+              symptomRadar={{ score: symptomRadarData?.radarScore || 0, onPress: () => setShowSymptomRadarDetails(true) }}
+              fitness={{ score: enhancedMetrics?.fitnessScore || 0, onPress: () => setShowFitnessDetails(true) }}
+            />
           
           {/* Rank 1: Sleep / Recharge */}
             {sleepScoreComponents && (
@@ -578,18 +535,6 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
               </View>
             )}
           
-          {/* Symptom Radar - health strain detection */}
-            {symptomRadarData && (
-              <View style={styles.cardContainer}>
-                <SymptomRadarCard 
-                  radarLevel={symptomRadarData.radarLevel}
-                  status={symptomRadarData.status}
-                  confidenceScore={symptomRadarData.confidenceScore}
-                  onPress={() => setShowSymptomRadarDetails(true)}
-                />
-              </View>
-            )}
-          
           {/* Rank 5: Fitness */}
             {shouldShowFitnessCard ? (
               <View style={styles.cardContainer}>
@@ -624,6 +569,18 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
                 <TrainingLoadScoreCard 
                   trainingLoadMetrics={trainingLoadMetrics}
                   onPress={() => setShowTrainingLoadDetails(true)}
+                />
+              </View>
+            )}
+          
+          {/* Symptom Radar - health strain detection */}
+            {symptomRadarData && (
+              <View style={styles.cardContainer}>
+                <SymptomRadarCard 
+                  radarLevel={symptomRadarData.radarLevel}
+                  status={symptomRadarData.status}
+                  confidenceScore={symptomRadarData.confidenceScore}
+                  onPress={() => setShowSymptomRadarDetails(true)}
                 />
               </View>
             )}
@@ -716,6 +673,7 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
         <SleepScoreDetailsScreen
           sleepScoreComponents={sleepScoreComponents}
           sleepMetrics={metrics}
+          stabilityData={stabilityState.data}
           visible={showSleepDetails}
           onClose={() => setShowSleepDetails(false)}
         />
@@ -774,10 +732,6 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     flexGrow: 1,
-  },
-  stickyMainMetrics: {
-    backgroundColor: HEALTH_COLORS.background,
-    paddingVertical: 8,
   },
   cardContainer: {
     paddingHorizontal: 20,

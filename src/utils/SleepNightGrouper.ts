@@ -21,6 +21,16 @@ export interface NightGroup {
 }
 
 /**
+ * Format a date as YYYY-MM-DD using LOCAL timezone (not UTC)
+ */
+function formatLocalDate(date: Date): string {
+  const year = date.getFullYear();
+  const month = (date.getMonth() + 1).toString().padStart(2, '0');
+  const day = date.getDate().toString().padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+/**
  * Get the primary date for a sleep night based on sleep start time
  * Sleep nights that start after 6 PM are considered to belong to the next calendar day
  * (i.e., sleep starting at 11 PM on Jan 15 belongs to "Jan 16" night)
@@ -33,11 +43,11 @@ function getNightDate(sleepStart: Date): string {
   if (hour >= 18) {
     const nextDay = new Date(sleepStart);
     nextDay.setDate(nextDay.getDate() + 1);
-    return nextDay.toISOString().split('T')[0];
+    return formatLocalDate(nextDay);
   }
   
   // Otherwise, assign to the current calendar day
-  return sleepStart.toISOString().split('T')[0];
+  return formatLocalDate(sleepStart);
 }
 
 /**
@@ -123,20 +133,25 @@ export function groupSleepSamplesIntoNights(samples: SleepSample[]): Map<string,
     }
   });
   
-  // Assign each group to a night date and store in map
+  // Assign each group to a night date - keep LONGEST group per date (primary sleep, not naps)
   nightGroups.forEach((group) => {
     const nightDate = getNightDate(group.earliestStart);
+    const groupDuration = group.latestEnd.getTime() - group.earliestStart.getTime();
     
-    // If a night already exists for this date, merge the samples
     if (nightsMap.has(nightDate)) {
       const existingNight = nightsMap.get(nightDate)!;
-      existingNight.samples.push(...group.samples);
-      if (group.earliestStart < existingNight.sleepStart) {
-        existingNight.sleepStart = group.earliestStart;
+      const existingDuration = existingNight.sleepEnd.getTime() - existingNight.sleepStart.getTime();
+      
+      // Only replace if this group is longer (it's the primary sleep, not a nap)
+      if (groupDuration > existingDuration) {
+        nightsMap.set(nightDate, {
+          date: nightDate,
+          samples: [...group.samples],
+          sleepStart: group.earliestStart,
+          sleepEnd: group.latestEnd,
+        });
       }
-      if (group.latestEnd > existingNight.sleepEnd) {
-        existingNight.sleepEnd = group.latestEnd;
-      }
+      // Otherwise, ignore this shorter group (it's likely a nap)
     } else {
       nightsMap.set(nightDate, {
         date: nightDate,

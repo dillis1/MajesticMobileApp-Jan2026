@@ -11,7 +11,6 @@ const HealthHeader: React.FC<HealthHeaderProps> = ({ onProfilePress }) => (
     <View style={styles.headerContent}>
       <View style={styles.titleContainer}>
         <Text style={styles.headerTitle}>Majestic</Text>
-        <Text style={styles.headerSubtitle}>Your health insights</Text>
       </View>
       <TouchableOpacity 
         style={styles.profileIcon} 
@@ -43,13 +42,7 @@ const styles = StyleSheet.create({
     fontSize: 32,
     fontWeight: '800',
     color: HEALTH_COLORS.text.primary,
-    marginBottom: 8,
     letterSpacing: -0.5,
-  },
-  headerSubtitle: {
-    fontSize: 16,
-    color: HEALTH_COLORS.text.secondary,
-    fontWeight: '500',
   },
   profileIcon: {
     width: 40,

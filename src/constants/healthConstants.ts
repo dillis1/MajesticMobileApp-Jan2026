@@ -110,8 +110,9 @@ export const HEALTH_PERMISSIONS = {
       'OxygenSaturation',
       'RestingHeartRate',
       'WalkingHeartRateAverage',
-      'VO2Max',
+      'Vo2Max',
       'Workout', // Required for training load calculations
+      'PhysicalEffort', // iOS 17+ physical effort (exertion)
     ],
     write: [],
   },

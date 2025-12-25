@@ -17,6 +17,7 @@ import {
   Signal,
   BedDouble,
   Bed,
+  Dumbbell,
 } from 'lucide-react-native';
 
 export type SFIconName =
@@ -72,7 +73,7 @@ const ICON_COMPONENTS: Record<SFIconName, React.ComponentType<any>> = {
   'bolt.fill': Zap,
   'brain.head.profile': User,
   'chart.bar.fill': Activity,
-  'dumbbell.fill': Zap,
+  'dumbbell.fill': Dumbbell,
   'figure.run': User,
   'dna': Beaker,
   'shoe.fill': Shoe,

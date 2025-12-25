@@ -39,9 +39,44 @@ export const ListItem: React.FC<ListItemProps> = ({ label, value }) => {
   );
 };
 
+interface ListItemWithBarProps {
+  label: string;
+  value: string;
+  barFillPercent: number; // 0-100
+  barColor?: string;
+}
+
+export const ListItemWithBar: React.FC<ListItemWithBarProps> = ({
+  label,
+  value,
+  barFillPercent,
+  barColor = '#0A84FF',
+}) => {
+  const clampedFill = Math.max(0, Math.min(100, barFillPercent));
+  
+  return (
+    <View style={styles.itemWithBarContainer}>
+      <View style={styles.itemRow}>
+        <Text style={styles.itemLabel}>{label}</Text>
+        <Text style={styles.itemValue}>{value}</Text>
+      </View>
+      <View style={styles.barBackground}>
+        <View
+          style={[
+            styles.barFill,
+            {
+              width: `${clampedFill}%`,
+              backgroundColor: barColor,
+            },
+          ]}
+        />
+      </View>
+    </View>
+  );
+};
+
 const styles = StyleSheet.create({
   sectionWrapper: {
-    paddingHorizontal: 16,
     paddingVertical: 8,
   },
   sectionTitle: {
@@ -76,6 +111,28 @@ const styles = StyleSheet.create({
     color: HEALTH_COLORS.text.primary,
     fontSize: 16,
     fontWeight: '600',
+  },
+  itemWithBarContainer: {
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+    borderTopWidth: 1,
+    borderTopColor: HEALTH_COLORS.cardBorder,
+  },
+  itemRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 8,
+  },
+  barBackground: {
+    height: 4,
+    backgroundColor: HEALTH_COLORS.circular.background,
+    borderRadius: 2,
+    overflow: 'hidden',
+  },
+  barFill: {
+    height: '100%',
+    borderRadius: 2,
   },
 });
 

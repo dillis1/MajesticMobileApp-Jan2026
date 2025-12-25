@@ -33,13 +33,13 @@ export class EPOCMapper {
     let epoc = this.calculateBaseEPOC(trimp, calibration);
     const epocRaw = epoc;
 
-    // Step 2: Apply long-easy damping if needed
-    const dampingInfo = this.applyLongEasyDamping(
+    // Step 2: Apply intensity-based damping (recovery OR long-easy)
+    const dampingInfo = this.applyIntensityDamping(
       epoc,
       trimpResult.averageHRPct,
       workoutData.duration
     );
-    epoc = dampingInfo.applied ? epocRaw * dampingInfo.dampingFactor : epoc;
+    epoc = dampingInfo.originalEPOC * dampingInfo.dampingFactor;
 
     // Step 3: Apply soft saturation and hard cap
     epoc = this.applySaturationAndCap(epoc);
@@ -74,30 +74,56 @@ export class EPOCMapper {
   }
 
   /**
-   * Apply long-easy damping (Garmin-like)
+   * Apply intensity-based damping (recovery OR long-easy, mutually exclusive)
+   * Priority: recovery (< 60% HRmax) > long-easy (60-75% HRmax, > 90 min)
    */
-  private applyLongEasyDamping(
+  private applyIntensityDamping(
     epoc: number,
     averageHRPct: number,
     duration: number
   ): DampingInfo {
-    // Check if workout qualifies for damping
+    
+    // Priority 1: Recovery intensity (< 60% HRmax)
+    if (averageHRPct < this.config.recoveryHRThreshold) {
+      // Apply 90% reduction + hard cap at 10
+      const dampedEPOC = Math.min(
+        epoc * this.config.recoveryDampingFactor,
+        this.config.recoveryMaxEPOC
+      );
+      const effectiveFactor = epoc > 0 ? dampedEPOC / epoc : 1.0;
+      
+      console.log(`[EPOCMapper] Recovery damping: ${epoc.toFixed(1)} -> ${dampedEPOC.toFixed(1)} (${(averageHRPct * 100).toFixed(0)}% HRmax < 60%)`);
+      
+      return {
+        applied: true,
+        reason: 'recovery',
+        originalEPOC: epoc,
+        dampingFactor: effectiveFactor,
+      };
+    }
+    
+    // Priority 2: Long-easy (60-75% HRmax AND > 90 min)
     if (
       averageHRPct < this.config.longEasyHRThreshold &&
       duration > this.config.longEasyThreshold
     ) {
-      // Reduce marginal EPOC by 50% beyond 90 minutes
       const extraMinutes = duration - this.config.longEasyThreshold;
-      const dampingFactor = 1.0 - this.config.longEasyDampingFactor * (extraMinutes / duration);
-
+      const dampingFactor = Math.max(
+        0.5,
+        1.0 - this.config.longEasyDampingFactor * (extraMinutes / duration)
+      );
+      
+      console.log(`[EPOCMapper] Long-easy damping: ${epoc.toFixed(1)} -> ${(epoc * dampingFactor).toFixed(1)}`);
+      
       return {
         applied: true,
         reason: 'long_easy',
         originalEPOC: epoc,
-        dampingFactor: Math.max(0.5, dampingFactor), // Don't damp more than 50%
+        dampingFactor: dampingFactor,
       };
     }
-
+    
+    // No damping needed
     return {
       applied: false,
       originalEPOC: epoc,
@@ -146,6 +172,8 @@ export class EPOCMapper {
       weightedTimeInZones.anaerobic;
 
     if (totalWeightedTime === 0) {
+      // All HR was below 60% HRmax - this is recovery, not training
+      // Correctly returns 0% for all zones as there's no training stimulus
       return {
         lowAerobic: 0,
         highAerobic: 0,
@@ -308,30 +336,47 @@ export class EPOCMapper {
     duration: number,
     userScalar: number = 1.0
   ): EPOCCalculationResult {
-    // Sum (MET - 1) × time
+    // Sum (MET - 1) x time
     const metMinutes = (mets - 1) * duration;
     
     // Scale to TRIMP-equivalent (rough approximation)
     const trimpEquivalent = metMinutes * userScalar * 0.5;
     
     // Map to EPOC
-    const epoc = 0.80 * Math.pow(trimpEquivalent, 1.22);
+    const epocRaw = 0.80 * Math.pow(trimpEquivalent, 1.22);
+    
+    // Cap low-MET activities (walking-equivalent, METs <= 4.0)
+    // Note: Hardcoded since this is a static method without config access
+    const LOW_MET_THRESHOLD = 4.0;
+    const LOW_MET_MAX_EPOC = 10;
+    let epoc = epocRaw;
+    if (mets <= LOW_MET_THRESHOLD) {
+      epoc = Math.min(epocRaw, LOW_MET_MAX_EPOC);
+      console.log(`[EPOCMapper] Low-MET cap: ${epocRaw.toFixed(1)} -> ${epoc.toFixed(1)} (METs=${mets})`);
+    }
+    
+    console.log(`[EPOCMapper] METs calculation: mets=${mets}, duration=${duration}, metMinutes=${metMinutes}, trimpEq=${trimpEquivalent}, epoc=${epoc}`);
+
+    const loadFocus = {
+      lowAerobic: epoc * 0.5,
+      highAerobic: epoc * 0.4,
+      anaerobic: epoc * 0.1,
+      lowAerobicPct: 50,
+      highAerobicPct: 40,
+      anaerobicPct: 10,
+    };
+    
+    console.log(`[EPOCMapper] METs loadFocus:`, JSON.stringify(loadFocus));
 
     return {
-      epoc,
-      epocRaw: epoc,
-      loadFocus: {
-        lowAerobic: epoc * 0.5,
-        highAerobic: epoc * 0.4,
-        anaerobic: epoc * 0.1,
-        lowAerobicPct: 50,
-        highAerobicPct: 40,
-        anaerobicPct: 10,
-      },
+      epoc,            // After cap
+      epocRaw,         // Before cap (original)
+      loadFocus,
       damping: {
-        applied: false,
-        originalEPOC: epoc,
-        dampingFactor: 1.0,
+        applied: mets <= LOW_MET_THRESHOLD,
+        reason: mets <= LOW_MET_THRESHOLD ? 'recovery' : undefined,
+        originalEPOC: epocRaw,
+        dampingFactor: epocRaw > 0 ? epoc / epocRaw : 1.0,
       },
       method: 'mets',
       confidence: 0.5,

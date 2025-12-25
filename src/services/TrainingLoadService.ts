@@ -51,10 +51,19 @@ export class TrainingLoadService {
    */
   async processWorkout(workout: WorkoutData): Promise<WorkoutProcessingResult> {
     try {
+      console.log(`[TrainingLoad] Processing workout: ${workout.id}`);
+      console.log(`[TrainingLoad]   Type: ${workout.type}`);
+      console.log(`[TrainingLoad]   Duration: ${workout.duration} min`);
+      console.log(`[TrainingLoad]   HR samples: ${workout.heartRateSamples?.length || 0}`);
+      console.log(`[TrainingLoad]   Power: ${workout.power || 'none'}`);
+      console.log(`[TrainingLoad]   Pace: ${workout.pace || 'none'}`);
+      console.log(`[TrainingLoad]   sRPE: ${workout.sRPE || 'none'}`);
+      
       const warnings: string[] = [];
 
       // Validate workout
       if (!this.validateWorkout(workout)) {
+        console.log(`[TrainingLoad] ❌ Workout validation failed`);
         return {
           success: false,
           error: 'Invalid workout data',
@@ -63,12 +72,17 @@ export class TrainingLoadService {
 
       // Determine calculation method based on available data
       let epocResult;
+      let calculationMethod = '';
 
       if (workout.heartRateSamples && workout.heartRateSamples.length > 0) {
         // Primary method: HR-based TRIMP → EPOC
+        calculationMethod = 'HR-based TRIMP';
+        console.log(`[TrainingLoad] Using ${calculationMethod} (${workout.heartRateSamples.length} HR samples)`);
         epocResult = await this.calculateEPOCFromHR(workout);
       } else if (workout.power) {
         // Fallback 1: Power-based (cycling)
+        calculationMethod = 'Power-based';
+        console.log(`[TrainingLoad] Using ${calculationMethod}`);
         warnings.push('Using power-based EPOC estimation (no HR data)');
         epocResult = this.calculateEPOCFromPower({
           power: workout.power,
@@ -76,6 +90,8 @@ export class TrainingLoadService {
         });
       } else if (workout.pace) {
         // Fallback 2: Pace-based (running)
+        calculationMethod = 'Pace-based';
+        console.log(`[TrainingLoad] Using ${calculationMethod}`);
         warnings.push('Using pace-based EPOC estimation (no HR data)');
         epocResult = this.calculateEPOCFromPace({
           pace: workout.pace,
@@ -84,6 +100,8 @@ export class TrainingLoadService {
         });
       } else if (workout.sRPE) {
         // Fallback 3: sRPE-based
+        calculationMethod = 'RPE-based';
+        console.log(`[TrainingLoad] Using ${calculationMethod}`);
         warnings.push('Using RPE-based EPOC estimation (no HR/power/pace data)');
         epocResult = this.calculateEPOCFromRPE({
           rpe: workout.sRPE,
@@ -91,12 +109,25 @@ export class TrainingLoadService {
         });
       } else {
         // Fallback 4: METs estimation
-        warnings.push('Using METs-based EPOC estimation (limited data)');
+        calculationMethod = 'METs-based';
         const estimatedMETs = this.estimateMETsFromWorkoutType(workout.type);
+        console.log(`[TrainingLoad] 🔍 METs calc: type="${workout.type}", METs=${estimatedMETs}, duration=${workout.duration}`);
+        console.log(`[TrainingLoad] 🔍 Duration type: ${typeof workout.duration}, isNaN: ${isNaN(workout.duration)}`);
+        warnings.push('Using METs-based EPOC estimation (limited data)');
         epocResult = this.calculateEPOCFromMETs({
           mets: estimatedMETs,
           duration: workout.duration,
         });
+        console.log(`[TrainingLoad] 🔍 EPOC from METs: ${epocResult?.epoc}`);
+      }
+
+      console.log(`[TrainingLoad] ✅ EPOC result: ${epocResult?.epoc || 0}`);
+      console.log(`[TrainingLoad] ✅ loadFocus from calculation:`, JSON.stringify(epocResult?.loadFocus));
+
+      // Exclude walking from Training Load - walking is recovery, not training
+      if (workout.type === 'walking') {
+        console.log(`[TrainingLoad] 🚶 Walking excluded: ${epocResult.epoc.toFixed(1)} -> 0 (walking is recovery)`);
+        epocResult.epoc = 0;
       }
 
       // Update workout with calculated values
@@ -105,6 +136,8 @@ export class TrainingLoadService {
         epoc: epocResult.epoc,
         loadFocus: epocResult.loadFocus,
       };
+      
+      console.log(`[TrainingLoad] ✅ processedWorkout.loadFocus:`, JSON.stringify(processedWorkout.loadFocus));
 
 
       // Add to history
@@ -121,6 +154,7 @@ export class TrainingLoadService {
         warnings: warnings.length > 0 ? warnings : undefined,
       };
     } catch (error) {
+      console.log(`[TrainingLoad] ❌ Error processing workout:`, error);
       return {
         success: false,
         error: error instanceof Error ? error.message : 'Unknown error processing workout',
@@ -132,12 +166,26 @@ export class TrainingLoadService {
    * Calculate EPOC from heart rate data (primary method)
    */
   private async calculateEPOCFromHR(workout: WorkoutData) {
+    // Log user profile for debugging
+    console.log('[TrainingLoad] 🔍 userProfile:', {
+      hrMax: this.userProfile?.hrMax,
+      hrRest: this.userProfile?.hrRest,
+      age: this.userProfile?.age,
+      sex: this.userProfile?.sex,
+    });
+    
     // Calculate TRIMP
     const trimpResult = TRIMPCalculator.calculateTRIMP({
       heartRateSamples: workout.heartRateSamples,
       userProfile: this.userProfile,
       workoutType: workout.type,
       duration: workout.duration,
+    });
+    
+    console.log('[TrainingLoad] 🔍 TRIMP result:', {
+      trimp: trimpResult?.trimp,
+      averageHR: trimpResult?.averageHR,
+      averageHRPct: trimpResult?.averageHRPct,
     });
 
     // Apply VO2max bias if available
@@ -311,11 +359,13 @@ export class TrainingLoadService {
    * Load workout history from HealthKit
    */
   async loadWorkoutHistory(days: number = 28): Promise<void> {
+    console.log(`[TrainingLoad] Loading workout history for last ${days} days...`);
     const endDate = new Date();
     const startDate = new Date();
     startDate.setDate(startDate.getDate() - days);
 
     const workouts = await WorkoutDataFetcher.fetchWorkouts(startDate, endDate);
+    console.log(`[TrainingLoad] Fetched ${workouts.length} workouts from WorkoutDataFetcher`);
 
     if (workouts.length === 0) {
       console.warn('⚠️ [TrainingLoadService] No workouts to process! Check WorkoutDataFetcher logs above.');
@@ -323,14 +373,21 @@ export class TrainingLoadService {
     }
 
     // Process each workout
+    let successCount = 0;
+    let totalEPOC = 0;
     for (let i = 0; i < workouts.length; i++) {
       const workout = workouts[i];
+      console.log(`[TrainingLoad] Processing workout ${i + 1}/${workouts.length}...`);
       const result = await this.processWorkout(workout);
       if (result.success) {
+        successCount++;
+        totalEPOC += result.epoc || 0;
+        console.log(`[TrainingLoad] ✅ Workout ${i + 1} processed, EPOC: ${result.epoc}`);
       } else {
         console.error(`❌ [TrainingLoadService] Workout ${i + 1} failed: ${result.error}`);
       }
     }
+    console.log(`[TrainingLoad] 📊 Summary: ${successCount}/${workouts.length} workouts processed, Total EPOC: ${totalEPOC}`);
   }
 
   /**

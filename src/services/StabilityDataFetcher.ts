@@ -45,10 +45,18 @@ export class StabilityDataFetcher {
           this.fetchNightData(startDate90d, endDate),
         ]);
         
+        // Diagnostic logging - before filtering
+        console.log(`[StabilityDataFetcher] 🔍 Raw nights fetched (30d): ${nights30d.length}`);
+        nights30d.slice(0, 10).forEach((n, i) => {
+          console.log(`[StabilityDataFetcher]   Night ${i+1} (${n.date}): timeInBed=${n.timeInBed}min, hrv=${n.hrv}, rhr=${n.rhr}`);
+        });
         
         // Process and filter night data
         const processedNights30d = this.processNightData(nights30d);
         const processedNights90d = this.processNightData(nights90d);
+        
+        // Diagnostic logging - after filtering
+        console.log(`[StabilityDataFetcher] ✅ Valid nights (timeInBed >= 180min): ${processedNights30d.length} of ${nights30d.length}`);
         
         // Calculate baselines (rolling 21d from 30d window)
         const baselineStartDate = new Date();
@@ -97,13 +105,36 @@ export class StabilityDataFetcher {
    */
   private static async fetchNightData(startDate: Date, endDate: Date): Promise<StabilityNightData[]> {
     try {
+      // Calculate target days based on date range (with buffer for missing days)
+      const daysDiff = Math.ceil((endDate.getTime() - startDate.getTime()) / (1000 * 60 * 60 * 24));
+      const targetDays = daysDiff + 5; // Buffer for quality filtering
+      
       // Fetch all required data types in parallel
-      const [hrvData, rhrData, sleepData, wristTempData] = await Promise.all([
+      const [hrvData, rhrData, sleepData, wristTempData, rrData, stepData] = await Promise.all([
         this.fetchHRVData(startDate, endDate),
         this.fetchRHRData(startDate, endDate),
-        this.fetchSleepData(startDate, endDate),
+        this.fetchSleepData(startDate, endDate, targetDays),
         this.fetchWristTemperatureData(startDate, endDate),
+        this.fetchRespiratoryRateData(startDate, endDate),
+        this.fetchStepData(startDate, endDate),
       ]);
+
+      // Diagnostic logging for sleep data
+      console.log(`[StabilityDataFetcher] 🛏️ Sleep samples fetched: ${sleepData.length}`);
+      if (sleepData.length > 0) {
+        const sources = [...new Set(sleepData.map((s: any) => s.sourceName))];
+        console.log(`[StabilityDataFetcher] 🛏️ Sleep sources: ${sources.join(', ')}`);
+        
+        // Show date distribution of sleep samples (using local date)
+        const dateDistribution = sleepData.reduce((acc: any, s: any) => {
+          const d = new Date(s.startDate);
+          const date = `${d.getFullYear()}-${(d.getMonth() + 1).toString().padStart(2, '0')}-${d.getDate().toString().padStart(2, '0')}`;
+          acc[date] = (acc[date] || 0) + 1;
+          return acc;
+        }, {});
+        console.log(`[StabilityDataFetcher] 🛏️ Sleep sample dates: ${Object.keys(dateDistribution).length} unique days`);
+        console.log(`[StabilityDataFetcher] 🛏️ Date breakdown: ${JSON.stringify(dateDistribution)}`);
+      }
 
       // Group data by date and create night records
       // IMPORTANT: Process sleep data FIRST to establish night periods, then align HRV/RHR to those nights
@@ -122,6 +153,7 @@ export class StabilityDataFetcher {
       
       // Group sleep samples into nights using centralized grouping logic
       const sleepByNight = groupSleepSamplesIntoNights(sleepData);
+      console.log(`[StabilityDataFetcher] 🛏️ Nights with sleep data: ${sleepByNight.size}`);
       
       // Process sleep data FIRST to establish night records with sleep periods
       
@@ -231,6 +263,7 @@ export class StabilityDataFetcher {
       });
 
       // Process wrist temperature data
+      console.log(`📊 [StabilityDataFetcher] Wrist temp samples fetched: ${wristTempData.length}`);
       wristTempData.forEach(sample => {
         const date = this.formatDate(sample.startDate);
         if (!nightsMap.has(date)) {
@@ -238,6 +271,31 @@ export class StabilityDataFetcher {
         }
         const night = nightsMap.get(date)!;
         night.wristTemperature = sample.value;
+      });
+
+      // Process respiratory rate data
+      console.log(`📊 [StabilityDataFetcher] Respiratory rate samples fetched: ${rrData.length}`);
+      rrData.forEach(sample => {
+        const date = this.formatDate(sample.startDate);
+        if (!nightsMap.has(date)) {
+          nightsMap.set(date, { date });
+        }
+        const night = nightsMap.get(date)!;
+        night.respiratoryRate = sample.value;
+      });
+
+      // Calculate sedentary hours from step samples (now returns hourly arrays)
+      console.log(`📊 [StabilityDataFetcher] Step samples fetched: ${stepData.length}`);
+      const sedentaryByDay = this.calculateSedentaryHoursPerDay(stepData);
+      console.log(`📊 [StabilityDataFetcher] Sedentary hours calculated for ${sedentaryByDay.size} days`);
+
+      sedentaryByDay.forEach((sedentaryData, date) => {
+        if (!nightsMap.has(date)) {
+          nightsMap.set(date, { date });
+        }
+        const night = nightsMap.get(date)!;
+        night.sedentaryHourly = sedentaryData.hourly;  // Array[16] for partial-day comparison
+        night.sedentaryHours = sedentaryData.total;     // Sum for backwards compatibility
       });
 
       // Convert to array and fill missing values
@@ -250,6 +308,9 @@ export class StabilityDataFetcher {
         sleepWake: night.sleepWake || '00:00:00',
         timeInBed: night.timeInBed || 0,
         wristTemperature: night.wristTemperature,
+        respiratoryRate: night.respiratoryRate,
+        sedentaryHours: night.sedentaryHours,
+        sedentaryHourly: night.sedentaryHourly,  // Array[16] for partial-day comparison
         isIllnessSuspect: false, // Will be calculated later
         weight: 1.0,
       }));
@@ -283,7 +344,7 @@ export class StabilityDataFetcher {
       const options = {
         startDate: startDate.toISOString(),
         endDate: endDate.toISOString(),
-        limit: 1000,
+        limit: 5000, // Increased for 90+ day windows
       };
 
       return new Promise((resolve) => {
@@ -335,7 +396,7 @@ export class StabilityDataFetcher {
       const options = {
         startDate: startDate.toISOString(),
         endDate: endDate.toISOString(),
-        limit: 1000,
+        limit: 5000, // Increased for 90+ day windows
       };
 
       return new Promise((resolve, reject) => {
@@ -372,77 +433,95 @@ export class StabilityDataFetcher {
   }
 
   /**
-   * Fetch sleep data from HealthKit
+   * Fetch sleep data from HealthKit with smart pagination
+   * Fetches until we have targetDays unique days of valid sleep data
    */
-  private static async fetchSleepData(startDate: Date, endDate: Date): Promise<any[]> {
+  private static async fetchSleepData(startDate: Date, endDate: Date, targetDays: number = 35): Promise<any[]> {
+    const TARGET_UNIQUE_DAYS = targetDays;
+    const BATCH_SIZE = 1000; // Increased batch size
+    const MAX_BATCHES = Math.max(15, Math.ceil(targetDays / 20)); // More batches for larger windows
+    
+    // Calculate effective start date based on target days (with buffer)
+    // Go back further to ensure we capture all historical data
+    const effectiveStartDate = new Date();
+    effectiveStartDate.setDate(effectiveStartDate.getDate() - Math.max(365, targetDays * 2)); // Go back up to 1 year
+    
+    console.log(`[StabilityDataFetcher] 🛏️ Fetching sleep data: target=${targetDays} days, maxBatches=${MAX_BATCHES}, lookback=${Math.max(365, targetDays * 2)} days`);
+    
+    let allSamples: any[] = [];
+    let uniqueDays = new Set<string>();
+    let currentEndDate = new Date(endDate);
+    let batchCount = 0;
+    
     try {
-      const options = {
-        startDate: startDate.toISOString(),
-        endDate: endDate.toISOString(),
-        limit: 1000,
-      };
-
-      return new Promise((resolve, reject) => {
-        this.healthKit.getSleepSamples(options, (error: string, results: any[]) => {
-          if (error) {
-            resolve([]);
-            return;
-          }
-          
-          if (!results || results.length === 0) {
-            resolve([]);
-            return;
-          }
-          
-          
-          // Log sample breakdown by source
-          const sourceBreakdown = results.reduce((acc: any, sample: any) => {
-            const source = sample.sourceName || 'Unknown';
-            acc[source] = (acc[source] || 0) + 1;
-            return acc;
-          }, {});
-          
-          // Log sample breakdown by value type
-          const valueBreakdown = results.reduce((acc: any, sample: any) => {
-            const value = sample.value || 'Unknown';
-            acc[value] = (acc[value] || 0) + 1;
-            return acc;
-          }, {});
-          
-          // Filter for valid sleep data sources (Apple Watch, Sleep app, or Health app)
-          // Include "Health" as a valid source since that's what HealthKit returns for sleep data
-          const validSleepSamples = results
-            .filter(sample => {
-              const source = sample.sourceName || '';
-              return source === 'Apple Watch' || 
-                     source === 'Sleep' ||
-                     source === 'Health' ||  // HealthKit often uses "Health" as source name
-                     source.includes('Watch') ||  // Catch variations like "Apple Watch Series X"
-                     source.toLowerCase().includes('sleep');  // Catch any sleep-related sources
-            })
-            .map(sample => ({
-              ...sample,
-              valueType: 'HKCategoryTypeIdentifierSleepAnalysis', // Tag for baseline calculation
-            }));
-
-          
-          if (validSleepSamples.length > 0) {
-            // Log first few samples for debugging
-            const samplePreview = validSleepSamples.slice(0, 3).map((s: any) => ({
-              value: s.value,
-              startDate: s.startDate,
-              endDate: s.endDate,
-              source: s.sourceName,
-            }));
-          }
-
-          resolve(validSleepSamples);
+      while (uniqueDays.size < TARGET_UNIQUE_DAYS && batchCount < MAX_BATCHES) {
+        const options = {
+          startDate: effectiveStartDate.toISOString(),
+          endDate: currentEndDate.toISOString(),
+          limit: BATCH_SIZE,
+        };
+        
+        const rawBatch = await this.fetchSleepBatch(options);
+        if (rawBatch.length === 0) break;
+        
+        // Find oldest sample BEFORE filtering (for correct pagination)
+        const oldestSample = rawBatch.reduce((oldest, s) => 
+          new Date(s.startDate) < new Date(oldest.startDate) ? s : oldest
+        );
+        
+        // Filter by valid sources and add valueType
+        const validBatch = rawBatch
+          .filter(sample => {
+            const source = sample.sourceName || '';
+            return source === 'Apple Watch' || source === 'Sleep' || source === 'Health' ||
+                   source.includes('Watch') || source.toLowerCase().includes('sleep');
+          })
+          .map(sample => ({
+            ...sample,
+            valueType: 'HKCategoryTypeIdentifierSleepAnalysis',
+          }));
+        
+        // Add filtered samples and count filtered unique days
+        validBatch.forEach(sample => {
+          allSamples.push(sample);
+          const d = new Date(sample.startDate);
+          const dateKey = `${d.getFullYear()}-${(d.getMonth()+1).toString().padStart(2,'0')}-${d.getDate().toString().padStart(2,'0')}`;
+          uniqueDays.add(dateKey);
         });
-      });
+        
+        // Move end date for pagination (use raw oldest, not filtered)
+        currentEndDate = new Date(new Date(oldestSample.startDate).getTime() - 1);
+        batchCount++;
+        
+        // Log all unique sources in this batch for debugging
+        const batchSources = [...new Set(rawBatch.map((s: any) => s.sourceName || 'Unknown'))];
+        console.log(`[StabilityDataFetcher] 🛏️ Batch ${batchCount}: ${rawBatch.length} raw, ${validBatch.length} valid, ${uniqueDays.size} unique days, sources: ${batchSources.join(', ')}`);
+        
+        // Only stop if we got significantly fewer samples AND have enough data
+        if (rawBatch.length < BATCH_SIZE / 2 && uniqueDays.size >= TARGET_UNIQUE_DAYS) break;
+      }
+      
+      console.log(`[StabilityDataFetcher] 🛏️ Total: ${allSamples.length} samples, ${uniqueDays.size} unique days`);
+      return allSamples;
     } catch (error) {
       console.error('Error fetching sleep data:', error);
       return [];
     }
+  }
+
+  /**
+   * Fetch a single batch of sleep samples
+   */
+  private static fetchSleepBatch(options: any): Promise<any[]> {
+    return new Promise((resolve) => {
+      this.healthKit.getSleepSamples(options, (error: string, results: any[]) => {
+        if (error || !results) {
+          resolve([]);
+          return;
+        }
+        resolve(results);
+      });
+    });
   }
 
   /**
@@ -479,6 +558,151 @@ export class StabilityDataFetcher {
       console.error('Error fetching temperature data:', error);
       return [];
     }
+  }
+
+  /**
+   * Fetch respiratory rate data from HealthKit
+   */
+  private static async fetchRespiratoryRateData(startDate: Date, endDate: Date): Promise<any[]> {
+    try {
+      const options = {
+        startDate: startDate.toISOString(),
+        endDate: endDate.toISOString(),
+        limit: 1000,
+      };
+
+      return new Promise((resolve) => {
+        if (!this.healthKit.getRespiratoryRateSamples) {
+          console.log('[StabilityDataFetcher] ❌ getRespiratoryRateSamples method not available');
+          resolve([]);
+          return;
+        }
+        
+        console.log('[StabilityDataFetcher] 🔍 Calling getRespiratoryRateSamples with:', JSON.stringify(options));
+        this.healthKit.getRespiratoryRateSamples(options, (error: string, results: any[]) => {
+          if (error) {
+            console.log('[StabilityDataFetcher] ❌ Respiratory rate error:', error);
+            resolve([]);
+            return;
+          }
+          if (!results || results.length === 0) {
+            console.log('[StabilityDataFetcher] ⚠️ Respiratory rate: no results');
+            resolve([]);
+            return;
+          }
+          console.log(`[StabilityDataFetcher] ✅ Respiratory rate: ${results.length} samples`);
+          resolve(results);
+        });
+      });
+    } catch (error) {
+      console.error('Error fetching respiratory rate data:', error);
+      return [];
+    }
+  }
+
+  /**
+   * Fetch step samples from HealthKit for sedentary hours calculation
+   */
+  private static async fetchStepData(startDate: Date, endDate: Date): Promise<any[]> {
+    try {
+      return await this.healthKit.getStepSamples(startDate, endDate);
+    } catch (error) {
+      console.error('Error fetching step data:', error);
+      return [];
+    }
+  }
+
+  /**
+   * Calculate sedentary hours per day from raw step samples.
+   * Sedentary hour = waking hour (6 AM - 10 PM) with < 250 steps.
+   * Uses LOCAL time for date/hour calculations.
+   */
+  /**
+   * Calculate sedentary hours per day from raw step samples.
+   * Returns hourly breakdown array (16 values for hours 6-22) per day.
+   * 1 = sedentary (< 250 steps), 0 = active
+   */
+  private static calculateSedentaryHoursPerDay(stepSamples: any[]): Map<string, { hourly: number[]; total: number }> {
+    const SEDENTARY_THRESHOLD = 250;
+    const WAKING_START_HOUR = 6;  // 6 AM local
+    const WAKING_END_HOUR = 22;   // 10 PM local
+    
+    // Helper to get local date string (YYYY-MM-DD)
+    const getLocalDateKey = (date: Date): string => {
+      const year = date.getFullYear();
+      const month = (date.getMonth() + 1).toString().padStart(2, '0');
+      const day = date.getDate().toString().padStart(2, '0');
+      return `${year}-${month}-${day}`;
+    };
+    
+    // Step 1: Get all unique dates from samples (LOCAL time)
+    // Note: HealthKit returns 'start'/'end' and 'quantity', not 'startDate'/'value'
+    const dates = new Set<string>();
+    stepSamples.forEach(sample => {
+      const dateStr = sample.start || sample.startDate; // Handle both formats
+      if (dateStr) {
+        dates.add(getLocalDateKey(new Date(dateStr)));
+      }
+    });
+    
+    // Diagnostic: log unique dates found in step samples
+    console.log(`[StabilityDataFetcher] 🚶 Step sample dates: ${dates.size} unique days`);
+    if (stepSamples.length > 0) {
+      console.log(`[StabilityDataFetcher] 🚶 First sample:`, JSON.stringify(stepSamples[0]));
+      const sortedDates = Array.from(dates).sort();
+      console.log(`[StabilityDataFetcher] 🚶 Date range: ${sortedDates[0]} to ${sortedDates[sortedDates.length - 1]}`);
+    }
+    
+    // Step 2: Initialize all waking hours to 0 for each date
+    const hourlySteps = new Map<string, number>();
+    dates.forEach(date => {
+      for (let hour = WAKING_START_HOUR; hour < WAKING_END_HOUR; hour++) {
+        const hourKey = `${date}-${hour.toString().padStart(2, '0')}`;
+        hourlySteps.set(hourKey, 0);
+      }
+    });
+    
+    // Step 3: Add steps from samples (LOCAL time, assign to start hour)
+    // Note: HealthKit returns 'start' and 'quantity', not 'startDate' and 'value'
+    stepSamples.forEach(sample => {
+      const dateStr = sample.start || sample.startDate;
+      if (!dateStr) return;
+      
+      const start = new Date(dateStr);
+      const dateKey = getLocalDateKey(start);
+      const hour = start.getHours(); // Local hour
+      
+      // Only count waking hours
+      if (hour >= WAKING_START_HOUR && hour < WAKING_END_HOUR) {
+        const hourKey = `${dateKey}-${hour.toString().padStart(2, '0')}`;
+        const stepCount = sample.quantity ?? sample.value ?? 0;
+        hourlySteps.set(hourKey, (hourlySteps.get(hourKey) || 0) + stepCount);
+      }
+    });
+    
+    // Step 4: Build hourly sedentary arrays per day
+    // Array of 16 values (hours 6-21), 1 = sedentary, 0 = active
+    const dailySedentary = new Map<string, { hourly: number[]; total: number }>();
+    
+    dates.forEach(date => {
+      const hourlyFlags: number[] = [];
+      for (let hour = WAKING_START_HOUR; hour < WAKING_END_HOUR; hour++) {
+        const hourKey = `${date}-${hour.toString().padStart(2, '0')}`;
+        const steps = hourlySteps.get(hourKey) || 0;
+        hourlyFlags.push(steps < SEDENTARY_THRESHOLD ? 1 : 0);
+      }
+      const total = hourlyFlags.reduce((a, b) => a + b, 0);
+      dailySedentary.set(date, { hourly: hourlyFlags, total });
+    });
+    
+    // Initialize dates with empty arrays (fully active days - shouldn't happen but safety)
+    dates.forEach(date => {
+      if (!dailySedentary.has(date)) {
+        dailySedentary.set(date, { hourly: new Array(16).fill(0), total: 0 });
+      }
+    });
+    
+    return dailySedentary;
   }
 
   /**
@@ -834,7 +1058,11 @@ export class StabilityDataFetcher {
    */
   private static formatDate(date: Date | string): string {
     const d = typeof date === 'string' ? new Date(date) : date;
-    return d.toISOString().split('T')[0];
+    // Use LOCAL date, not UTC (toISOString converts to UTC which shifts dates)
+    const year = d.getFullYear();
+    const month = (d.getMonth() + 1).toString().padStart(2, '0');
+    const day = d.getDate().toString().padStart(2, '0');
+    return `${year}-${month}-${day}`;
   }
 
   private static formatTime(date: Date): string {
@@ -880,6 +1108,8 @@ export class StabilityDataFetcher {
         sleepWake: '07:00:00',
         timeInBed: 450, // 7.5 hours
         wristTemperature: Math.random() * 0.5 - 0.25, // Small temp variation
+        respiratoryRate: 14 + Math.random() * 4, // 14-18 breaths/min
+        sedentaryHours: 6 + Math.floor(Math.random() * 8), // 6-14 sedentary hours
         isIllnessSuspect: Math.random() < 0.1, // 10% chance of illness
         weight: 1.0,
       };
