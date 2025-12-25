@@ -16,7 +16,7 @@ import {
 } from '../../types/health';
 import { HEALTH_COLORS, STABILITY_BANDS, STABILITY_STATUS_INFO, STABILITY_CONFIG } from '../constants/healthConstants';
 import Button from './ui/Button';
-import { ListSection, ListItem } from './ui/List';
+import { ListSection, ListItem, ListItemWithBar } from './ui/List';
 
 interface StabilityScoreDetailsScreenProps {
   visible: boolean;
@@ -74,6 +74,51 @@ const StabilityScoreDetailsScreen: React.FC<StabilityScoreDetailsScreenProps> = 
   const hasSufficientData = useMemo(() => {
     return instabilityScores != null && status !== 'collecting_data' && validNights30d >= 21;
   }, [instabilityScores, status, validNights30d]);
+
+  // Calculate bar fill percentages for contributing factors
+  // Each factor's fill = (1 - instability) * 100, where instability is 0-1
+  const barFills = useMemo(() => {
+    const stats = stabilityComponents?.data?.windowStats30d;
+    if (!stats) return { hrv: 0, rhr: 0, se: 0, stv: 0, swing: 0, orr: 0, msd: 0 };
+    
+    const thresholds = STABILITY_CONFIG.variabilityThresholds;
+    
+    // HRV: CV-based instability
+    const hrvCV = stats.hrvMedian > 0 ? stats.hrvSD / stats.hrvMedian : 0;
+    const hrvInstability = Math.min(hrvCV / thresholds.hrvMaxCV, 1);
+    
+    // RHR: RSD-based instability  
+    const rhrRSD = stats.rhrMedian > 0 ? stats.rhrSD / stats.rhrMedian : 0;
+    const rhrInstability = Math.min(rhrRSD / thresholds.rhrMaxRSD, 1);
+    
+    // Sleep Efficiency: CV-based instability (use seMedian per service)
+    const seCV = stats.seMedian > 0 ? stats.seSD / stats.seMedian : 0;
+    const seInstability = Math.min(seCV / thresholds.seMaxCV, 1);
+    
+    // Sleep Timing Variability: direct normalization
+    const stvInstability = Math.min(stats.sleepTimingVariability / thresholds.stvMaxMinutes, 1);
+    
+    // Week-to-Week Swing: logistic transform, then normalize to 0-100%
+    // logistic(0) = 0.5, so we normalize: 0.5→100%, 1.0→0%
+    const rawSwingInstability = 1 / (1 + Math.exp(-stats.weekToWeekSwing));
+    const swingFill = Math.max(0, (1 - (rawSwingInstability - 0.5) * 2) * 100);
+    
+    // Out-of-Range Nights: fraction-based
+    const orrInstability = Math.min(stats.orr30 / thresholds.orrMaxFraction, 1);
+    
+    // Multi-Signal Disruptions: fraction-based
+    const msdInstability = Math.min(stats.msd30 / thresholds.msdMaxFraction, 1);
+    
+    return {
+      hrv: (1 - hrvInstability) * 100,
+      rhr: (1 - rhrInstability) * 100,
+      se: (1 - seInstability) * 100,
+      stv: (1 - stvInstability) * 100,
+      swing: swingFill,  // Already normalized
+      orr: (1 - orrInstability) * 100,
+      msd: (1 - msdInstability) * 100,
+    };
+  }, [stabilityComponents]);
 
   // Helper function to format instability score value
   // Shows actual values if they exist, regardless of whether there's "sufficient" data for a stable score
@@ -153,61 +198,68 @@ const StabilityScoreDetailsScreen: React.FC<StabilityScoreDetailsScreenProps> = 
           <View style={styles.section}>
             <Text style={styles.sectionTitle}>Contributing Factors</Text>
             <ListSection>
-              <ListItem
-                label="HRV (22% weight)"
+              <ListItemWithBar
+                label="Heart Rate Variability (22%)"
                 value={
                   stabilityComponents?.data?.windowStats30d?.hrvMedian > 0
                     ? `${stabilityComponents.data.windowStats30d.hrvMedian.toFixed(1)} ± ${stabilityComponents.data.windowStats30d.hrvSD.toFixed(1)} ms`
                     : 'N/A'
                 }
+                barFillPercent={barFills.hrv}
               />
-              <ListItem
-                label="RHR (18% weight)"
+              <ListItemWithBar
+                label="Resting Heart Rate (18%)"
                 value={
                   stabilityComponents?.data?.windowStats30d?.rhrMedian > 0
                     ? `${stabilityComponents.data.windowStats30d.rhrMedian.toFixed(1)} ± ${stabilityComponents.data.windowStats30d.rhrSD.toFixed(1)} bpm`
                     : 'N/A'
                 }
+                barFillPercent={barFills.rhr}
               />
-              <ListItem
-                label="Sleep Efficiency (14% weight)"
+              <ListItemWithBar
+                label="Efficiency (14%)"
                 value={
                   stabilityComponents?.data?.windowStats30d?.seMean != null && stabilityComponents.data.windowStats30d.seMean > 0
                     ? `${stabilityComponents.data.windowStats30d.seMean.toFixed(1)} ± ${stabilityComponents.data.windowStats30d.seSD.toFixed(1)}%`
                     : 'N/A'
                 }
+                barFillPercent={barFills.se}
               />
-              <ListItem
-                label="Sleep Timing Variability (14% weight)"
+              <ListItemWithBar
+                label="Timing (14%)"
                 value={
                   stabilityComponents?.data?.windowStats30d?.sleepTimingVariability != null
                     ? `${stabilityComponents.data.windowStats30d.sleepTimingVariability.toFixed(0)} min`
                     : 'N/A'
                 }
+                barFillPercent={barFills.stv}
               />
-              <ListItem
-                label="Week-to-Week Swing (10% weight)"
+              <ListItemWithBar
+                label="Week-to-Week (10%)"
                 value={
                   stabilityComponents?.data?.windowStats30d?.weekToWeekSwing != null
                     ? `${stabilityComponents.data.windowStats30d.weekToWeekSwing.toFixed(2)}`
                     : 'N/A'
                 }
+                barFillPercent={barFills.swing}
               />
-              <ListItem
-                label="Out-of-Range Nights (12% weight)"
+              <ListItemWithBar
+                label="Out-of-Range (12%)"
                 value={
                   stabilityComponents?.data?.windowStats30d?.outOfRangeNights != null
                     ? `${stabilityComponents.data.windowStats30d.outOfRangeNights} / ${stabilityComponents.data.windowStats30d.validNights || 0} nights`
                     : 'N/A'
                 }
+                barFillPercent={barFills.orr}
               />
-              <ListItem
-                label="Multi-Signal Disruptions (10% weight)"
+              <ListItemWithBar
+                label="Disruptions (10%)"
                 value={
                   stabilityComponents?.data?.windowStats30d?.multiSignalDisruptions != null
                     ? `${stabilityComponents.data.windowStats30d.multiSignalDisruptions} / ${stabilityComponents.data.windowStats30d.validNights || 0} nights`
                     : 'N/A'
                 }
+                barFillPercent={barFills.msd}
               />
             </ListSection>
           </View>

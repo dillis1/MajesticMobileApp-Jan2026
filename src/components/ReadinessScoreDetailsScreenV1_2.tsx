@@ -10,7 +10,7 @@ import {
 } from 'react-native';
 import { HEALTH_COLORS } from '../constants/healthConstants';
 import Button from './ui/Button';
-import { ListSection, ListItem } from './ui/List';
+import { ListSection, ListItem, ListItemWithBar } from './ui/List';
 import { ReadinessData, ReadinessComponents } from '../types/health';
 import { clamp } from '../services/ReadinessService';
 
@@ -334,6 +334,16 @@ const ReadinessScoreDetailsScreenV1_2: React.FC<ReadinessScoreDetailsScreenV1_2P
 
   const calculation = getReadinessCalculationBreakdown();
 
+  // Normalize scores to their theoretical max for progress bar display
+  const barFills = {
+    rhr: calculation.RHR_score,  // max 100
+    hrv: calculation.HRV_score,  // max 100
+    ttn: calculation.RecoveryIndex_score,  // max 100
+    sleep: calculation.Sleep_short_score,  // max 100
+    activity: (calculation.ActivityBalance_score / 80) * 100,  // normalize: max is 80
+    temperature: (calculation.Temp_score / 90) * 100,  // normalize: max is 90
+  };
+
   const getReadinessColor = (value: number) => {
     if (value >= 80) return '#00FF88'; // Excellent
     if (value >= 60) return '#00D4FF'; // Good
@@ -420,45 +430,35 @@ const ReadinessScoreDetailsScreenV1_2: React.FC<ReadinessScoreDetailsScreenV1_2P
           <View style={styles.section}>
             <Text style={styles.sectionTitle}>Contributing Factors</Text>
             <ListSection>
-              <ListItem
-                label="RHR Min"
-                value={
-                  readinessData
-                    ? `${formatValue(readinessData.RHR_min)} bpm (baseline: ${formatValue(readinessData.RHR_min_base)})`
-                    : 'N/A'
-                }
+              <ListItemWithBar
+                label="Resting Heart Rate Min"
+                value={readinessData ? `${formatValue(readinessData.RHR_min)} bpm` : 'N/A'}
+                barFillPercent={barFills.rhr}
               />
-              <ListItem
-                label="HRV (RMSSD)"
-                value={
-                  readinessData
-                    ? `${formatValue(readinessData.RMSSD)} ms (baseline: ${formatValue(readinessData.RMSSD_base)})`
-                    : 'N/A'
-                }
+              <ListItemWithBar
+                label="Heart Rate Variability"
+                value={readinessData ? `${formatValue(readinessData.RMSSD)} ms` : 'N/A'}
+                barFillPercent={barFills.hrv}
               />
-              <ListItem
-                label="TTN"
-                value={
-                  readinessData
-                    ? `${formatValue(readinessData.TTN)} hrs (baseline: ${formatValue(readinessData.TTN_base)})`
-                    : 'N/A'
-                }
+              <ListItemWithBar
+                label="Time to Lowest HR (TTN)"
+                value={readinessData ? `${formatValue(readinessData.TTN)} hrs` : 'N/A'}
+                barFillPercent={barFills.ttn}
               />
-              <ListItem
-                label="Sleep (14d avg)"
+              <ListItemWithBar
+                label="Sleep"
                 value={readinessData ? `${formatValue(readinessData.sleep14)} hrs` : 'N/A'}
+                barFillPercent={barFills.sleep}
               />
-              <ListItem
-                label="Activity Load (7d)"
+              <ListItemWithBar
+                label="Activity Load"
                 value={readinessData ? `${formatValue(readinessData.load7)} METs` : 'N/A'}
+                barFillPercent={barFills.activity}
               />
-              <ListItem
+              <ListItemWithBar
                 label="Temperature"
-                value={
-                  readinessData
-                    ? `${formatValue(readinessData.tempNight)}°C (baseline: ${formatValue(readinessData.tempBase)})`
-                    : 'N/A'
-                }
+                value={readinessData ? `${formatValue(readinessData.tempNight)}°C` : 'N/A'}
+                barFillPercent={barFills.temperature}
               />
             </ListSection>
           </View>

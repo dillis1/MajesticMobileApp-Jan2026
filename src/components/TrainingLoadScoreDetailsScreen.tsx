@@ -10,6 +10,7 @@ import {
 } from 'react-native';
 import { HEALTH_COLORS } from '../constants/healthConstants';
 import { TrainingLoadMetrics } from '../types/trainingLoad';
+import { ListSection, ListItemWithBar } from './ui/List';
 
 interface TrainingLoadScoreDetailsScreenProps {
   trainingLoadMetrics: TrainingLoadMetrics;
@@ -88,6 +89,34 @@ const TrainingLoadScoreDetailsScreen: React.FC<TrainingLoadScoreDetailsScreenPro
     return value > 0 ? '#00FF88' : '#FF3B30';
   };
 
+  // Calculate progress bar fills for contributors
+  const getContributorFills = () => {
+    // Total Load: percentage of target weekly load (7 * chronicLoad)
+    const targetWeeklyLoad = 7 * chronicLoad;
+    const totalLoadFill = targetWeeklyLoad > 0 
+      ? Math.min((acuteLoad / targetWeeklyLoad) * 100, 100)
+      : 0;
+
+    // Balance: Gaussian centered at 1.0, drops off toward 0.7 and 1.5
+    // Score = 100 * exp(-((ratio - 1.0)^2) / (2 * 0.15^2))
+    const balanceFill = 100 * Math.exp(-Math.pow(loadRatio - 1.0, 2) / (2 * Math.pow(0.15, 2)));
+
+    // Training Mix: Score based on closeness to 80/20 polarization
+    // 100% when lowAerobicPct = 80%, highAerobicPct + anaerobicPct = 20%
+    const highIntensityPct = loadFocus.highAerobicPct + loadFocus.anaerobicPct;
+    const lowDeviation = Math.abs(loadFocus.lowAerobicPct - 80);
+    const highDeviation = Math.abs(highIntensityPct - 20);
+    const trainingMixFill = Math.max(0, 100 - lowDeviation - highDeviation);
+
+    return {
+      totalLoad: totalLoadFill,
+      balance: balanceFill,
+      trainingMix: trainingMixFill,
+    };
+  };
+
+  const contributorFills = getContributorFills();
+
   return (
     <Modal
       visible={visible}
@@ -120,22 +149,23 @@ const TrainingLoadScoreDetailsScreen: React.FC<TrainingLoadScoreDetailsScreenPro
           {/* Contributors Section */}
           <View style={styles.section}>
             <Text style={styles.sectionTitle}>Contributors</Text>
-            <View style={styles.contributorsContainer}>
-              <View style={[styles.contributorItem, styles.contributorItemFirst]}>
-                <Text style={styles.contributorLabel}>Total Load (7 days)</Text>
-                <Text style={styles.contributorValue}>{Math.round(acuteLoad).toLocaleString()}</Text>
-              </View>
-              <View style={styles.contributorItem}>
-                <Text style={styles.contributorLabel}>Balance (x your usual level)</Text>
-                <Text style={styles.contributorValue}>{loadRatio.toFixed(2)}x</Text>
-              </View>
-              <View style={[styles.contributorItem, styles.contributorItemLast]}>
-                <Text style={styles.contributorLabel}>Training Mix</Text>
-                <Text style={styles.contributorValue}>
-                  {Math.round(loadFocus.lowAerobicPct)}% Low • {Math.round(loadFocus.highAerobicPct)}% High • {Math.round(loadFocus.anaerobicPct)}% Anaerobic
-                </Text>
-              </View>
-            </View>
+            <ListSection>
+              <ListItemWithBar
+                label="Total Load (7 days)"
+                value={`${Math.round(acuteLoad).toLocaleString()} EPOC`}
+                barFillPercent={contributorFills.totalLoad}
+              />
+              <ListItemWithBar
+                label="Balance"
+                value={`${loadRatio.toFixed(2)}x your usual`}
+                barFillPercent={contributorFills.balance}
+              />
+              <ListItemWithBar
+                label="Mix"
+                value={`${Math.round(loadFocus.lowAerobicPct)}% Low · ${Math.round(loadFocus.highAerobicPct)}% High · ${Math.round(loadFocus.anaerobicPct)}% Anaerobic`}
+                barFillPercent={contributorFills.trainingMix}
+              />
+            </ListSection>
           </View>
 
           {/* Input Data */}
