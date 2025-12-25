@@ -369,7 +369,8 @@ const BloodOxygenTimeline: React.FC<BloodOxygenTimelineProps> = ({
   spo2Samples,
 }) => {
   const GRAPH_WIDTH = width - 110;
-  const CHART_HEIGHT = 40;
+  const CHART_HEIGHT = 60;
+  const TOP_PADDING = 10;
   
   const oxygenData = useMemo(() => {
     if (spo2Samples.length === 0) return [];
@@ -378,10 +379,11 @@ const BloodOxygenTimeline: React.FC<BloodOxygenTimelineProps> = ({
     const minSpo2 = 0.90;
     const maxSpo2 = 1.0;
     const range = maxSpo2 - minSpo2;
+    const drawableHeight = CHART_HEIGHT - TOP_PADDING;
     
     return spo2Samples.map(sample => ({
       x: ((sample.timestamp - sleepStartMs) / sessionDuration) * GRAPH_WIDTH,
-      y: CHART_HEIGHT - ((Math.min(Math.max(sample.value, minSpo2), maxSpo2) - minSpo2) / range) * CHART_HEIGHT,
+      y: TOP_PADDING + drawableHeight - ((Math.min(Math.max(sample.value, minSpo2), maxSpo2) - minSpo2) / range) * drawableHeight,
       displayValue: Math.round(sample.value * 100),
     }));
   }, [spo2Samples, sleepStartMs, sleepEndMs, GRAPH_WIDTH]);
@@ -408,14 +410,16 @@ const BloodOxygenTimeline: React.FC<BloodOxygenTimelineProps> = ({
   
   return (
     <View style={timelineStyles.container}>
-      <View style={timelineStyles.yAxisContainer}>
-        <Text style={timelineStyles.yAxisLabel}>SpO₂</Text>
+      <View style={[timelineStyles.yAxisContainer, { height: CHART_HEIGHT + 20 }]}>
+        <Text style={timelineStyles.yAxisLabel}>100%</Text>
+        <Text style={timelineStyles.yAxisLabel}>95%</Text>
+        <Text style={timelineStyles.yAxisLabel}>90%</Text>
       </View>
       <View style={timelineStyles.chartContainer}>
         <View style={timelineStyles.chartWrapper}>
           <Svg width={GRAPH_WIDTH} height={CHART_HEIGHT + 20}>
             {/* Reference lines */}
-            <Line x1={0} y1={0} x2={GRAPH_WIDTH} y2={0} stroke="#333" strokeWidth={1} />
+            <Line x1={0} y1={TOP_PADDING} x2={GRAPH_WIDTH} y2={TOP_PADDING} stroke="#333" strokeWidth={1} />
             <Line x1={0} y1={CHART_HEIGHT} x2={GRAPH_WIDTH} y2={CHART_HEIGHT} stroke="#333" strokeWidth={1} />
             
             {/* Data points */}
@@ -846,30 +850,6 @@ const SleepScoreDetailsScreen: React.FC<SleepScoreDetailsScreenProps> = ({
             />
           </View>
 
-          {/* Movement Timeline */}
-          {sleepDetailData.sleepStartDate && sleepDetailData.sleepEndDate && (
-            <View style={styles.stagesTimelineSection}>
-              <MovementTimeline
-                sleepStartMs={new Date(sleepDetailData.sleepStartDate).getTime()}
-                sleepEndMs={new Date(sleepDetailData.sleepEndDate).getTime()}
-                hrSamples={hrSamples}
-              />
-            </View>
-          )}
-
-          {/* Blood Oxygen Timeline */}
-          {sleepDetailData.sleepStartDate && sleepDetailData.sleepEndDate && (
-            <View style={styles.stagesTimelineSection}>
-              <BloodOxygenTimeline
-                sleepStartMs={new Date(sleepDetailData.sleepStartDate).getTime()}
-                sleepEndMs={new Date(sleepDetailData.sleepEndDate).getTime()}
-                sleepStartTime={sleepDetailData.sleepStartTime}
-                sleepEndTime={sleepDetailData.sleepEndTime}
-                spo2Samples={spo2Samples}
-              />
-            </View>
-          )}
-
           {/* Sleep Stage Breakdown List */}
           <View style={styles.stageBreakdownSection}>
             <SleepStageBreakdown
@@ -882,6 +862,20 @@ const SleepScoreDetailsScreen: React.FC<SleepScoreDetailsScreenProps> = ({
               deepPercentage={sleepStagePercentages.deep}
             />
           </View>
+
+          {/* Blood Oxygen Timeline */}
+          {sleepDetailData.sleepStartDate && sleepDetailData.sleepEndDate && (
+            <View style={styles.stagesTimelineSection}>
+              <Text style={styles.timeAsleepTitle}>Blood Oxygen Saturation</Text>
+              <BloodOxygenTimeline
+                sleepStartMs={new Date(sleepDetailData.sleepStartDate).getTime()}
+                sleepEndMs={new Date(sleepDetailData.sleepEndDate).getTime()}
+                sleepStartTime={sleepDetailData.sleepStartTime}
+                sleepEndTime={sleepDetailData.sleepEndTime}
+                spo2Samples={spo2Samples}
+              />
+            </View>
+          )}
 
           {/* Calculation Breakdown */}
           <View style={styles.section}>
@@ -1652,7 +1646,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
   },
   timeAsleepSection: {
-    marginBottom: 24,
+    marginTop: 24,
+    marginBottom: 16,
   },
   timeAsleepHeader: {
     flexDirection: 'row',
@@ -1709,10 +1704,11 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   stagesTimelineSection: {
-    marginBottom: 24,
+    marginBottom: 0,
   },
   stageBreakdownSection: {
-    marginBottom: 24,
+    marginTop: -16,
+    marginBottom: 32,
   },
   scoreSection: {
     alignItems: 'center',
