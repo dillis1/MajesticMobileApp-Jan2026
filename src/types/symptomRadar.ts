@@ -199,9 +199,9 @@ export const SIGNAL_TO_DRIVER: Record<SignalCode, DriverCode> = {
 
 export const SIGNAL_DISPLAY: Record<SignalCode, { name: string; unit: string }> = {
   TEMP: { name: 'Temperature', unit: '°C' },
-  RHR: { name: 'RHR Min', unit: 'bpm' },
-  RR: { name: 'Respiratory Rate', unit: 'bpm' },
-  HRV: { name: 'HRV (SDNN)', unit: 'ms' },
+  RHR: { name: 'Resting Heart Rate Min', unit: 'bpm' },
+  RR: { name: 'Respiratory Rate', unit: 'breaths/min' },
+  HRV: { name: 'Heart Rate Variability', unit: 'ms' },
   SLEEP: { name: 'Sleep Duration', unit: 'min' },
   INACTIVITY: { name: 'Sedentary Hours', unit: 'hrs' },
 };
@@ -255,6 +255,7 @@ export function getInterpretation(status: RadarStatus, level: RadarLevel): Radar
   }
   return STATUS_INTERPRETATIONS[status];
 }
+
 
 
 

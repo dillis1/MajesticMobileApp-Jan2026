@@ -22,7 +22,7 @@ import {
 import Svg, { Circle } from 'react-native-svg';
 import { HEALTH_COLORS } from '../constants/healthConstants';
 import Button from './ui/Button';
-import { ListSection, ListItem } from './ui/List';
+import { ListSection, ListItem, ListItemWithBar } from './ui/List';
 import {
   SymptomRadarData,
   SignalData,
@@ -31,6 +31,7 @@ import {
   getInterpretation,
   SIGNAL_WEIGHTS,
   CONFIDENCE_THRESHOLDS,
+  DRIVER_THRESHOLD,
 } from '../types/symptomRadar';
 import { RADAR_COLORS } from './SymptomRadarCard';
 
@@ -130,6 +131,13 @@ const SymptomRadarDetailsScreen: React.FC<SymptomRadarDetailsScreenProps> = ({
     return [...driverSignals, ...otherSignals];
   }, [radarData]);
 
+  // Calculate bar fill percentage from signal anomaly
+  // 100% fill when anomaly = 0 (healthy), 0% fill when anomaly >= DRIVER_THRESHOLD or unavailable
+  const getBarFillFromAnomaly = (signal: SignalData): number => {
+    if (!signal.available) return 0;  // Unavailable signals get empty bar
+    return Math.max(0, (1 - signal.anomaly / DRIVER_THRESHOLD) * 100);
+  };
+
   // SVG ring constants
   const RING_SIZE = 160;
   const STROKE_WIDTH = 10;
@@ -222,18 +230,15 @@ const SymptomRadarDetailsScreen: React.FC<SymptomRadarDetailsScreenProps> = ({
             <Text style={styles.sectionTitle}>Contributing Factors</Text>
             <ListSection>
               {orderedSignals.map(signal => (
-                <ListItem
+                <ListItemWithBar
                   key={signal.code}
                   label={`${signal.name}${signal.isDriver ? ' ⚡' : ''}`}
                   value={
                     signal.value !== null
-                      ? `${formatValue(signal.value)} ${signal.unit}${
-                          signal.baseline !== null
-                            ? ` (baseline: ${formatValue(signal.baseline)} ${signal.unit})`
-                            : ''
-                        }`
+                      ? `${formatValue(signal.value, signal.code === 'TEMP' ? 1 : 0)} ${signal.unit}`
                       : 'N/A'
                   }
+                  barFillPercent={getBarFillFromAnomaly(signal)}
                 />
               ))}
             </ListSection>
