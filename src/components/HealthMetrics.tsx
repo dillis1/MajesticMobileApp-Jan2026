@@ -48,6 +48,9 @@ import { SymptomRadarService } from '../services/SymptomRadarService';
 import { SymptomRadarData } from '../types/symptomRadar';
 import { StressServiceV1_3, StressV1_3State } from '../services/StressServiceV1_3';
 import { StressServiceV1_4, StressV1_4State } from '../services/StressServiceV1_4';
+import { usePhysicalEffort } from '../hooks/usePhysicalEffort';
+import PhysicalEffortDetailsScreen from './PhysicalEffortDetailsScreen';
+import PhysicalEffortCard from './PhysicalEffortCard';
 
 interface HealthMetricsComponentProps {
   onUploadPress?: () => void;
@@ -162,6 +165,12 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
   
   const { chronologicalAge: profileAge, sex: profileSex, loading: profileLoading } = useUserProfile();
   
+  const { 
+    data: physicalEffortData, 
+    activitySummary: physicalEffortActivitySummary, 
+    isLoading: physicalEffortLoading 
+  } = usePhysicalEffort();
+  
   // Create enhanced metrics with stability and fitness scores
   const enhancedMetrics = metrics ? {
     ...metrics,
@@ -193,6 +202,7 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
   const [showMajesticAgeDetails, setShowMajesticAgeDetails] = useState(false);
   const [showSymptomRadarDetails, setShowSymptomRadarDetails] = useState(false);
   const [symptomRadarData, setSymptomRadarData] = useState<SymptomRadarData | null>(null);
+  const [showPhysicalEffortDetails, setShowPhysicalEffortDetails] = useState(false);
   const scrollY = useRef(new Animated.Value(0)).current;
   const stressV1_3LastUpdateRef = useRef<number>(0);
   const stressV1_4LastUpdateRef = useRef<number>(0);
@@ -435,7 +445,7 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
               sleep={{ score: enhancedMetrics?.sleep || 0, onPress: () => setShowSleepDetails(true) }}
               readiness={{ score: enhancedMetrics?.readiness || 0, onPress: () => setShowReadinessDetails(true) }}
               stress={{ score: enhancedMetrics?.stressScore || 0, onPress: () => setShowStressDetails(true) }}
-              physicalEffort={{ score: 0, onPress: () => {} }}
+              physicalEffort={{ score: physicalEffortData?.todayPctOfBaseline ?? 0, onPress: () => setShowPhysicalEffortDetails(true) }}
               trainingLoad={{ score: Math.round((trainingLoadMetrics?.loadRatio || 0) * 50), onPress: () => setShowTrainingLoadDetails(true) }}
               stability={{ score: enhancedMetrics?.stabilityScore || 0, onPress: () => setShowStabilityDetails(true) }}
               symptomRadar={{ score: symptomRadarData?.radarScore || 0, onPress: () => setShowSymptomRadarDetails(true) }}
@@ -521,21 +531,50 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
               </View>
             )}
           
-          {/* Health Stability Monitor - after Stress */}
+          {/* 4. Physical Effort */}
+            <View style={styles.cardContainer}>
+              <PhysicalEffortCard 
+                data={physicalEffortData}
+                isLoading={physicalEffortLoading}
+                onPress={() => setShowPhysicalEffortDetails(true)}
+              />
+            </View>
+          
+          {/* 5. Training Load */}
+            {trainingLoadMetrics && (
+              <View style={styles.cardContainer}>
+                <TrainingLoadScoreCard 
+                  trainingLoadMetrics={trainingLoadMetrics}
+                  onPress={() => setShowTrainingLoadDetails(true)}
+                />
+              </View>
+            )}
+          
+          {/* 6. Health Stability Monitor */}
             {enhancedMetrics && (
               <View style={styles.cardContainer}>
                 <StabilityScoreCard 
                   stabilityScore={enhancedMetrics.stabilityScore || 0}
                   stabilityBand={stabilityBand || 'Unknown'}
                   isRealData={true}
-                  onPress={() => {
-                    setShowStabilityDetails(true);
-                  }}
+                  onPress={() => setShowStabilityDetails(true)}
                 />
               </View>
             )}
           
-          {/* Rank 5: Fitness */}
+          {/* 7. Symptom Radar */}
+            {symptomRadarData && (
+              <View style={styles.cardContainer}>
+                <SymptomRadarCard 
+                  radarLevel={symptomRadarData.radarLevel}
+                  status={symptomRadarData.status}
+                  confidenceScore={symptomRadarData.confidenceScore}
+                  onPress={() => setShowSymptomRadarDetails(true)}
+                />
+              </View>
+            )}
+          
+          {/* 8. Fitness */}
             {shouldShowFitnessCard ? (
               <View style={styles.cardContainer}>
                 <FitnessScoreCard 
@@ -550,7 +589,7 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
               </View>
             ) : null}
           
-          {/* Rank 6: Majestic Age / Pace of Aging */}
+          {/* Majestic Age / Pace of Aging */}
             {majesticAge !== null && (chronologicalAge || profileAge) && (
               <View style={styles.cardContainer}>
                 <MajesticAgeScoreCard 
@@ -563,28 +602,7 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
               </View>
             )}
           
-          {/* Rank 7: Training Load */}
-            {trainingLoadMetrics && (
-              <View style={styles.cardContainer}>
-                <TrainingLoadScoreCard 
-                  trainingLoadMetrics={trainingLoadMetrics}
-                  onPress={() => setShowTrainingLoadDetails(true)}
-                />
-              </View>
-            )}
-          
-          {/* Symptom Radar - health strain detection */}
-            {symptomRadarData && (
-              <View style={styles.cardContainer}>
-                <SymptomRadarCard 
-                  radarLevel={symptomRadarData.radarLevel}
-                  status={symptomRadarData.status}
-                  confidenceScore={symptomRadarData.confidenceScore}
-                  onPress={() => setShowSymptomRadarDetails(true)}
-                />
-              </View>
-            )}
-          
+          {/* Strain */}
             {shouldShowStrainCard ? (
               <View style={styles.cardContainer}>
                 <StrainScoreCard 
@@ -720,6 +738,13 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
         radarData={symptomRadarData}
         visible={showSymptomRadarDetails}
         onClose={() => setShowSymptomRadarDetails(false)}
+      />
+
+      <PhysicalEffortDetailsScreen
+        visible={showPhysicalEffortDetails}
+        onClose={() => setShowPhysicalEffortDetails(false)}
+        data={physicalEffortData}
+        activitySummary={physicalEffortActivitySummary}
       />
     </>
   );
