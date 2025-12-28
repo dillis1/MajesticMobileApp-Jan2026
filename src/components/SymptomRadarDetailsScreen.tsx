@@ -230,10 +230,7 @@ const SymptomRadarDetailsScreen: React.FC<SymptomRadarDetailsScreenProps> = ({
                 </Svg>
                 <View style={styles.scoreContent}>
                   <Text
-                    style={[
-                      styles.scoreValue,
-                      { color: getRadarScoreColor(radarData.radarLevel) },
-                    ]}
+                    style={styles.scoreValue}
                   >
                     {radarData.radarScore}
                   </Text>
@@ -243,7 +240,7 @@ const SymptomRadarDetailsScreen: React.FC<SymptomRadarDetailsScreenProps> = ({
               <Text
                 style={[
                   styles.levelBadge,
-                  { color: getRadarScoreColor(radarData.radarLevel) },
+                  { color: '#0A84FF' },
                 ]}
               >
                 {getLevelDisplay(radarData.radarLevel)}
@@ -683,7 +680,8 @@ const styles = StyleSheet.create({
   },
   scoreValue: {
     fontSize: 42,
-    fontWeight: '700',
+    fontWeight: '600', // Semibold per Majestic Design System
+    color: '#FFFFFF', // Always white per design system
   },
   scoreLabel: {
     fontSize: 14,

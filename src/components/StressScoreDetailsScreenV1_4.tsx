@@ -271,7 +271,7 @@ const StressScoreDetailsScreenV1_4: React.FC<StressScoreDetailsScreenV1_4Props> 
               <Text style={styles.scoreUnit}>/100</Text>
             </View>
             {currentStressScore !== null && (
-              <Text style={[styles.scoreStatus, { color: getStressColor(currentStressScore) }]}>
+              <Text style={[styles.scoreStatus, { color: '#0A84FF' }]}>
                 {getStressStatus(currentStressScore)}
               </Text>
             )}
@@ -729,7 +729,7 @@ const styles = StyleSheet.create({
   },
   scoreValue: {
     fontSize: 48,
-    fontWeight: '800',
+    fontWeight: '600', // Semibold per Majestic Design System
     color: HEALTH_COLORS.text.primary,
   },
   scoreUnit: {

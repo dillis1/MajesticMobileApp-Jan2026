@@ -157,7 +157,7 @@ const TrainingLoadScoreDetailsScreen: React.FC<TrainingLoadScoreDetailsScreenPro
               <Text style={styles.scoreValue}>{formatValue(loadRatio, 2)}</Text>
               <Text style={styles.scoreUnit}>ratio</Text>
             </View>
-            <Text style={[styles.scoreStatus, { color: getLoadRatioColor(loadRatio) }]}>
+            <Text style={[styles.scoreStatus, { color: '#0A84FF' }]}>
               {getLoadRatioStatus(loadRatio)}
             </Text>
             {getDataQualityBadge()}
@@ -408,7 +408,7 @@ const styles = StyleSheet.create({
   },
   scoreValue: {
     fontSize: 48,
-    fontWeight: '800',
+    fontWeight: '600', // Semibold per Majestic Design System
     color: HEALTH_COLORS.text.primary,
   },
   scoreUnit: {

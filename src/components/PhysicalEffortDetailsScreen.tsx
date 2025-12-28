@@ -60,6 +60,10 @@ const PhysicalEffortDetailsScreen: React.FC<PhysicalEffortDetailsScreenProps> = 
           band: data.band,
           status: data.status,
           source: data.source,
+          rawData: data.baseline ? {
+            activeCalories: data.todayValue,
+            baselineCalories: data.baseline.mean28d,
+          } : undefined,
         });
         setInterpretation(interp);
       }
@@ -353,7 +357,7 @@ const PhysicalEffortDetailsScreen: React.FC<PhysicalEffortDetailsScreenProps> = 
                 <Text style={styles.todayValue}>
                   {data ? Math.round(data.todayValue) : '--'}
                 </Text>
-                <Text style={[styles.todayBand, { color: bandConfig.color }]}>
+                <Text style={[styles.todayBand, { color: '#0A84FF' }]}>
                   {bandConfig.label}
                 </Text>
               </View>
@@ -546,7 +550,7 @@ const styles = StyleSheet.create({
   },
   todayValue: {
     fontSize: 64,
-    fontWeight: '200',
+    fontWeight: '600', // Semibold per Majestic Design System
     color: HEALTH_COLORS.text.primary,
   },
   todayBand: {

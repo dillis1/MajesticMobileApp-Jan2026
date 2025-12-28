@@ -202,8 +202,7 @@ const StabilityScoreDetailsScreen: React.FC<StabilityScoreDetailsScreenProps> = 
             </View>
             
             <View style={styles.bandContainer}>
-              <View style={[styles.bandIndicator, { backgroundColor: bandInfo.color }]} />
-              <Text style={[styles.bandText, { color: bandInfo.color }]}>
+              <Text style={[styles.bandText, { color: '#0A84FF' }]}>
                 {stabilityBand}
               </Text>
             </View>
@@ -723,7 +722,7 @@ const styles = StyleSheet.create({
   },
   scoreValue: {
     fontSize: 64,
-    fontWeight: '800',
+    fontWeight: '600', // Semibold per Majestic Design System
     color: HEALTH_COLORS.text.primary,
   },
   scoreUnit: {

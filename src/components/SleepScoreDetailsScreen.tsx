@@ -469,23 +469,33 @@ const SleepScoreDetailsScreen: React.FC<SleepScoreDetailsScreenProps> = ({
   const [sleepSdnn, setSleepSdnn] = useState<number | null>(null);
   const [interpretation, setInterpretation] = useState<SignalInterpretation | null>(null);
 
+  const { final: sleepScore } = sleepScoreComponents;
+  console.log('Sleep Metrics >>>', sleepMetrics);
+  const sleepDetailData = useMemo(() => buildSleepDetailData(sleepMetrics), [sleepMetrics]);
+
   // Load interpretation when components change
   useEffect(() => {
     async function loadInterpretation() {
       if (sleepScoreComponents) {
+        // Calculate efficiency (guard against division by zero/invalid)
+        const efficiencyPercent = sleepDetailData.inBedMinutes > 0
+          ? (sleepDetailData.totalSleepMinutes / sleepDetailData.inBedMinutes) * 100
+          : undefined;
+        
         const interp = await getSleepInterpretation({
           score: sleepScoreComponents.final,
           components: sleepScoreComponents,
+          rawData: {
+            totalSleepMinutes: sleepDetailData.totalSleepMinutes,
+            inBedMinutes: sleepDetailData.inBedMinutes,
+            efficiencyPercent: efficiencyPercent && isFinite(efficiencyPercent) ? efficiencyPercent : undefined,
+          },
         });
         setInterpretation(interp);
       }
     }
     loadInterpretation();
-  }, [sleepScoreComponents]);
-
-  const { final: sleepScore } = sleepScoreComponents;
-  console.log('Sleep Metrics >>>', sleepMetrics);
-  const sleepDetailData = useMemo(() => buildSleepDetailData(sleepMetrics), [sleepMetrics]);
+  }, [sleepScoreComponents, sleepDetailData]);
 
   // Fetch HR and SpO2 data when modal opens
   useEffect(() => {
@@ -749,7 +759,7 @@ const SleepScoreDetailsScreen: React.FC<SleepScoreDetailsScreenProps> = ({
           {/* Score + Status */}
           <View style={styles.scoreSection}>
             <Text style={styles.scoreValue}>{Math.round(sleepScore)}</Text>
-            <Text style={[styles.scoreStatusLarge, { color: getSleepQualityColor(sleepScore) }]}>
+            <Text style={[styles.scoreStatusLarge, { color: '#0A84FF' }]}>
               {getSleepQualityStatus(sleepScore)}
             </Text>
           </View>
@@ -1746,7 +1756,7 @@ const styles = StyleSheet.create({
   },
   scoreValue: {
     fontSize: 64,
-    fontWeight: '800',
+    fontWeight: '600', // Semibold per Majestic Design System
     color: HEALTH_COLORS.text.primary,
     lineHeight: 72,
   },
