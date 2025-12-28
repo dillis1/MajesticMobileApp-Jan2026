@@ -233,3 +233,5 @@ const styles = StyleSheet.create({
 
 export default StressCardV1_4;
 
+
+

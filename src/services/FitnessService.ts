@@ -84,22 +84,43 @@ export class FitnessService {
   }
 
   /**
-   * Filter valid VO₂ max samples (Apple Watch predicted only)
+   * Filter valid VO₂ max samples
+   * Accepts samples from Apple Watch, Health app, or any valid source with valid values
    */
   private static filterValidSamples(samples: VO2MaxSample[]): VO2MaxSample[] {
     return samples.filter(sample => {
       // Guard against undefined source
       const source = (sample.source || '').toLowerCase();
-      const isValidSource = source.includes('watch') || source.includes('apple');
+      
+      // Accept samples from Apple Watch, Health app, or any known valid source
+      // Health app can also contain VO2Max data synced from Apple Watch
+      const isValidSource = 
+        source.includes('watch') || 
+        source.includes('apple') || 
+        source.includes('health') ||
+        source === '' || // Allow empty/unknown sources if value is valid
+        source === 'unknown';
       
       // Accept predicted tests (HealthKit returns numeric 2 for predicted)
-      const testType = String(sample.testType || '');
-      const isPredicted = testType === 'predicted' || testType === '2';
+      // Also accept unknown test types if source is valid (Health app may not have testType)
+      const testType = String(sample.testType || '').toLowerCase();
+      const isPredicted = 
+        testType === 'predicted' || 
+        testType === '2' || 
+        testType === 'unknown' || 
+        testType === ''; // Allow unknown/empty testType if source is valid
       
       // Physiologically valid VO2Max range
       const isValidValue = sample.value >= 15 && sample.value <= 80;
       
-      return isValidSource && isPredicted && isValidValue;
+      // Log filtering decision for debugging
+      const passes = isValidSource && isPredicted && isValidValue;
+      if (!passes) {
+        console.log(`   ❌ Filtered out sample: value=${sample.value}, source="${sample.source}", testType="${sample.testType}"`);
+        console.log(`      isValidSource=${isValidSource}, isPredicted=${isPredicted}, isValidValue=${isValidValue}`);
+      }
+      
+      return passes;
     });
   }
 

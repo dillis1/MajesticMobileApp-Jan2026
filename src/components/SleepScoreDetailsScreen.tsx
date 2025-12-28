@@ -466,7 +466,6 @@ const SleepScoreDetailsScreen: React.FC<SleepScoreDetailsScreenProps> = ({
   const [sleepSdnn, setSleepSdnn] = useState<number | null>(null);
 
   const { final: sleepScore } = sleepScoreComponents;
-  console.log('Sleep Metrics >>>', sleepMetrics);
   const sleepDetailData = useMemo(() => buildSleepDetailData(sleepMetrics), [sleepMetrics]);
 
   // Fetch HR and SpO2 data when modal opens
@@ -609,7 +608,6 @@ const SleepScoreDetailsScreen: React.FC<SleepScoreDetailsScreenProps> = ({
     // inBedMinutes already includes fallback logic (timeInBed OR totalSleepMinutes + awakeTime)
     // So we can use it directly as totalDuration
     const totalDuration = sleepDetailData.inBedMinutes;
-    console.log('sleepStageData >>>', sleepDetailData);
     return {
       timeAsleep: sleepDetailData.totalSleepMinutes,
       totalDuration: totalDuration,
@@ -1252,7 +1250,6 @@ const SleepStagesTimeline: React.FC<SleepStagesTimelineProps> = ({
     const sessionEnd = sleepEndDate ? new Date(sleepEndDate).getTime() : null;
 
     // Diagnostic logging for sleep stages
-    console.log('[SleepStages] Total samples received:', sleepStages.length);
     const stageCounts = { awake: 0, rem: 0, light: 0, deep: 0, skipped: 0, inbed: 0 };
     const awakeSamples: Array<{start: string, end: string, value: any}> = [];
     sleepStages.forEach(s => {
@@ -1266,9 +1263,6 @@ const SleepStagesTimeline: React.FC<SleepStagesTimelineProps> = ({
       else if (type === null && (s.value === 0 || String(s.value).toUpperCase() === 'INBED')) stageCounts.inbed++;
       else stageCounts.skipped++;
     });
-    console.log('[SleepStages] Stage counts:', stageCounts);
-    console.log('[SleepStages] Awake samples:', awakeSamples);
-    console.log('[SleepStages] Session range:', sessionStart ? new Date(sessionStart).toISOString() : 'null', 'to', sessionEnd ? new Date(sessionEnd).toISOString() : 'null');
 
     if (
       sessionStart &&
