@@ -405,3 +405,39 @@ export interface StabilityData {
     sparseHRV: boolean;
   };
 }
+
+// Stability Score Components (output of HealthStabilityService.calculateStabilityScore)
+export type StabilityBand = 'Stable' | 'Watchlist' | 'Variable';
+export type StabilityStatus = 'collecting_data' | 'provisional' | 'stable' | 'frozen_due_to_gap';
+
+export interface StabilityInstabilityScores {
+  hrvVariability: number;
+  rhrVariability: number;
+  seVariability: number;
+  sleepTimingVariability: number;
+  weekToWeekSwing: number;
+  outOfRangeNights: number;
+  multiSignalDisruptions: number;
+}
+
+export interface StabilityScoreComponents {
+  instabilityScores: StabilityInstabilityScores;
+  instabilityIndex: number;
+  ewmaInstability: number;
+  stabilityScore: number;
+  stabilityBand: StabilityBand;
+  status: StabilityStatus;
+  isProvisional: boolean;
+  validNights30d: number;
+  validNights90d: number;
+  missingNights: number;
+  trend30d: number;
+  trend90d: number;
+  lastCalculated: string;
+  calculationVersion: string;
+  // Optional: raw data attached by UI components for display
+  data?: StabilityData & {
+    windowStats30d?: StabilityWindowStats;
+    windowStats90d?: StabilityWindowStats;
+  };
+}

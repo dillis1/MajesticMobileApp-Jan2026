@@ -1,4 +1,4 @@
-import React, { memo, useMemo, useEffect } from 'react';
+import React, { memo, useMemo, useEffect, useState } from 'react';
 import { 
   View, 
   Text, 
@@ -13,10 +13,13 @@ import {
   StabilityBand, 
   StabilityStatus,
   StabilityInstabilityScores 
-} from '../../types/health';
+} from '../types/health';
 import { HEALTH_COLORS, STABILITY_BANDS, STABILITY_STATUS_INFO, STABILITY_CONFIG } from '../constants/healthConstants';
 import Button from './ui/Button';
 import { ListSection, ListItem, ListItemWithBar } from './ui/List';
+import InterpretationBlock from './ui/InterpretationBlock';
+import { getStabilityInterpretation } from '../services/SignalInterpretationService';
+import { SignalInterpretation } from '../types/signalInterpretation';
 
 interface StabilityScoreDetailsScreenProps {
   visible: boolean;
@@ -46,6 +49,22 @@ const StabilityScoreDetailsScreen: React.FC<StabilityScoreDetailsScreenProps> = 
     lastCalculated = new Date().toISOString(),
   } = stabilityComponents || {};
 
+
+  // State for interpretation
+  const [interpretation, setInterpretation] = useState<SignalInterpretation | null>(null);
+
+  // Load interpretation when components change
+  useEffect(() => {
+    async function loadInterpretation() {
+      if (stabilityComponents) {
+        const interp = await getStabilityInterpretation({
+          components: stabilityComponents,
+        });
+        setInterpretation(interp);
+      }
+    }
+    loadInterpretation();
+  }, [stabilityComponents]);
 
   // Get band information
   const bandInfo = useMemo(() => {
@@ -193,6 +212,14 @@ const StabilityScoreDetailsScreen: React.FC<StabilityScoreDetailsScreenProps> = 
               {bandInfo.meaning}
             </Text>
           </View>
+
+          {/* Interpretation Block */}
+          {interpretation && (
+            <InterpretationBlock
+              interpretation={interpretation}
+              accentColor={bandInfo.color}
+            />
+          )}
 
           {/* Contributing Factors */}
           <View style={styles.section}>

@@ -73,7 +73,7 @@ const SignalRingRow: React.FC<SignalRingRowProps> = memo(({
     signals.push({
       displayValue: String(Math.round(stress.score)),
       fillPercent: Math.min(Math.max(stress.score, 0), 100),
-      icon: 'waveform.path.ecg',
+      icon: 'activity',
       label: 'Stress',
       onPress: stress.onPress,
     });
@@ -84,7 +84,7 @@ const SignalRingRow: React.FC<SignalRingRowProps> = memo(({
     signals.push({
       displayValue: String(Math.round(physicalEffort.score)),
       fillPercent: Math.min(Math.max(physicalEffort.score, 0), 100),
-      icon: 'dumbbell.fill',
+      icon: 'shoe.fill',
       label: 'Effort',
       onPress: physicalEffort.onPress,
     });
@@ -95,8 +95,8 @@ const SignalRingRow: React.FC<SignalRingRowProps> = memo(({
     signals.push({
       displayValue: String(Math.round(trainingLoad.score)),
       fillPercent: Math.min(Math.max(trainingLoad.score, 0), 100),
-      icon: 'flame.fill',
-      label: 'Load',
+      icon: 'dumbbell.fill',
+      label: 'Training',
       onPress: trainingLoad.onPress,
     });
   }

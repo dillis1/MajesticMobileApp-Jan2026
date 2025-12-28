@@ -10,7 +10,7 @@
  * 6. Methodology
  */
 
-import React, { useMemo } from 'react';
+import React, { useMemo, useState, useEffect } from 'react';
 import {
   View,
   Text,
@@ -34,6 +34,9 @@ import {
   DRIVER_THRESHOLD,
 } from '../types/symptomRadar';
 import { RADAR_COLORS } from './SymptomRadarCard';
+import InterpretationBlock from './ui/InterpretationBlock';
+import { getSymptomRadarInterpretation } from '../services/SignalInterpretationService';
+import { SignalInterpretation } from '../types/signalInterpretation';
 
 // ============================================================================
 // Props Interface
@@ -103,7 +106,26 @@ const SymptomRadarDetailsScreen: React.FC<SymptomRadarDetailsScreenProps> = ({
   visible,
   onClose,
 }) => {
-  // Get interpretation text
+  // State for new interpretation
+  const [signalInterpretation, setSignalInterpretation] = useState<SignalInterpretation | null>(null);
+
+  // Load interpretation when radarData changes
+  useEffect(() => {
+    async function loadInterpretation() {
+      if (radarData) {
+        const interp = await getSymptomRadarInterpretation({
+          radarScore: radarData.radarScore ?? 0,
+          radarLevel: radarData.radarLevel,
+          status: radarData.status,
+          drivers: radarData.drivers,
+        });
+        setSignalInterpretation(interp);
+      }
+    }
+    loadInterpretation();
+  }, [radarData]);
+
+  // Get interpretation text (legacy - used for fallback)
   const interpretation = useMemo(() => {
     if (!radarData) return { title: 'Symptom Radar', text: 'Loading...' };
     return getInterpretation(radarData.status, radarData.radarLevel);
@@ -166,10 +188,17 @@ const SymptomRadarDetailsScreen: React.FC<SymptomRadarDetailsScreenProps> = ({
 
         <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
           {/* Section 1: Interpretation Block (TOP - ABSOLUTE) */}
-          <View style={styles.interpretationSection}>
-            <Text style={styles.interpretationTitle}>{interpretation.title}</Text>
-            <Text style={styles.interpretationText}>{interpretation.text}</Text>
-          </View>
+          {signalInterpretation ? (
+            <InterpretationBlock
+              interpretation={signalInterpretation}
+              accentColor={getRadarScoreColor(radarData.radarLevel)}
+            />
+          ) : (
+            <View style={styles.interpretationSection}>
+              <Text style={styles.interpretationTitle}>{interpretation.title}</Text>
+              <Text style={styles.interpretationText}>{interpretation.text}</Text>
+            </View>
+          )}
 
           {/* Section 2A: Score Visualization (only for active/provisional) */}
           {showScore && (

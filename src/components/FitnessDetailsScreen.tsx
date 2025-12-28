@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
@@ -11,6 +11,9 @@ import {
 import { HEALTH_COLORS, FITNESS_STATUS_INFO, FITNESS_BANDS } from '../constants/healthConstants';
 import { ListSection, ListItem } from './ui/List';
 import { FitnessData, FitnessBand } from '../types/health';
+import InterpretationBlock from './ui/InterpretationBlock';
+import { getFitnessInterpretation } from '../services/SignalInterpretationService';
+import { SignalInterpretation } from '../types/signalInterpretation';
 
 interface FitnessDetailsScreenProps {
   fitnessData: FitnessData | null;
@@ -123,6 +126,26 @@ const FitnessDetailsScreen: React.FC<FitnessDetailsScreenProps> = ({
   isRealData = false,
   loading = false,
 }) => {
+  const [interpretation, setInterpretation] = useState<SignalInterpretation | null>(null);
+
+  // Load interpretation when fitnessData changes
+  useEffect(() => {
+    async function loadInterpretation() {
+      if (fitnessData) {
+        const { fitnessScore, fitnessBand, vo2MaxSmoothed, acsmPercentile, status } = fitnessData.components;
+        const interp = await getFitnessInterpretation({
+          fitnessScore,
+          vo2MaxSmoothed,
+          acsmPercentile,
+          fitnessBand: fitnessBand as 'Low' | 'Fair' | 'Good' | 'Excellent',
+          status: status as 'collecting' | 'provisional' | 'stable' | 'frozen_due_to_gap',
+        });
+        setInterpretation(interp);
+      }
+    }
+    loadInterpretation();
+  }, [fitnessData]);
+
   // Show loading state
   if (loading || !fitnessData) {
     return (
@@ -199,6 +222,14 @@ const FitnessDetailsScreen: React.FC<FitnessDetailsScreenProps> = ({
             status={status}
             isRealData={isRealData}
           />
+
+          {/* Interpretation Block */}
+          {interpretation && (
+            <InterpretationBlock
+              interpretation={interpretation}
+              accentColor={bandColor}
+            />
+          )}
 
           {/* Input Data */}
           <View style={styles.section}>

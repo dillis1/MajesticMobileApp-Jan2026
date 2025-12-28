@@ -14,6 +14,9 @@ import Button from './ui/Button';
 import { ListSection, ListItem, ListItemWithBar } from './ui/List';
 import { HealthMetrics, SleepOptionalModifiers, SleepScoreComponents } from '../types/health';
 import HealthKitService from '../services/HealthKitBridge';
+import InterpretationBlock from './ui/InterpretationBlock';
+import { getSleepInterpretation } from '../services/SignalInterpretationService';
+import { SignalInterpretation } from '../types/signalInterpretation';
 
 interface SleepScoreDetailsScreenProps {
   sleepScoreComponents: SleepScoreComponents;
@@ -464,6 +467,21 @@ const SleepScoreDetailsScreen: React.FC<SleepScoreDetailsScreenProps> = ({
   const [chartsLoading, setChartsLoading] = useState(false);
   const [sleepRhrMin, setSleepRhrMin] = useState<number | null>(null);
   const [sleepSdnn, setSleepSdnn] = useState<number | null>(null);
+  const [interpretation, setInterpretation] = useState<SignalInterpretation | null>(null);
+
+  // Load interpretation when components change
+  useEffect(() => {
+    async function loadInterpretation() {
+      if (sleepScoreComponents) {
+        const interp = await getSleepInterpretation({
+          score: sleepScoreComponents.final,
+          components: sleepScoreComponents,
+        });
+        setInterpretation(interp);
+      }
+    }
+    loadInterpretation();
+  }, [sleepScoreComponents]);
 
   const { final: sleepScore } = sleepScoreComponents;
   console.log('Sleep Metrics >>>', sleepMetrics);
@@ -735,6 +753,14 @@ const SleepScoreDetailsScreen: React.FC<SleepScoreDetailsScreenProps> = ({
               {getSleepQualityStatus(sleepScore)}
             </Text>
           </View>
+
+          {/* Interpretation Block */}
+          {interpretation && (
+            <InterpretationBlock
+              interpretation={interpretation}
+              accentColor={getSleepQualityColor(sleepScore)}
+            />
+          )}
 
           {/* Contributing Factors */}
           <View style={styles.section}>

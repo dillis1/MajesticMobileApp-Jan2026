@@ -15,6 +15,9 @@ import { StressData } from '../services/StressService';
 import StressScoreChart from './StressScoreChart';
 import { StressScoreHistoryService, StressScoreHistoryEntry } from '../services/StressScoreHistoryService';
 import { StressServiceV1_4, StressV1_4State } from '../services/StressServiceV1_4';
+import InterpretationBlock from './ui/InterpretationBlock';
+import { getStressInterpretation } from '../services/SignalInterpretationService';
+import { SignalInterpretation } from '../types/signalInterpretation';
 
 interface StressScoreDetailsScreenV1_4Props {
   stressData: StressData;
@@ -37,6 +40,7 @@ const StressScoreDetailsScreenV1_4: React.FC<StressScoreDetailsScreenV1_4Props> 
   const [history, setHistory] = useState<StressScoreHistoryEntry[]>([]);
   const [localV1_4State, setLocalV1_4State] = useState<StressV1_4State | null>(null);
   const lastUpdateRef = useRef<string>('');
+  const [interpretation, setInterpretation] = useState<SignalInterpretation | null>(null);
   
   // Use prop state if provided, otherwise use local state
   const v1_4State = propV1_4State ?? localV1_4State;
@@ -83,6 +87,39 @@ const StressScoreDetailsScreenV1_4: React.FC<StressScoreDetailsScreenV1_4Props> 
     }
     return null;
   }, [v1_4State]);
+
+  // Determine stress band from score
+  const stressBand = useMemo((): 'Restored' | 'Relaxed' | 'Engaged' | 'Stressed' | null => {
+    if (currentStressScore === null) return null;
+    if (currentStressScore < 25) return 'Restored';
+    if (currentStressScore < 50) return 'Relaxed';
+    if (currentStressScore < 75) return 'Engaged';
+    return 'Stressed';
+  }, [currentStressScore]);
+
+  // Load interpretation when stress data changes
+  useEffect(() => {
+    async function loadInterpretation() {
+      // Determine status
+      const status = !v1_4State ? 'collecting' : 
+        (v1_4State.timeSeries.length === 0 ? 'collecting' : 'active');
+      
+      const rawBreakdown = latestWindow?.raw ? {
+        h: latestWindow.raw.h,
+        v: latestWindow.raw.v,
+        tC: latestWindow.raw.tC,
+      } : undefined;
+      
+      const interp = await getStressInterpretation({
+        score: currentStressScore,
+        band: stressBand,
+        status: status as 'active' | 'collecting' | 'frozen_due_to_gap',
+        rawBreakdown,
+      });
+      setInterpretation(interp);
+    }
+    loadInterpretation();
+  }, [currentStressScore, stressBand, v1_4State, latestWindow]);
 
   // Update state when calculation inputs change to accumulate baselines
   // Use a ref to prevent infinite loops by tracking what we've already updated
@@ -245,6 +282,14 @@ const StressScoreDetailsScreenV1_4: React.FC<StressScoreDetailsScreenV1_4Props> 
             )}
             {getDataQualityBadge()}
           </View>
+
+          {/* Interpretation Block */}
+          {interpretation && (
+            <InterpretationBlock
+              interpretation={interpretation}
+              accentColor={currentStressScore !== null ? getStressColor(currentStressScore) : HEALTH_COLORS.neutral}
+            />
+          )}
 
           {/* Stress Score Trend */}
           <View style={styles.section}>

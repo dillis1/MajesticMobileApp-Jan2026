@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
@@ -11,6 +11,9 @@ import {
 import { HEALTH_COLORS } from '../constants/healthConstants';
 import { TrainingLoadMetrics } from '../types/trainingLoad';
 import { ListSection, ListItemWithBar } from './ui/List';
+import InterpretationBlock from './ui/InterpretationBlock';
+import { getTrainingLoadInterpretation } from '../services/SignalInterpretationService';
+import { SignalInterpretation } from '../types/signalInterpretation';
 
 interface TrainingLoadScoreDetailsScreenProps {
   trainingLoadMetrics: TrainingLoadMetrics;
@@ -26,6 +29,20 @@ const TrainingLoadScoreDetailsScreen: React.FC<TrainingLoadScoreDetailsScreenPro
   onClose,
 }) => {
   const { acuteLoad, chronicLoad, loadRatio, loadFocus, lastWorkoutEPOC, lastWorkoutDate, totalWorkouts7d, totalWorkouts28d } = trainingLoadMetrics;
+  const [interpretation, setInterpretation] = useState<SignalInterpretation | null>(null);
+
+  // Load interpretation when metrics change
+  useEffect(() => {
+    async function loadInterpretation() {
+      const interp = await getTrainingLoadInterpretation({
+        loadRatio,
+        acuteLoad,
+        chronicLoad,
+      });
+      setInterpretation(interp);
+    }
+    loadInterpretation();
+  }, [loadRatio, acuteLoad, chronicLoad]);
 
   // Recreate the calculation steps for display
   const getTrainingLoadCalculationBreakdown = () => {
@@ -145,6 +162,14 @@ const TrainingLoadScoreDetailsScreen: React.FC<TrainingLoadScoreDetailsScreenPro
             </Text>
             {getDataQualityBadge()}
           </View>
+
+          {/* Interpretation Block */}
+          {interpretation && (
+            <InterpretationBlock
+              interpretation={interpretation}
+              accentColor={getLoadRatioColor(loadRatio)}
+            />
+          )}
 
           {/* Contributors Section */}
           <View style={styles.section}>

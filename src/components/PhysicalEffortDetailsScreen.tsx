@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   View,
   Text,
@@ -18,6 +18,9 @@ import {
   ACTIVITY_BAND_CONFIG,
   DailyPhysicalEffort,
 } from '../types/physicalEffort';
+import InterpretationBlock from './ui/InterpretationBlock';
+import { getPhysicalEffortInterpretation } from '../services/SignalInterpretationService';
+import { SignalInterpretation } from '../types/signalInterpretation';
 
 interface PhysicalEffortDetailsScreenProps {
   data: PhysicalEffortData | null;
@@ -30,6 +33,14 @@ const { width } = Dimensions.get('window');
 
 type ChartRange = '30d' | '60d' | '90d' | '180d' | '1y' | 'all';
 
+interface SelectedPoint {
+  index: number;
+  x: number;
+  y: number;
+  value: number;
+  date: string;
+}
+
 const PhysicalEffortDetailsScreen: React.FC<PhysicalEffortDetailsScreenProps> = ({
   data,
   activitySummary,
@@ -37,6 +48,24 @@ const PhysicalEffortDetailsScreen: React.FC<PhysicalEffortDetailsScreenProps> = 
   onClose,
 }) => {
   const [chartRange, setChartRange] = useState<ChartRange>('30d');
+  const [selectedPoint, setSelectedPoint] = useState<SelectedPoint | null>(null);
+  const [interpretation, setInterpretation] = useState<SignalInterpretation | null>(null);
+
+  // Load interpretation when data changes
+  useEffect(() => {
+    async function loadInterpretation() {
+      if (data) {
+        const interp = await getPhysicalEffortInterpretation({
+          todayPctOfBaseline: data.todayPctOfBaseline,
+          band: data.band,
+          status: data.status,
+          source: data.source,
+        });
+        setInterpretation(interp);
+      }
+    }
+    loadInterpretation();
+  }, [data]);
 
   // Get band config
   const bandConfig = useMemo(() => {
@@ -109,6 +138,21 @@ const PhysicalEffortDetailsScreen: React.FC<PhysicalEffortDetailsScreenProps> = 
     return filteredHistory;
   }, [filteredHistory, chartRange, data?.source]);
 
+  // Format date for display
+  const formatDateLabel = (dateStr: string, short: boolean = false) => {
+    const date = new Date(dateStr);
+    if (short) {
+      return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+    }
+    return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+  };
+
+  // Get unit label based on source
+  const getUnitLabel = () => {
+    if (data?.source === 'activeEnergy') return 'kcal';
+    return ''; // physicalEffort is unitless
+  };
+
   // Chart rendering
   const renderChart = () => {
     if (aggregatedHistory.length === 0) {
@@ -120,8 +164,8 @@ const PhysicalEffortDetailsScreen: React.FC<PhysicalEffortDetailsScreenProps> = 
     }
 
     const chartWidth = width - 64;
-    const chartHeight = 160;
-    const padding = { top: 20, right: 16, bottom: 30, left: 40 };
+    const chartHeight = 180;
+    const padding = { top: 24, right: 16, bottom: 40, left: 48 };
     const graphWidth = chartWidth - padding.left - padding.right;
     const graphHeight = chartHeight - padding.top - padding.bottom;
 
@@ -130,11 +174,11 @@ const PhysicalEffortDetailsScreen: React.FC<PhysicalEffortDetailsScreenProps> = 
     const minValue = Math.min(...values, 0);
     const valueRange = maxValue - minValue || 1;
 
-    // Generate path
+    // Generate path and points data
     const points = aggregatedHistory.map((d, i) => {
       const x = padding.left + (i / Math.max(aggregatedHistory.length - 1, 1)) * graphWidth;
       const y = padding.top + (1 - (d.value - minValue) / valueRange) * graphHeight;
-      return { x, y };
+      return { x, y, value: d.value, date: d.date };
     });
 
     const pathD = points.map((p, i) => 
@@ -146,60 +190,136 @@ const PhysicalEffortDetailsScreen: React.FC<PhysicalEffortDetailsScreenProps> = 
       ? padding.top + (1 - (data.baseline.mean28d - minValue) / valueRange) * graphHeight
       : null;
 
+    // X-axis date labels (first, middle, last)
+    const xAxisDates = [
+      { index: 0, label: formatDateLabel(aggregatedHistory[0].date, true) },
+      { index: Math.floor(aggregatedHistory.length / 2), label: formatDateLabel(aggregatedHistory[Math.floor(aggregatedHistory.length / 2)]?.date, true) },
+      { index: aggregatedHistory.length - 1, label: formatDateLabel(aggregatedHistory[aggregatedHistory.length - 1].date, true) },
+    ].filter((d, i, arr) => 
+      // Remove duplicates for small datasets
+      i === 0 || arr[i - 1].index !== d.index
+    );
+
+    const unit = getUnitLabel();
+
     return (
-      <Svg width={chartWidth} height={chartHeight}>
-        {/* Y-axis labels */}
-        <SvgText
-          x={padding.left - 8}
-          y={padding.top + 4}
-          fontSize={10}
-          fill={HEALTH_COLORS.text.muted}
-          textAnchor="end"
-        >
-          {Math.round(maxValue)}
-        </SvgText>
-        <SvgText
-          x={padding.left - 8}
-          y={padding.top + graphHeight + 4}
-          fontSize={10}
-          fill={HEALTH_COLORS.text.muted}
-          textAnchor="end"
-        >
-          {Math.round(minValue)}
-        </SvgText>
+      <View>
+        <Svg width={chartWidth} height={chartHeight}>
+          {/* Y-axis labels */}
+          <SvgText
+            x={padding.left - 8}
+            y={padding.top + 4}
+            fontSize={10}
+            fill={HEALTH_COLORS.text.muted}
+            textAnchor="end"
+          >
+            {Math.round(maxValue)}{unit ? ` ${unit}` : ''}
+          </SvgText>
+          <SvgText
+            x={padding.left - 8}
+            y={padding.top + graphHeight / 2 + 4}
+            fontSize={10}
+            fill={HEALTH_COLORS.text.muted}
+            textAnchor="end"
+          >
+            {Math.round((maxValue + minValue) / 2)}{unit ? ` ${unit}` : ''}
+          </SvgText>
+          <SvgText
+            x={padding.left - 8}
+            y={padding.top + graphHeight + 4}
+            fontSize={10}
+            fill={HEALTH_COLORS.text.muted}
+            textAnchor="end"
+          >
+            {Math.round(minValue)}{unit ? ` ${unit}` : ''}
+          </SvgText>
 
-        {/* Baseline line */}
-        {baselineY && (
-          <Line
-            x1={padding.left}
-            y1={baselineY}
-            x2={chartWidth - padding.right}
-            y2={baselineY}
-            stroke={HEALTH_COLORS.text.muted}
-            strokeWidth={1}
-            strokeDasharray="4,4"
+          {/* X-axis date labels */}
+          {xAxisDates.map((d) => (
+            <SvgText
+              key={d.index}
+              x={points[d.index]?.x || padding.left}
+              y={chartHeight - 8}
+              fontSize={10}
+              fill={HEALTH_COLORS.text.muted}
+              textAnchor="middle"
+            >
+              {d.label}
+            </SvgText>
+          ))}
+
+          {/* Baseline line */}
+          {baselineY && (
+            <Line
+              x1={padding.left}
+              y1={baselineY}
+              x2={chartWidth - padding.right}
+              y2={baselineY}
+              stroke={HEALTH_COLORS.text.muted}
+              strokeWidth={1}
+              strokeDasharray="4,4"
+            />
+          )}
+
+          {/* Data line */}
+          <Path
+            d={pathD}
+            stroke={bandConfig.color}
+            strokeWidth={2}
+            fill="none"
           />
+
+          {/* Data points - tappable */}
+          {points.map((p, i) => (
+            <G key={i}>
+              {/* Larger invisible touch target */}
+              <Circle
+                cx={p.x}
+                cy={p.y}
+                r={12}
+                fill="transparent"
+                onPress={() => setSelectedPoint(
+                  selectedPoint?.index === i 
+                    ? null 
+                    : { index: i, x: p.x, y: p.y, value: p.value, date: p.date }
+                )}
+              />
+              {/* Visible point */}
+              <Circle
+                cx={p.x}
+                cy={p.y}
+                r={selectedPoint?.index === i ? 5 : 3}
+                fill={bandConfig.color}
+              />
+            </G>
+          ))}
+
+          {/* Selected point highlight ring */}
+          {selectedPoint && (
+            <Circle
+              cx={selectedPoint.x}
+              cy={selectedPoint.y}
+              r={8}
+              fill="transparent"
+              stroke={bandConfig.color}
+              strokeWidth={2}
+              opacity={0.5}
+            />
+          )}
+        </Svg>
+
+        {/* Tooltip for selected point */}
+        {selectedPoint && (
+          <View style={styles.tooltip}>
+            <Text style={styles.tooltipValue}>
+              {Math.round(selectedPoint.value)}{unit ? ` ${unit}` : ''}
+            </Text>
+            <Text style={styles.tooltipDate}>
+              {formatDateLabel(selectedPoint.date)}
+            </Text>
+          </View>
         )}
-
-        {/* Data line */}
-        <Path
-          d={pathD}
-          stroke={bandConfig.color}
-          strokeWidth={2}
-          fill="none"
-        />
-
-        {/* Data points */}
-        {points.map((p, i) => (
-          <Circle
-            key={i}
-            cx={p.x}
-            cy={p.y}
-            r={3}
-            fill={bandConfig.color}
-          />
-        ))}
-      </Svg>
+      </View>
     );
   };
 
@@ -246,6 +366,14 @@ const PhysicalEffortDetailsScreen: React.FC<PhysicalEffortDetailsScreenProps> = 
             </View>
           </View>
 
+          {/* Interpretation Block */}
+          {interpretation && (
+            <InterpretationBlock
+              interpretation={interpretation}
+              accentColor={bandConfig.color}
+            />
+          )}
+
           {/* Section 2: History Chart */}
           <View style={styles.section}>
             <Text style={styles.sectionTitle}>History</Text>
@@ -259,7 +387,10 @@ const PhysicalEffortDetailsScreen: React.FC<PhysicalEffortDetailsScreenProps> = 
                     styles.rangeButton,
                     chartRange === range && styles.rangeButtonActive,
                   ]}
-                  onPress={() => setChartRange(range)}
+                  onPress={() => {
+                    setChartRange(range);
+                    setSelectedPoint(null);
+                  }}
                 >
                   <Text style={[
                     styles.rangeButtonText,
@@ -475,6 +606,25 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     marginTop: 8,
   },
+  tooltip: {
+    backgroundColor: HEALTH_COLORS.cardBackground,
+    borderRadius: 8,
+    padding: 12,
+    marginTop: 8,
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: HEALTH_COLORS.cardBorder,
+  },
+  tooltipValue: {
+    fontSize: 18,
+    fontWeight: '600',
+    color: HEALTH_COLORS.text.primary,
+  },
+  tooltipDate: {
+    fontSize: 13,
+    color: HEALTH_COLORS.text.secondary,
+    marginTop: 2,
+  },
   workoutsTitle: {
     fontSize: 14,
     fontWeight: '600',
@@ -514,6 +664,7 @@ const styles = StyleSheet.create({
 });
 
 export default PhysicalEffortDetailsScreen;
+
 
 
 
