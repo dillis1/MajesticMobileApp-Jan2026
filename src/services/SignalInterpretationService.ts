@@ -86,52 +86,93 @@ function clamp(x: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, x));
 }
 
+// Readiness driver text (used by weighted contribution logic)
+const READINESS_DRIVER_TEXT: Record<string, { negative: string; positive: string }> = {
+  recovery: {
+    negative: 'Your overnight recovery signals are weaker than usual.',
+    positive: 'Your overnight recovery is strong.',
+  },
+  sleepBalance: {
+    negative: "Recent sleep hasn't fully replenished your reserves.",
+    positive: 'Your sleep balance is solid.',
+  },
+  activityBalance: {
+    negative: 'Your recent activity load is out of balance.',
+    positive: 'Your activity load is well-balanced.',
+  },
+  tempPenalty: {
+    negative: 'Your body temperature is elevated.',
+    positive: '', // Penalty only applies when negative
+  },
+  acuteActivity: {
+    negative: "Yesterday's high activity may still be affecting recovery.",
+    positive: '', // Penalty only applies when negative
+  },
+};
+
 /**
- * Get readiness primary driver
+ * Get readiness primary driver using weighted contributions
+ * 
+ * Weights from formula: Recovery_sub (0.45), SleepBalance (0.30), ActivityBalance (0.20)
+ * Penalties: tempPenalty and acuteActivity are direct negative impacts
+ * 
+ * Neutral points: scores use 75 (approximation), penalties use 0
  */
-function getReadinessDriver(components: ReadinessComponents, data?: ReadinessData): string {
-  // Priority 1: Temperature penalty
-  if (components.tempPenalty > 0) {
-    return 'Your body temperature is elevated.';
-  }
+function getReadinessDriver(
+  components: ReadinessComponents, 
+  data?: ReadinessData,
+  score?: number
+): { driver: string; driverKey: string; isMinor: boolean } {
+  const NEUTRAL_SCORE = 75; // Approximation - works for driver ranking via relative magnitudes
+  const MINOR_THRESHOLD = 3; // If all contributions < 3 points, driver is minor
   
-  // Priority 2: Acute activity penalty
-  if (components.acuteActivity < 0) {
-    return "Yesterday's high activity may still be affecting recovery.";
-  }
+  // Calculate weighted contributions
+  // For scores: contribution = weight * (component - neutral)
+  // For penalties: contribution = -penalty (already negative impact)
+  const contributions: Record<string, number> = {
+    recovery: 0.45 * (components.recovery - NEUTRAL_SCORE),
+    sleepBalance: 0.30 * (components.sleepBalance - NEUTRAL_SCORE),
+    activityBalance: 0.20 * (components.activityBalance - NEUTRAL_SCORE),
+    tempPenalty: -components.tempPenalty, // 0, -5, -10, or -15
+    acuteActivity: components.acuteActivity, // 0, -1, -3, or -5
+  };
   
-  // Priority 3: Recalculate individual scores if data available
-  if (data && hasValidReadinessBaselines(data)) {
-    const u = (data.RHR_min - data.RHR_min_base) / (0.08 * data.RHR_min_base);
-    const RHR_score = clamp(80 - 40 * Math.tanh(u), 0, 100);
-    
-    const z = Math.log(data.RMSSD / data.RMSSD_base);
-    const HRV_score = clamp(80 + 40 * Math.tanh(z / 0.25), 0, 100);
-    
-    const scores = {
-      rhr: RHR_score,
-      hrv: HRV_score,
-      sleepBalance: components.sleepBalance,
-      activityBalance: components.activityBalance,
-    };
-    
-    const minEntry = Object.entries(scores).reduce((min, [key, val]) => 
-      val < min[1] ? [key, val] : min
-    );
-    
-    switch (minEntry[0]) {
-      case 'rhr':
-        return 'Your resting heart rate is elevated.';
-      case 'hrv':
-        return 'Your heart rate variability is lower than usual.';
-      case 'sleepBalance':
-        return "Recent sleep hasn't fully replenished your reserves.";
-      case 'activityBalance':
-        return 'Your recent activity load is out of balance.';
+  // Find component with largest absolute contribution
+  let maxKey = 'recovery';
+  let maxAbs = 0;
+  
+  for (const [key, val] of Object.entries(contributions)) {
+    const absVal = Math.abs(val);
+    if (absVal > maxAbs) {
+      maxAbs = absVal;
+      maxKey = key;
     }
   }
   
-  return DRIVER_FALLBACKS.readiness;
+  const isMinor = maxAbs < MINOR_THRESHOLD;
+  const isPositive = contributions[maxKey] > 0;
+  
+  // Get driver text
+  let driver: string;
+  if (isMinor) {
+    // All contributions are small - name top contributor but note it's minor
+    const driverName = maxKey === 'recovery' ? 'Recovery' :
+                       maxKey === 'sleepBalance' ? 'Sleep balance' :
+                       maxKey === 'activityBalance' ? 'Activity balance' :
+                       maxKey === 'tempPenalty' ? 'Temperature' : 'Recent activity';
+    driver = `${driverName} led slightly, but all factors were near baseline.`;
+  } else if (isPositive) {
+    driver = READINESS_DRIVER_TEXT[maxKey]?.positive || DRIVER_FALLBACKS.readiness;
+  } else {
+    driver = READINESS_DRIVER_TEXT[maxKey]?.negative || DRIVER_FALLBACKS.readiness;
+  }
+  
+  // Handle fallback for empty positive text (penalties)
+  if (!driver) {
+    driver = DRIVER_FALLBACKS.readiness;
+  }
+  
+  return { driver, driverKey: maxKey, isMinor };
 }
 
 export async function getReadinessInterpretation(
@@ -153,7 +194,32 @@ export async function getReadinessInterpretation(
       console.warn('[Interpretation] Failed to load readiness history:', e);
     }
     
-    const driver = getReadinessDriver(components, data);
+    // Get driver with weighted contributions
+    const { driver, driverKey, isMinor } = getReadinessDriver(components, data, score);
+    
+    // Apply contradiction softening for balanced range (60-69) with negative driver
+    let finalDriver = driver;
+    const isBalancedRange = score >= 60 && score < 70;
+    const driverIsNegative = !isMinor && (
+      driverKey === 'tempPenalty' || 
+      driverKey === 'acuteActivity' ||
+      (driverKey === 'recovery' && components.recovery < 75) ||
+      (driverKey === 'sleepBalance' && components.sleepBalance < 75) ||
+      (driverKey === 'activityBalance' && components.activityBalance < 75)
+    );
+    
+    if (isBalancedRange && driverIsNegative) {
+      // Soften the driver for borderline scores
+      const driverName = driverKey === 'recovery' ? 'Recovery' :
+                         driverKey === 'sleepBalance' ? 'Sleep balance' :
+                         driverKey === 'activityBalance' ? 'Activity balance' :
+                         driverKey === 'tempPenalty' ? 'Temperature' : 'Recent activity';
+      finalDriver = `${driverName} is slightly off, but overall you're balanced.`;
+    }
+    
+    // Build body text
+    const levelText = bucket <= 4 ? 'low' : bucket <= 6 ? 'moderate' : 'high';
+    const body = `Your readiness is ${levelText} today${relativeText}.`;
     
     // Save to history (fire-and-forget)
     saveTodayScore('readiness', score, String(bucket), 'active').catch(() => {});
@@ -164,9 +230,9 @@ export async function getReadinessInterpretation(
       bucket: String(bucket),
       dataStatus: 'active',
       relativeToBaseline: relative,
-      primaryDriver: driver,
+      primaryDriver: finalDriver,
       headline: template.headline,
-      body: `Your readiness is ${bucket <= 4 ? 'low' : bucket <= 6 ? 'moderate' : 'high'} today${relativeText}.`,
+      body,
       guidance: template.guidance,
     };
   } catch (error) {
@@ -191,6 +257,12 @@ export async function getReadinessInterpretation(
 interface SleepInterpretationInput {
   score: number;
   components: SleepScoreComponents;
+  rawData?: {
+    totalSleepMinutes: number;      // e.g., 465 (7h 45m)
+    efficiencyPercent?: number;     // e.g., 92 (undefined if inBedMinutes invalid)
+    inBedMinutes: number;           // e.g., 505
+    bedtimeDeviation?: number;      // minutes from usual bedtime
+  };
 }
 
 type SleepBucketKey = 'poor' | 'fair' | 'good' | 'excellent';
@@ -209,46 +281,121 @@ const SLEEP_TEMPLATES: Record<SleepBucketKey, { headline: string; guidance: stri
   excellent: { headline: 'Excellent sleep', guidance: 'Great recovery — well done.' },
 };
 
-const SLEEP_DRIVER_PRIORITY = ['duration', 'efficiency', 'restfulness', 'timing', 'restoration', 'stageBalance'] as const;
-
-const SLEEP_DRIVER_TEXT: Record<string, string> = {
-  duration: 'You slept less than your body needed.',
-  efficiency: 'You spent more time awake in bed than usual.',
-  restfulness: 'Your sleep was more fragmented than usual.',
-  stageBalance: 'Your sleep stages were less balanced.',
-  timing: 'Your bedtime was later than your usual pattern.',
-  restoration: 'Your overnight recovery signals were weaker.',
+// Sleep component weights from formula (sum to 1.125, but approximation works for driver ranking)
+const SLEEP_WEIGHTS: Record<string, number> = {
+  duration: 0.375,
+  efficiency: 0.15,
+  restfulness: 0.125,
+  stageBalance: 0.10,
+  timing: 0.175,
+  restoration: 0.20,
 };
 
-function getSleepDriver(components: SleepScoreComponents): string {
-  const scores: Record<string, number> = {
-    duration: components.duration,
-    efficiency: components.efficiency,
-    restfulness: components.restfulness,
-    stageBalance: components.stageBalance,
-    timing: components.timing,
-    restoration: components.restoration,
+const SLEEP_DRIVER_PRIORITY = ['duration', 'efficiency', 'restfulness', 'timing', 'restoration', 'stageBalance'] as const;
+
+const SLEEP_DRIVER_TEXT: Record<string, { negative: string; positive: string }> = {
+  duration: {
+    negative: 'You slept less than your body needed.',
+    positive: 'Your sleep duration was strong.',
+  },
+  efficiency: {
+    negative: 'You spent more time awake in bed than usual.',
+    positive: 'Your sleep efficiency was excellent.',
+  },
+  restfulness: {
+    negative: 'Your sleep was more fragmented than usual.',
+    positive: 'Your sleep was very restful.',
+  },
+  stageBalance: {
+    negative: 'Your sleep stages were less balanced.',
+    positive: 'Your sleep stages were well-balanced.',
+  },
+  timing: {
+    negative: 'Your bedtime was later than your usual pattern.',
+    positive: 'Your sleep timing was consistent.',
+  },
+  restoration: {
+    negative: 'Your overnight recovery signals were weaker.',
+    positive: 'Your overnight recovery was strong.',
+  },
+};
+
+/**
+ * Get sleep primary driver using weighted contributions
+ * 
+ * Weights from formula: Duration (0.375), Timing (0.175), Restoration (0.20),
+ *                       Efficiency (0.15), Restfulness (0.125), StageBalance (0.10)
+ * 
+ * Neutral = 75 (approximation - works for relative magnitude comparison)
+ */
+function getSleepDriver(
+  components: SleepScoreComponents,
+  score?: number
+): { driver: string; driverKey: string; isMinor: boolean } {
+  const NEUTRAL = 75;
+  const MINOR_THRESHOLD = 3;
+  
+  const contributions: Record<string, number> = {
+    duration: SLEEP_WEIGHTS.duration * (components.duration - NEUTRAL),
+    efficiency: SLEEP_WEIGHTS.efficiency * (components.efficiency - NEUTRAL),
+    restfulness: SLEEP_WEIGHTS.restfulness * (components.restfulness - NEUTRAL),
+    stageBalance: SLEEP_WEIGHTS.stageBalance * (components.stageBalance - NEUTRAL),
+    timing: SLEEP_WEIGHTS.timing * (components.timing - NEUTRAL),
+    restoration: SLEEP_WEIGHTS.restoration * (components.restoration - NEUTRAL),
   };
   
-  const minValue = Math.min(...Object.values(scores));
-  const tiedComponents = Object.entries(scores).filter(([_, val]) => val === minValue);
+  // Find component with largest absolute contribution
+  let maxKey = 'duration';
+  let maxAbs = 0;
   
-  // Tie-breaker: use priority order
-  if (tiedComponents.length === 1) {
-    return SLEEP_DRIVER_TEXT[tiedComponents[0][0]] || DRIVER_FALLBACKS.sleep;
+  for (const [key, val] of Object.entries(contributions)) {
+    const absVal = Math.abs(val);
+    if (absVal > maxAbs) {
+      maxAbs = absVal;
+      maxKey = key;
+    }
   }
   
-  const driver = SLEEP_DRIVER_PRIORITY.find(key => 
-    tiedComponents.some(([k]) => k === key)
-  );
+  // Break ties using priority order
+  const tiedKeys = Object.entries(contributions)
+    .filter(([_, val]) => Math.abs(val) === maxAbs)
+    .map(([key]) => key);
   
-  return driver ? SLEEP_DRIVER_TEXT[driver] : DRIVER_FALLBACKS.sleep;
+  if (tiedKeys.length > 1) {
+    const priorityDriver = SLEEP_DRIVER_PRIORITY.find(p => tiedKeys.includes(p));
+    if (priorityDriver) maxKey = priorityDriver;
+  }
+  
+  const isMinor = maxAbs < MINOR_THRESHOLD;
+  const isPositive = contributions[maxKey] > 0;
+  
+  // Get driver text
+  let driver: string;
+  if (isMinor) {
+    const driverName = maxKey.charAt(0).toUpperCase() + maxKey.slice(1);
+    driver = `${driverName} led slightly, but all factors were near baseline.`;
+  } else if (isPositive) {
+    driver = SLEEP_DRIVER_TEXT[maxKey]?.positive || DRIVER_FALLBACKS.sleep;
+  } else {
+    driver = SLEEP_DRIVER_TEXT[maxKey]?.negative || DRIVER_FALLBACKS.sleep;
+  }
+  
+  return { driver, driverKey: maxKey, isMinor };
+}
+
+/**
+ * Format minutes as "Xh Ym" string
+ */
+function formatHoursMinutes(totalMinutes: number): string {
+  const hours = Math.floor(totalMinutes / 60);
+  const mins = totalMinutes % 60;
+  return `${hours}h ${mins}m`;
 }
 
 export async function getSleepInterpretation(
   input: SleepInterpretationInput
 ): Promise<SignalInterpretation> {
-  const { score, components } = input;
+  const { score, components, rawData } = input;
   const bucket = getSleepBucket(score);
   const template = SLEEP_TEMPLATES[bucket];
   
@@ -256,7 +403,34 @@ export async function getSleepInterpretation(
   const relative = getScoreRelativeToBaseline('sleep', score, history);
   const relativeText = getRelativeText(relative);
   
-  const driver = getSleepDriver(components);
+  // Get driver with weighted contributions
+  const { driver, driverKey, isMinor } = getSleepDriver(components, score);
+  
+  // Apply contradiction softening for borderline range (60-79) with negative driver
+  let finalDriver = driver;
+  const isBorderlineRange = score >= 60 && score < 80;
+  
+  // Check if driver component is below neutral
+  const NEUTRAL = 75;
+  const componentScore = components[driverKey as keyof SleepScoreComponents];
+  const driverIsNegative = typeof componentScore === 'number' && componentScore < NEUTRAL;
+  
+  if (isBorderlineRange && driverIsNegative && !isMinor) {
+    const driverName = driverKey.charAt(0).toUpperCase() + driverKey.slice(1);
+    finalDriver = `${driverName} was slightly lower, but overall you slept well.`;
+  }
+  
+  // Build body text using rawData if available
+  let body: string;
+  if (rawData?.totalSleepMinutes) {
+    if (rawData.efficiencyPercent !== undefined && rawData.efficiencyPercent > 0 && isFinite(rawData.efficiencyPercent)) {
+      body = `You slept ${formatHoursMinutes(rawData.totalSleepMinutes)} with ${Math.round(rawData.efficiencyPercent)}% efficiency${relativeText}.`;
+    } else {
+      body = `You slept ${formatHoursMinutes(rawData.totalSleepMinutes)}${relativeText}.`;
+    }
+  } else {
+    body = `Your sleep was ${bucket}${relativeText}.`;
+  }
   
   // Save to history (fire-and-forget)
   saveTodayScore('sleep', score, bucket, 'active').catch(() => {});
@@ -267,9 +441,9 @@ export async function getSleepInterpretation(
     bucket,
     dataStatus: 'active',
     relativeToBaseline: relative,
-    primaryDriver: driver,
+    primaryDriver: finalDriver,
     headline: template.headline,
-    body: `Your sleep was ${bucket}${relativeText}.`,
+    body,
     guidance: template.guidance,
   };
 }
@@ -292,8 +466,8 @@ const STRESS_TEMPLATES: Record<string, { headline: string; guidance: string }> =
   Stressed: { headline: 'Elevated stress', guidance: 'Stress is high. Consider recovery breaks.' },
 };
 
-function getStressDriver(rawBreakdown?: { h: number; v: number; tC: number }): string {
-  if (!rawBreakdown) return DRIVER_FALLBACKS.stress;
+function getStressDriver(rawBreakdown?: { h: number; v: number; tC: number }): { driver: string; driverType: 'hrv' | 'hr' | 'temp' | 'unknown' } {
+  if (!rawBreakdown) return { driver: DRIVER_FALLBACKS.stress, driverType: 'unknown' };
   
   const { h, v, tC } = rawBreakdown;
   const weights = StressServiceV1_4.STRESS_WEIGHTS;
@@ -308,16 +482,24 @@ function getStressDriver(rawBreakdown?: { h: number; v: number; tC: number }): s
     val > max[1] ? [key, val] : max
   );
   
-  switch (maxEntry[0]) {
+  const driverType = maxEntry[0] as 'hrv' | 'hr' | 'temp';
+  let driver: string;
+  
+  switch (driverType) {
     case 'hrv':
-      return 'Your HRV is suppressed, indicating autonomic load.';
+      driver = 'Your HRV is suppressed, indicating autonomic load.';
+      break;
     case 'hr':
-      return 'Your heart rate is elevated above your baseline.';
+      driver = 'Your heart rate is elevated above your baseline.';
+      break;
     case 'temp':
-      return 'Your body temperature is slightly elevated.';
+      driver = 'Your body temperature is slightly elevated.';
+      break;
     default:
-      return DRIVER_FALLBACKS.stress;
+      driver = DRIVER_FALLBACKS.stress;
   }
+  
+  return { driver, driverType };
 }
 
 export async function getStressInterpretation(
@@ -348,7 +530,29 @@ export async function getStressInterpretation(
     : 'typical';
   const relativeText = getRelativeText(relative);
   
-  const driver = getStressDriver(rawBreakdown);
+  const { driver, driverType } = getStressDriver(rawBreakdown);
+  
+  // Apply driver-specific contradiction softening for "Relaxed" band with elevated driver
+  let finalDriver = driver;
+  const isRelaxedBand = band === 'Relaxed';
+  const driverIsElevated = rawBreakdown && (
+    rawBreakdown.h > 0 || rawBreakdown.v > 0 || rawBreakdown.tC > 0
+  );
+  
+  if (isRelaxedBand && driverIsElevated && driverType !== 'unknown') {
+    // Use driver-specific softening
+    switch (driverType) {
+      case 'hr':
+        finalDriver = 'HR is slightly elevated, but HRV compensates — overall relaxed.';
+        break;
+      case 'hrv':
+        finalDriver = 'HRV is slightly lower, but overall still relaxed.';
+        break;
+      case 'temp':
+        finalDriver = 'Temperature is slightly elevated, but other signals remain stable.';
+        break;
+    }
+  }
   
   // Save to history if active with valid score (fire-and-forget)
   if (dataStatus === 'active' && score !== null && band) {
@@ -361,7 +565,7 @@ export async function getStressInterpretation(
     bucket: band,
     dataStatus,
     relativeToBaseline: relative !== 'typical' ? relative : undefined,
-    primaryDriver: driver,
+    primaryDriver: finalDriver,
     headline: template.headline,
     body: `Your stress level is ${band?.toLowerCase() || 'moderate'}${relativeText}.`,
     guidance: template.guidance,
@@ -377,6 +581,10 @@ interface PhysicalEffortInterpretationInput {
   band: 'low' | 'light' | 'moderate' | 'high' | 'very_high';
   status: 'building_baseline' | 'baseline_stabilizing' | 'active';
   source: 'physicalEffort' | 'activeEnergy';
+  rawData?: {
+    activeCalories: number;         // e.g., 450
+    baselineCalories: number;       // e.g., 310
+  };
 }
 
 const EFFORT_TEMPLATES: Record<string, { headline: string; guidance: string }> = {
@@ -398,7 +606,7 @@ function getPhysicalEffortDriver(pct: number): string {
 export async function getPhysicalEffortInterpretation(
   input: PhysicalEffortInterpretationInput
 ): Promise<SignalInterpretation> {
-  const { todayPctOfBaseline, band, status, source } = input;
+  const { todayPctOfBaseline, band, status, source, rawData } = input;
   const dataStatus = mapPhysicalEffortStatus(status);
   
   if (dataStatus === 'collecting') {
@@ -427,8 +635,16 @@ export async function getPhysicalEffortInterpretation(
   
   const driver = getPhysicalEffortDriver(todayPctOfBaseline);
   
-  let body = `Your physical effort is ${band.replace('_', ' ')}${relativeText}.`;
-  body += ` Based on ${sourceText}.`;
+  // Build body text using rawData if available
+  let body: string;
+  if (rawData?.activeCalories && rawData?.baselineCalories && rawData.baselineCalories > 0) {
+    const pctText = todayPctOfBaseline >= 100 
+      ? `${Math.round(todayPctOfBaseline)}% of baseline`
+      : `${Math.round(todayPctOfBaseline)}% of baseline`;
+    body = `${Math.round(rawData.activeCalories)} active calories (${pctText})${relativeText}.`;
+  } else {
+    body = `Your physical effort is ${band.replace('_', ' ')}${relativeText}. Based on ${sourceText}.`;
+  }
   
   if (dataStatus === 'provisional') {
     body += ` ${PROVISIONAL_DISCLAIMER}`;
@@ -602,7 +818,14 @@ export async function getStabilityInterpretation(
   
   const driver = getStabilityDriver(components.instabilityScores);
   
-  let body = `Your stability score is ${components.stabilityScore}${relativeText}.`;
+  // Build body - only show score if not stable (avoid redundancy with headline)
+  let body: string;
+  if (components.stabilityBand === 'Stable') {
+    body = `Your signals have been consistent${relativeText}.`;
+  } else {
+    body = `Your stability score is ${components.stabilityScore}${relativeText}.`;
+  }
+  
   if (dataStatus === 'provisional') {
     body += ` ${PROVISIONAL_DISCLAIMER}`;
   }
@@ -652,11 +875,13 @@ const RADAR_DRIVER_TEXT: Record<string, string> = {
 };
 
 function getRadarDriver(drivers: string[], radarLevel: string): string {
+  if (radarLevel === 'no_signs') {
+    return 'No unusual patterns detected in your data.';
+  }
+  
   if (drivers.length === 0) {
-    if (radarLevel === 'no_signs') {
-      return 'No unusual patterns detected in your data.';
-    }
-    return 'Signals inconclusive — patterns detected but specific drivers unclear.';
+    // Fallback when level is minor/major but no single driver dominates
+    return 'Some strain detected, but no single signal dominates.';
   }
   
   return RADAR_DRIVER_TEXT[drivers[0]] || drivers[0];
@@ -691,7 +916,18 @@ export async function getSymptomRadarInterpretation(
   
   const driver = getRadarDriver(drivers, radarLevel);
   
-  let body = `Your symptom radar shows ${radarLevel.replace(/_/g, ' ')}${relativeText}.`;
+  // Build body text based on level and drivers
+  let body: string;
+  if (radarLevel === 'no_signs') {
+    body = `No unusual deviations detected${relativeText}.`;
+  } else if (drivers.length > 0) {
+    // List top 1-2 drivers for minor/major signs
+    const driverLabels = drivers.slice(0, 2).map(d => RADAR_DRIVER_TEXT[d] || d);
+    body = `Elevated: ${driverLabels.join(', ')}${relativeText}.`;
+  } else {
+    body = `Some strain detected${relativeText}.`;
+  }
+  
   if (dataStatus === 'provisional') {
     body += ` ${PROVISIONAL_DISCLAIMER}`;
   }

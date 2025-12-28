@@ -66,7 +66,7 @@ const ScoreHeader: React.FC<ScoreHeaderProps> = ({
         <Text style={styles.scoreValue}>{fitnessScore.toFixed(1)}</Text>
         <Text style={styles.scoreUnit}>/100</Text>
       </View>
-      <Text style={[styles.scoreStatus, { color: bandColor }]}>
+      <Text style={[styles.scoreStatus, { color: '#0A84FF' }]}>
         {fitnessBand}
       </Text>
       <Text style={[styles.statusMessage, { color: statusInfo.color }]}>
@@ -427,7 +427,7 @@ const styles = StyleSheet.create({
   },
   scoreValue: {
     fontSize: 48,
-    fontWeight: '800',
+    fontWeight: '600', // Semibold per Majestic Design System
     color: HEALTH_COLORS.text.primary,
   },
   scoreUnit: {

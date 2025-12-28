@@ -16,7 +16,7 @@ interface InterpretationBlockProps {
 
 const InterpretationBlock: React.FC<InterpretationBlockProps> = memo(({
   interpretation,
-  accentColor = '#4A90D9',
+  accentColor = '#4A90D9', // Kept for backward compatibility (no-op)
 }) => {
   const { headline, body, primaryDriver, guidance, dataStatus } = interpretation;
   
@@ -25,81 +25,64 @@ const InterpretationBlock: React.FC<InterpretationBlockProps> = memo(({
   
   return (
     <View style={[styles.container, isMuted && styles.containerMuted]}>
-      {/* Accent bar */}
-      <View style={[styles.accentBar, { backgroundColor: accentColor }]} />
+      {/* Headline */}
+      <Text style={[styles.headline, isMuted && styles.textMuted]}>
+        {headline}
+      </Text>
       
-      <View style={styles.content}>
-        {/* Headline */}
-        <Text style={[styles.headline, isMuted && styles.textMuted]}>
-          {headline}
+      {/* Body */}
+      <Text style={[styles.body, isMuted && styles.textMuted]}>
+        {body}
+      </Text>
+      
+      {/* Primary Driver */}
+      {primaryDriver && (
+        <Text style={[styles.driver, isMuted && styles.textMuted]}>
+          {primaryDriver}
         </Text>
-        
-        {/* Body */}
-        <Text style={[styles.body, isMuted && styles.textMuted]}>
-          {body}
-        </Text>
-        
-        {/* Primary Driver */}
-        {primaryDriver && (
-          <Text style={[styles.driver, isMuted && styles.textMuted]}>
-            {primaryDriver}
-          </Text>
-        )}
-        
-        {/* Guidance */}
-        <Text style={[styles.guidance, isMuted && styles.textMuted]}>
-          {guidance}
-        </Text>
-      </View>
+      )}
+      
+      {/* Guidance */}
+      <Text style={[styles.guidance, isMuted && styles.textMuted]}>
+        {guidance}
+      </Text>
     </View>
   );
 });
 
 const styles = StyleSheet.create({
   container: {
-    backgroundColor: 'rgba(255, 255, 255, 0.05)',
-    borderRadius: 16,
+    backgroundColor: '#2C2C2E', // --bg-surface
+    borderRadius: 12,
     marginHorizontal: 16,
     marginVertical: 12,
-    flexDirection: 'row',
-    overflow: 'hidden',
+    padding: 16,
   },
   containerMuted: {
-    backgroundColor: 'rgba(255, 255, 255, 0.03)',
-  },
-  accentBar: {
-    width: 4,
-  },
-  content: {
-    flex: 1,
-    padding: 16,
+    backgroundColor: '#1C1C1E', // --bg-primary (slightly darker)
   },
   headline: {
     fontSize: 18,
     fontWeight: '600',
-    color: '#FFFFFF',
+    color: '#FFFFFF', // --text-primary
     marginBottom: 8,
     letterSpacing: 0.3,
   },
   body: {
     fontSize: 15,
-    color: 'rgba(255, 255, 255, 0.85)',
+    color: '#A1A1A1', // --text-secondary
     lineHeight: 22,
     marginBottom: 12,
   },
   driver: {
     fontSize: 14,
-    color: 'rgba(255, 255, 255, 0.7)',
-    fontStyle: 'italic',
+    color: '#A1A1A1', // --text-secondary
     marginBottom: 12,
-    paddingLeft: 12,
-    borderLeftWidth: 2,
-    borderLeftColor: 'rgba(255, 255, 255, 0.2)',
   },
   guidance: {
     fontSize: 14,
-    color: 'rgba(255, 255, 255, 0.6)',
-    fontWeight: '500',
+    color: '#A1A1A1', // --text-secondary
+    fontWeight: '400',
   },
   textMuted: {
     opacity: 0.7,

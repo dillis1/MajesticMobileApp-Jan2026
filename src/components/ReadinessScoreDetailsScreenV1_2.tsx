@@ -428,10 +428,10 @@ const ReadinessScoreDetailsScreenV1_2: React.FC<ReadinessScoreDetailsScreenV1_2P
               <Text style={styles.scoreValue}>{calculation.final}</Text>
               <Text style={styles.scoreUnit}>/100</Text>
             </View>
-            <Text style={[styles.scoreStatus, { color: getReadinessColor(calculation.final) }]}>
+            <Text style={[styles.scoreStatus, { color: '#0A84FF' }]}>
               {getReadinessStatus(calculation.final)}
             </Text>
-            <Text style={[styles.scoreDescription, { color: getReadinessColor(calculation.final) }]}>
+            <Text style={[styles.scoreDescription, { color: '#0A84FF' }]}>
               {getReadinessDescription(calculation.final)}
             </Text>
             {readinessData && (
@@ -968,7 +968,7 @@ const styles = StyleSheet.create({
   },
   scoreValue: {
     fontSize: 48,
-    fontWeight: '800',
+    fontWeight: '600', // Semibold per Majestic Design System
     color: HEALTH_COLORS.text.primary,
   },
   scoreUnit: {
