@@ -464,17 +464,6 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
               </View>
             )}
           
-          {/* Rank 2: Readiness / Recovery Capacity */}
-            {readinessComponents && (
-              <View style={styles.cardContainer}>
-                <ReadinessScoreCard 
-                  readinessComponents={readinessComponents}
-                  isRealData={isReadinessRealData}
-                  onPress={() => setShowReadinessDetails(true)}
-                />
-              </View>
-            )}
-          
           {/* Rank 2: Readiness / Recovery Capacity v1.2 */}
             {readinessComponents && (
               <View style={styles.cardContainer}>
@@ -483,39 +472,6 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
                   readinessData={readinessData}
                   isRealData={isReadinessRealData}
                   onPress={() => setShowReadinessDetailsV1_2(true)}
-                />
-              </View>
-            )}
-          
-          {/* Rank 3: Stress */}
-            {stressData && stressData.stressScore !== undefined && (
-              <View style={styles.cardContainer}>
-                <StressScoreCard 
-                  stressScore={stressData.stressScore}
-                  isRealData={stressData.isRealData}
-                  onPress={() => setShowStressDetails(true)}
-                />
-              </View>
-            )}
-          
-          {/* Rank 3: Stress v1.2 */}
-            {stressData && stressData.stressScore !== undefined && (
-              <View style={styles.cardContainer}>
-                <StressCardV1_2 
-                  stressScore={stressV1_2Score}
-                  isRealData={stressData.isRealData}
-                  onPress={() => setShowStressDetailsV1_2(true)}
-                />
-              </View>
-            )}
-          
-          {/* Rank 3: Stress v1.3 */}
-            {stressData && stressData.stressScore !== undefined && (
-              <View style={styles.cardContainer}>
-                <StressCardV1_3 
-                  stressScore={stressV1_3Score}
-                  isRealData={stressData.isRealData}
-                  onPress={() => setShowStressDetailsV1_3(true)}
                 />
               </View>
             )}
@@ -610,6 +566,50 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
                 />
               </View>
             ) : null}
+          
+          {/* Readiness (Original) - moved to bottom */}
+            {readinessComponents && (
+              <View style={styles.cardContainer}>
+                <ReadinessScoreCard 
+                  readinessComponents={readinessComponents}
+                  isRealData={isReadinessRealData}
+                  onPress={() => setShowReadinessDetails(true)}
+                />
+              </View>
+            )}
+          
+          {/* Stress (Original) - moved to bottom */}
+            {stressData && stressData.stressScore !== undefined && (
+              <View style={styles.cardContainer}>
+                <StressScoreCard 
+                  stressScore={stressData.stressScore}
+                  isRealData={stressData.isRealData}
+                  onPress={() => setShowStressDetails(true)}
+                />
+              </View>
+            )}
+          
+          {/* Stress v1.2 - moved to bottom */}
+            {stressData && stressData.stressScore !== undefined && (
+              <View style={styles.cardContainer}>
+                <StressCardV1_2 
+                  stressScore={stressV1_2Score}
+                  isRealData={stressData.isRealData}
+                  onPress={() => setShowStressDetailsV1_2(true)}
+                />
+              </View>
+            )}
+          
+          {/* Stress v1.3 - moved to bottom */}
+            {stressData && stressData.stressScore !== undefined && (
+              <View style={styles.cardContainer}>
+                <StressCardV1_3 
+                  stressScore={stressV1_3Score}
+                  isRealData={stressData.isRealData}
+                  onPress={() => setShowStressDetailsV1_3(true)}
+                />
+              </View>
+            )}
           
             <RefreshButton onPress={handleRefresh} />
             

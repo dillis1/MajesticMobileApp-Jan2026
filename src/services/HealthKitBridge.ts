@@ -158,6 +158,50 @@ class HealthKitService {
   private isInitialized = false;
   private permissionsRequested = false;
 
+  // ============================================================================
+  // Request Caching & Deduplication
+  // ============================================================================
+
+  private requestCache = new Map<string, { data: any; timestamp: number; ttl: number }>();
+  private pendingRequests = new Map<string, Promise<any>>();
+  private readonly DEFAULT_CACHE_TTL = 60000;      // 1 minute
+  private readonly HISTORICAL_CACHE_TTL = 300000;  // 5 minutes
+  private readonly MAX_CACHE_SIZE = 50;
+
+  private normalizeDateForKey(date: Date): string {
+    return date.toISOString().split('T')[0];
+  }
+
+  private getCacheKey(type: string, startDate: Date, endDate: Date): string {
+    return `${type}-${this.normalizeDateForKey(startDate)}-${this.normalizeDateForKey(endDate)}`;
+  }
+
+  private getCached<T>(key: string): T | null {
+    const cached = this.requestCache.get(key);
+    if (cached && cached.data !== null && cached.data !== undefined) {
+      if (Date.now() - cached.timestamp < cached.ttl) {
+        console.log(`[HealthKit] Cache HIT: ${key}`);
+        return cached.data;
+      }
+      this.requestCache.delete(key);
+    }
+    return null;
+  }
+
+  private setCache(key: string, data: any, ttl: number = this.DEFAULT_CACHE_TTL): void {
+    if (this.requestCache.size >= this.MAX_CACHE_SIZE) {
+      const firstKey = this.requestCache.keys().next().value;
+      if (firstKey) this.requestCache.delete(firstKey);
+    }
+    this.requestCache.set(key, { data, timestamp: Date.now(), ttl });
+    console.log(`[HealthKit] Cache SET: ${key}`);
+  }
+
+  clearCache(): void {
+    console.log('[HealthKit] Clearing request cache');
+    this.requestCache.clear();
+  }
+
   constructor() {
     console.log('[CRASH-TRACE] 🏗️ HealthKitService constructor called');
     this.initializeHealthKit();
@@ -692,6 +736,31 @@ class HealthKitService {
   }
 
   async getHistoricalHRVData(days: number = DEFAULT_DATE_RANGES.DAYS_60): Promise<HealthKitSample[]> {
+    const dateRange = this.createDateRange(days);
+    const key = this.getCacheKey('hrv', new Date(dateRange.startDate), new Date(dateRange.endDate));
+    
+    const cached = this.getCached<HealthKitSample[]>(key);
+    if (cached) return cached;
+    
+    const pending = this.pendingRequests.get(key);
+    if (pending) {
+      console.log(`[HealthKit] Dedup HIT: ${key}`);
+      return pending;
+    }
+    
+    const promise = this._fetchHistoricalHRVInternal(days, dateRange);
+    this.pendingRequests.set(key, promise);
+    
+    try {
+      const result = await promise;
+      this.setCache(key, result, this.HISTORICAL_CACHE_TTL);
+      return result;
+    } finally {
+      this.pendingRequests.delete(key);
+    }
+  }
+
+  private async _fetchHistoricalHRVInternal(days: number, dateRange: HealthKitDateRange): Promise<HealthKitSample[]> {
     // Ensure HealthKit is initialized before making the request (same as getHeartRateVariability)
     const { HEALTH_PERMISSIONS } = require('../constants/healthConstants');
     if (!this.isInitialized) {
@@ -710,15 +779,13 @@ class HealthKitService {
         return;
       }
 
-      const options = this.createDateRange(days);
-
-      this.healthKit.getHeartRateVariabilitySamples(options, (error: string, results: HealthKitSample[]) => {
+      this.healthKit.getHeartRateVariabilitySamples(dateRange, (error: string, results: HealthKitSample[]) => {
         if (error) {
           resolve([]);
         } else {
           // Convert HRV values from seconds to milliseconds if needed
           const convertedResults = (results || []).map(sample => {
-            const value = typeof sample.value === 'number' ? sample.value : parseFloat(sample.value) || 0;
+            const value = typeof sample.value === 'number' ? sample.value : parseFloat(String(sample.value)) || 0;
             // If value is less than 1, assume it's in seconds and convert to milliseconds
             const convertedValue = value > 0 && value < 1 ? value * 1000 : value;
             return {
@@ -1165,107 +1232,78 @@ class HealthKitService {
   }
 
   async getWristTemperature(): Promise<number> {
-    const TIMEOUT_MS = 5000; // 5 second timeout to prevent hanging
+    const dateRange = this.createDateRange(DEFAULT_DATE_RANGES.DAYS_7);
+    const key = this.getCacheKey('wristTemp', new Date(dateRange.startDate), new Date(dateRange.endDate));
+    
+    const cached = this.getCached<number>(key);
+    if (cached !== null && cached > 0) return cached;
+    
+    const pending = this.pendingRequests.get(key);
+    if (pending) {
+      console.log(`[HealthKit] Dedup HIT: ${key}`);
+      return pending;
+    }
+    
+    const promise = this._fetchWristTemperatureInternal(dateRange);
+    this.pendingRequests.set(key, promise);
+    
+    try {
+      const result = await promise;
+      if (result > 0) {
+        this.setCache(key, result, this.DEFAULT_CACHE_TTL);
+      }
+      return result;
+    } finally {
+      this.pendingRequests.delete(key);
+    }
+  }
+
+  private _fetchWristTemperatureInternal(dateRange: HealthKitDateRange): Promise<number> {
+    const TIMEOUT_MS = 5000;
     
     const temperaturePromise = new Promise<number>((resolve, reject) => {
       console.log('[HealthKit] 🌡️ getWristTemperature called');
       this.ensureHealthKitAvailable();
 
-      const dateRange = this.createDateRange(DEFAULT_DATE_RANGES.DAYS_7);
-
-      // Helper to try body temperature as final fallback
       const tryBodyTemperatureFallback = () => {
         console.log('[HealthKit] 🌡️ Trying body temperature fallback...');
         this.healthKit!.getBodyTemperatureSamples(dateRange, (error: string, results: HealthKitSample[]) => {
           if (error) {
-            console.log('[HealthKit] ❌ Body temperature error:', error);
             reject(new HealthKitNoDataError('temperature (all methods failed)'));
           } else if (!results || results.length === 0) {
-            console.log('[HealthKit] ⚠️ No body temperature data found either');
             reject(new HealthKitNoDataError('temperature'));
           } else {
-            console.log(`[HealthKit] ✅ Got ${results.length} body temperature samples (fallback)`);
             const latestReading = results[results.length - 1];
             const value = typeof latestReading.value === 'number' ? latestReading.value : 0;
-            console.log(`[HealthKit] 🌡️ Latest body temp: ${value}°C, date: ${latestReading.startDate}`);
+            console.log(`[HealthKit] ✅ Body temp: ${value}°C`);
             resolve(value);
           }
         });
       };
 
-      // FIRST: Try generic getSamples with AppleSleepingWristTemperature type
-      if (this.healthKit?.getSamples) {
-        const genericOptions = {
-          type: 'AppleSleepingWristTemperature',
-          startDate: dateRange.startDate,
-          endDate: dateRange.endDate,
-          limit: 100,
-        };
-        console.log('[HealthKit] 🌡️ Trying getSamples with AppleSleepingWristTemperature...');
-        
-        this.healthKit.getSamples(genericOptions, (error: string, results: any[]) => {
+      if (this.healthKit?.getWristTemperatureSamples) {
+        console.log('[HealthKit] 🌡️ Using dedicated getWristTemperatureSamples...');
+        this.healthKit.getWristTemperatureSamples(dateRange, (error: string, results: HealthKitSample[]) => {
           if (!error && results && results.length > 0) {
-            console.log(`[HealthKit] ✅ Got ${results.length} wrist temperature samples via getSamples`);
             const latestReading = results[results.length - 1];
-            // Log the full sample structure to understand the format
-            console.log('[HealthKit] 🔍 Sample structure:', JSON.stringify(latestReading, null, 2));
-            // Try different possible field names
-            const value = latestReading.value ?? latestReading.quantity ?? latestReading.temperatureValue ?? 0;
-            const date = latestReading.startDate ?? latestReading.start ?? latestReading.date ?? 'unknown';
-            console.log(`[HealthKit] 🌡️ Latest wrist temp: ${value}, date: ${date}`);
-            if (typeof value === 'number' && value !== 0) {
+            const value = typeof latestReading.value === 'number' ? latestReading.value : 0;
+            if (value > 0) {
+              console.log(`[HealthKit] ✅ Wrist temp: ${value}°C`);
               resolve(value);
               return;
             }
-            // Value is 0 or not a number, need to inspect structure
-            console.log('[HealthKit] ⚠️ Value is 0 or invalid, checking structure...');
-          }
-          
-          console.log('[HealthKit] ⚠️ getSamples returned no wrist temp data, trying dedicated method...');
-          
-          // SECOND: Try dedicated getWristTemperatureSamples if available
-          if (this.healthKit!.getWristTemperatureSamples) {
-            this.healthKit!.getWristTemperatureSamples!(dateRange, (err: string, res: HealthKitSample[]) => {
-              if (!err && res && res.length > 0) {
-                console.log(`[HealthKit] ✅ Got ${res.length} wrist temperature samples via dedicated method`);
-                const latestReading = res[res.length - 1];
-                const value = typeof latestReading.value === 'number' ? latestReading.value : 0;
-                resolve(value);
-                return;
-              }
-              // THIRD: Fall back to body temperature
-              tryBodyTemperatureFallback();
-            });
-          } else {
-            // THIRD: Fall back to body temperature
-            tryBodyTemperatureFallback();
-          }
-        });
-      } else if (this.healthKit!.getWristTemperatureSamples) {
-        // No getSamples, try dedicated method
-        console.log('[HealthKit] 🌡️ Trying dedicated getWristTemperatureSamples...');
-        this.healthKit!.getWristTemperatureSamples!(dateRange, (error: string, results: HealthKitSample[]) => {
-          if (!error && results && results.length > 0) {
-            console.log(`[HealthKit] ✅ Got ${results.length} wrist temperature samples`);
-            const latestReading = results[results.length - 1];
-            const value = typeof latestReading.value === 'number' ? latestReading.value : 0;
-            resolve(value);
-            return;
           }
           tryBodyTemperatureFallback();
         });
       } else {
-        // No methods available, go straight to body temp fallback
-        console.log('[HealthKit] ⚠️ No wrist temperature methods available');
         tryBodyTemperatureFallback();
       }
     });
     
-    // Race against timeout to prevent hanging on devices without temperature support
     const timeoutPromise = new Promise<never>((_, reject) => 
       setTimeout(() => {
-        console.log('[HealthKit] ⏰ Wrist temperature fetch timed out after 5s');
-        reject(new HealthKitNoDataError('temperature (timeout - device may not support wrist temperature)'));
+        console.log('[HealthKit] ⏰ Wrist temperature timed out after 5s');
+        reject(new HealthKitNoDataError('temperature (timeout)'));
       }, TIMEOUT_MS)
     );
     
@@ -1313,6 +1351,31 @@ class HealthKitService {
    * Get raw step samples for sedentary hours calculation
    */
   async getStepSamples(startDate: Date, endDate: Date): Promise<any[]> {
+    const key = this.getCacheKey('steps', startDate, endDate);
+    
+    const cached = this.getCached<any[]>(key);
+    if (cached) return cached;
+    
+    const pending = this.pendingRequests.get(key);
+    if (pending) {
+      console.log(`[HealthKit] Dedup HIT: ${key}`);
+      return pending;
+    }
+    
+    const promise = this._fetchStepSamplesInternal(startDate, endDate);
+    this.pendingRequests.set(key, promise);
+    
+    try {
+      const result = await promise;
+      const isHistorical = (endDate.getTime() - startDate.getTime()) > 86400000;
+      this.setCache(key, result, isHistorical ? this.HISTORICAL_CACHE_TTL : this.DEFAULT_CACHE_TTL);
+      return result;
+    } finally {
+      this.pendingRequests.delete(key);
+    }
+  }
+
+  private _fetchStepSamplesInternal(startDate: Date, endDate: Date): Promise<any[]> {
     return new Promise((resolve) => {
       if (!this.healthKit?.getSamples) {
         console.log('[HealthKit] getSamples not available');
@@ -1324,7 +1387,7 @@ class HealthKitService {
         type: 'StepCount',
         startDate: startDate.toISOString(),
         endDate: endDate.toISOString(),
-        limit: 15000, // ~500 samples/day for 30 days
+        limit: 15000,
       };
       
       this.healthKit.getSamples(options, (error: string, results: any[]) => {
@@ -1344,6 +1407,31 @@ class HealthKitService {
   // ============================================================================
 
   async getVO2MaxSamples(days: number = DEFAULT_DATE_RANGES.DAYS_90): Promise<HealthKitSample[]> {
+    const dateRange = this.createDateRange(days);
+    const key = this.getCacheKey('vo2max', new Date(dateRange.startDate), new Date(dateRange.endDate));
+    
+    const cached = this.getCached<HealthKitSample[]>(key);
+    if (cached) return cached;
+    
+    const pending = this.pendingRequests.get(key);
+    if (pending) {
+      console.log(`[HealthKit] Dedup HIT: ${key}`);
+      return pending;
+    }
+    
+    const promise = this._fetchVO2MaxInternal(days, dateRange);
+    this.pendingRequests.set(key, promise);
+    
+    try {
+      const result = await promise;
+      this.setCache(key, result, this.HISTORICAL_CACHE_TTL);
+      return result;
+    } finally {
+      this.pendingRequests.delete(key);
+    }
+  }
+
+  private _fetchVO2MaxInternal(days: number, dateRange: HealthKitDateRange): Promise<HealthKitSample[]> {
     return new Promise((resolve, reject) => {
       console.log('[HealthKit] getVO2MaxSamples called, days:', days);
       
@@ -1356,29 +1444,25 @@ class HealthKitService {
       }
 
       const options: HealthKitDateRange = {
-        ...this.createDateRange(days),
+        ...dateRange,
         limit: 1000,
       };
       
       console.log('[HealthKit] VO2Max query options:', JSON.stringify(options));
 
-      // Check if the method exists on the native module
       if (typeof this.healthKit!.getVo2MaxSamples !== 'function') {
-        console.log('[HealthKit] ❌ getVo2MaxSamples method not found on native module');
-        reject(new HealthKitNoDataError('VO2Max samples not available - HealthKit method not found'));
+        console.log('[HealthKit] ❌ getVo2MaxSamples method not found');
+        reject(new HealthKitNoDataError('VO2Max not available'));
         return;
       }
 
       console.log('[HealthKit] Calling native getVo2MaxSamples...');
       this.healthKit!.getVo2MaxSamples(options, (error: string, results: HealthKitSample[]) => {
         if (error) {
-          console.log('[HealthKit] ❌ VO2Max native error:', error);
+          console.log('[HealthKit] ❌ VO2Max error:', error);
           reject(parseHealthKitError(error, 'VO2Max'));
         } else {
-          console.log('[HealthKit] ✅ VO2Max native results:', results?.length || 0, 'samples');
-          if (results && results.length > 0) {
-            console.log('[HealthKit] First VO2Max sample:', JSON.stringify(results[0], null, 2));
-          }
+          console.log('[HealthKit] ✅ VO2Max results:', results?.length || 0, 'samples');
           resolve(results || []);
         }
       });

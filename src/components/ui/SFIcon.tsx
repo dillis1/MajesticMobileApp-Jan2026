@@ -13,11 +13,12 @@ import {
   User,
   Beaker,
   Fire,
-  Shoe,
+  Footprints,
   Signal,
   BedDouble,
   Bed,
   Dumbbell,
+  Orbit,
 } from 'lucide-react-native';
 
 export type SFIconName =
@@ -40,7 +41,9 @@ export type SFIconName =
   | 'heart.fill'
   | 'heart'
   | 'shoe.fill'
-  | 'flame.fill';
+  | 'flame.fill'
+  | 'orbit'
+  | 'activity';
 
 export type SFIconWeight = 'regular' | 'medium' | 'semibold';
 
@@ -76,8 +79,10 @@ const ICON_COMPONENTS: Record<SFIconName, React.ComponentType<any>> = {
   'dumbbell.fill': Dumbbell,
   'figure.run': User,
   'dna': Beaker,
-  'shoe.fill': Shoe,
+  'shoe.fill': Footprints,
   'flame.fill': Fire,
+  'orbit': Orbit,
+  'activity': Activity,
   'circle.lefthalf.filled': Moon,
   'circle.dashed': Target,
 };

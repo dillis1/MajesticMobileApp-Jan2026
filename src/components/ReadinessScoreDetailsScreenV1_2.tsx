@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
@@ -13,6 +13,9 @@ import Button from './ui/Button';
 import { ListSection, ListItem, ListItemWithBar } from './ui/List';
 import { ReadinessData, ReadinessComponents } from '../types/health';
 import { clamp } from '../services/ReadinessService';
+import InterpretationBlock from './ui/InterpretationBlock';
+import { getReadinessInterpretation } from '../services/SignalInterpretationService';
+import { SignalInterpretation } from '../types/signalInterpretation';
 
 interface ReadinessScoreDetailsScreenV1_2Props {
   readinessData: ReadinessData | null;
@@ -31,6 +34,24 @@ const ReadinessScoreDetailsScreenV1_2: React.FC<ReadinessScoreDetailsScreenV1_2P
   onClose,
   isRealData = false,
 }) => {
+  // State for interpretation
+  const [interpretation, setInterpretation] = useState<SignalInterpretation | null>(null);
+
+  // Load interpretation when data changes
+  useEffect(() => {
+    async function loadInterpretation() {
+      if (readinessComponents) {
+        const interp = await getReadinessInterpretation({
+          score: readinessComponents.final,
+          components: readinessComponents,
+          data: readinessData || undefined,
+        });
+        setInterpretation(interp);
+      }
+    }
+    loadInterpretation();
+  }, [readinessComponents, readinessData]);
+
   // Helper: Calculate 14-day recency weights (k = 0.15)
   const calculateRecencyWeights = (): number[] => {
     const k = 0.15;
@@ -426,6 +447,14 @@ const ReadinessScoreDetailsScreenV1_2: React.FC<ReadinessScoreDetailsScreenV1_2P
             )}
           </View>
 
+          {/* Interpretation Block */}
+          {interpretation && (
+            <InterpretationBlock
+              interpretation={interpretation}
+              accentColor={getReadinessColor(readinessComponents.final)}
+            />
+          )}
+
           {/* Contributing Factors */}
           <View style={styles.section}>
             <Text style={styles.sectionTitle}>Contributing Factors</Text>
@@ -441,7 +470,7 @@ const ReadinessScoreDetailsScreenV1_2: React.FC<ReadinessScoreDetailsScreenV1_2P
                 barFillPercent={barFills.hrv}
               />
               <ListItemWithBar
-                label="Time to Lowest HR (TTN)"
+                label="Time to Lowest Heart Rate"
                 value={readinessData ? `${formatValue(readinessData.TTN)} hrs` : 'N/A'}
                 barFillPercent={barFills.ttn}
               />

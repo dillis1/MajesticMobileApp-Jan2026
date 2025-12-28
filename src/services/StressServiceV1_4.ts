@@ -130,6 +130,13 @@ export class StressServiceV1_4 {
   private static readonly HRV_WEIGHT = 26;
   private static readonly HR_WEIGHT = 12;
   private static readonly TEMP_WEIGHT = 3;
+
+  // Public export for interpretation service (prevents weight duplication)
+  static readonly STRESS_WEIGHTS = {
+    HRV: 26,
+    HR: 12,
+    TEMP: 3,
+  } as const;
   private static readonly ROLLING_WINDOW_3D_MS = 3 * 24 * 60 * 60 * 1000; // 3 days
   private static readonly ROLLING_WINDOW_7_10D_MS = 7 * 24 * 60 * 60 * 1000; // 7 days (can extend to 10)
   private static readonly POST_WAKE_GUARDRAIL_MS = 120 * 60 * 1000; // 120 minutes

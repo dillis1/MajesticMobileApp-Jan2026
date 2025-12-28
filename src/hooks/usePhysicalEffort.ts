@@ -11,6 +11,7 @@ import {
 } from '../types/physicalEffort';
 import { HealthKitNotInitializedError } from '../services/HealthKitErrors';
 import { getPhysicalEffortService } from '../services/PhysicalEffortService';
+import HealthKitService from '../services/HealthKitBridge';
 
 interface UsePhysicalEffortResult {
   data: PhysicalEffortData | null;
@@ -78,6 +79,11 @@ export function usePhysicalEffort(): UsePhysicalEffortResult {
     }
   }, []);
 
+  const refresh = useCallback(async () => {
+    HealthKitService.clearCache();
+    await fetchData();
+  }, [fetchData]);
+
   useEffect(() => {
     fetchData();
   }, [fetchData]);
@@ -87,7 +93,7 @@ export function usePhysicalEffort(): UsePhysicalEffortResult {
     activitySummary,
     isLoading,
     error,
-    refresh: fetchData,
+    refresh,
   };
 }
 
