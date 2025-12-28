@@ -168,8 +168,35 @@ class HealthKitService {
   private readonly HISTORICAL_CACHE_TTL = 300000;  // 5 minutes
   private readonly MAX_CACHE_SIZE = 50;
 
+  // Per-day sedentary cache (much smaller than raw samples)
+  // Key: local date string "YYYY-MM-DD", Value: hourly breakdown + timestamp
+  // NOTE: No TTL needed - historical days are immutable once complete
+  private sedentaryCache = new Map<string, { hourly: number[], total: number, timestamp: number }>();
+
   private normalizeDateForKey(date: Date): string {
     return date.toISOString().split('T')[0];
+  }
+
+  // Helper to get local date string (YYYY-MM-DD) for sedentary cache keys
+  private getLocalDateKey(date: Date): string {
+    const year = date.getFullYear();
+    const month = (date.getMonth() + 1).toString().padStart(2, '0');
+    const day = date.getDate().toString().padStart(2, '0');
+    return `${year}-${month}-${day}`;
+  }
+
+  // Helper to normalize date to local midnight (start of day)
+  private normalizeToLocalMidnight(date: Date): Date {
+    const normalized = new Date(date);
+    normalized.setHours(0, 0, 0, 0);
+    return normalized;
+  }
+
+  // Helper to normalize date to end of local day (23:59:59.999)
+  private normalizeToEndOfDay(date: Date): Date {
+    const normalized = new Date(date);
+    normalized.setHours(23, 59, 59, 999);
+    return normalized;
   }
 
   private getCacheKey(type: string, startDate: Date, endDate: Date): string {
@@ -198,8 +225,9 @@ class HealthKitService {
   }
 
   clearCache(): void {
-    console.log('[HealthKit] Clearing request cache');
+    console.log('[HealthKit] Clearing all caches');
     this.requestCache.clear();
+    this.sedentaryCache.clear();
   }
 
   constructor() {
@@ -1400,6 +1428,230 @@ class HealthKitService {
         resolve(results);
       });
     });
+  }
+
+  // ============================================================================
+  // Sedentary Hours Caching
+  // ============================================================================
+
+  /**
+   * Get sedentary hours for a date range with caching.
+   * Returns Map<dateKey, {hourly: number[16], total: number}>
+   * Uses sedentaryCache for historical days, always recomputes today.
+   */
+  async getSedentaryHoursForRange(startDate: Date, endDate: Date): Promise<Map<string, {hourly: number[], total: number}>> {
+    // NO deduplication - each range is independent
+    // First load: both 30d and 90d hit HealthKit (different cache keys)
+    // Subsequent loads: sedentaryCache short-circuits
+    
+    // 1. Normalize dates to local midnight (prevents off-by-one from time components)
+    const normalizedStart = this.normalizeToLocalMidnight(startDate);
+    const normalizedEnd = this.normalizeToLocalMidnight(endDate);
+    
+    // 2. Guard against inverted range (upstream date math error)
+    //    IMPORTANT: This guard runs BEFORE any HealthKit fetch or cache population
+    if (normalizedStart > normalizedEnd) {
+      console.warn('[HealthKit] getSedentaryHoursForRange: startDate > endDate, returning empty');
+      return new Map();
+    }
+    
+    const todayKey = this.getLocalDateKey(new Date());
+    const result = new Map<string, {hourly: number[], total: number}>();
+    const uncachedDays: string[] = [];
+    
+    // 3. Check sedentaryCache for each day in range
+    for (let d = new Date(normalizedStart); d <= normalizedEnd; d.setDate(d.getDate() + 1)) {
+      const key = this.getLocalDateKey(d);
+      
+      if (key === todayKey) {
+        // Today is never cached - will compute fresh below
+        uncachedDays.push(key);
+        continue;
+      }
+      
+      const cached = this.sedentaryCache.get(key);
+      if (cached) {
+        // Cache HIT - use cached value
+        result.set(key, { hourly: cached.hourly, total: cached.total });
+      } else {
+        // Cache MISS - need to compute
+        uncachedDays.push(key);
+      }
+    }
+    
+    // 4. SHORT-CIRCUIT: If all days cached, return without HealthKit fetch
+    if (uncachedDays.length === 0) {
+      console.log('[HealthKit] Sedentary cache HIT - all days cached');
+      return result;
+    }
+    
+    console.log(`[HealthKit] Sedentary cache MISS - ${uncachedDays.length} days to compute`);
+    
+    // 5. Fetch raw samples for the FULL range WITH NORMALIZED BOUNDS
+    //    IMPORTANT: Use normalized dates to ensure complete day coverage
+    //    Otherwise, if endDate is mid-day, samples for last day would be incomplete
+    const fetchStart = normalizedStart;  // Already normalized above
+    const fetchEnd = this.normalizeToEndOfDay(endDate);
+    const rawSamples = await this.getStepSamples(fetchStart, fetchEnd);
+    
+    // 6. Compute sedentary hours per day (auto-detects today for partial-day logic)
+    const computed = this.computeSedentaryFromSamples(rawSamples);
+    
+    // 7. Cache results and merge into result Map
+    computed.forEach((value, dateKey) => {
+      // Only cache historical days (not today)
+      if (dateKey !== todayKey) {
+        this.sedentaryCache.set(dateKey, { ...value, timestamp: Date.now() });
+      }
+      result.set(dateKey, value);
+    });
+    
+    return result;
+  }
+
+  /**
+   * Get sedentary hours for a single day.
+   * Returns {hourly: number[16], total: number} or null if no data.
+   * For today: only counts completed waking hours in total.
+   */
+  async getSedentaryHoursForDay(date: Date): Promise<{hourly: number[], total: number} | null> {
+    const WAKING_START = 6;  // 6 AM
+    
+    const dateKey = this.getLocalDateKey(date);
+    const todayKey = this.getLocalDateKey(new Date());
+    const isToday = dateKey === todayKey;
+    
+    // For TODAY: Check if before waking hours (preserve existing null behavior)
+    if (isToday) {
+      const currentHour = new Date().getHours();
+      if (currentHour < WAKING_START) {
+        // Before 6 AM - no waking hours yet, return null
+        console.log('[HealthKit] getSedentaryHoursForDay: before 6am, returning null');
+        return null;
+      }
+    }
+    
+    // For HISTORICAL: check cache first
+    if (!isToday) {
+      const cached = this.sedentaryCache.get(dateKey);
+      if (cached) {
+        return { hourly: cached.hourly, total: cached.total };
+      }
+    }
+    
+    // Fetch raw samples for this day (normalized to full day)
+    const dayStart = this.normalizeToLocalMidnight(date);
+    const dayEnd = this.normalizeToEndOfDay(date);
+    
+    const rawSamples = await this.getStepSamples(dayStart, dayEnd);
+    if (!rawSamples || rawSamples.length === 0) {
+      return null;
+    }
+    
+    // Compute sedentary hours (auto-detects today for partial-day logic)
+    const computed = this.computeSedentaryFromSamples(rawSamples);
+    const dayResult = computed.get(dateKey);
+    
+    if (!dayResult) return null;
+    
+    // Cache historical days only (not today)
+    if (!isToday) {
+      this.sedentaryCache.set(dateKey, { ...dayResult, timestamp: Date.now() });
+    }
+    
+    return dayResult;
+    
+    // Example at noon (hour 12): 6 COMPLETED hours (6-11), current hour 12 not counted
+    //   hourly=[1,0,1,1,0,0, 0,0,0,0,0,0,0,0,0,0], total=3 (only hours 6-11 summed)
+    //          ^--hours 6-11--^ ^--hours 12-21 (not yet)--^
+  }
+
+  /**
+   * Compute sedentary hours from raw step samples.
+   * Returns Map<dateKey, {hourly: number[16], total: number}>
+   * Auto-detects today for partial-day total calculation.
+   */
+  private computeSedentaryFromSamples(
+    samples: any[]
+  ): Map<string, {hourly: number[], total: number}> {
+    const SEDENTARY_THRESHOLD = 250;
+    const WAKING_START = 6;   // 6 AM
+    const WAKING_END = 22;    // 10 PM (exclusive)
+    // Array indices 0-15 map to hours 6-21 (16 values total)
+    
+    // IMPORTANT: Capture single timestamp to avoid midnight boundary race
+    // If we called new Date() twice, date could flip between calls
+    const now = new Date();
+    const todayKey = this.getLocalDateKey(now);
+    const currentHour = now.getHours();
+    
+    const result = new Map<string, {hourly: number[], total: number}>();
+    
+    if (!samples || samples.length === 0) {
+      return result;
+    }
+    
+    // Step 1: Get all unique dates from samples (LOCAL time)
+    const dates = new Set<string>();
+    samples.forEach(sample => {
+      const dateStr = sample.start || sample.startDate;
+      if (dateStr) {
+        dates.add(this.getLocalDateKey(new Date(dateStr)));
+      }
+    });
+    
+    // Step 2: Initialize hourly steps for each date (hours 6-21)
+    const hourlySteps = new Map<string, number>();
+    dates.forEach(date => {
+      for (let hour = WAKING_START; hour < WAKING_END; hour++) {
+        const hourKey = `${date}-${hour.toString().padStart(2, '0')}`;
+        hourlySteps.set(hourKey, 0);
+      }
+    });
+    
+    // Step 3: Add steps from samples (LOCAL time, assign to start hour)
+    samples.forEach(sample => {
+      const dateStr = sample.start || sample.startDate;
+      if (!dateStr) return;
+      
+      const start = new Date(dateStr);
+      const dateKey = this.getLocalDateKey(start);
+      const hour = start.getHours(); // Local hour
+      
+      // Only count waking hours
+      if (hour >= WAKING_START && hour < WAKING_END) {
+        const hourKey = `${dateKey}-${hour.toString().padStart(2, '0')}`;
+        const stepCount = sample.quantity ?? sample.value ?? 0;
+        hourlySteps.set(hourKey, (hourlySteps.get(hourKey) || 0) + stepCount);
+      }
+    });
+    
+    // Step 4: Build hourly sedentary arrays per day
+    // Array of 16 values (hours 6-21), 1 = sedentary, 0 = active
+    dates.forEach(dateKey => {
+      const hourlyFlags: number[] = [];
+      for (let hour = WAKING_START; hour < WAKING_END; hour++) {
+        const hourKeyStr = `${dateKey}-${hour.toString().padStart(2, '0')}`;
+        const steps = hourlySteps.get(hourKeyStr) || 0;
+        hourlyFlags.push(steps < SEDENTARY_THRESHOLD ? 1 : 0);
+      }
+      
+      // Calculate total - AUTO-DETECT partial day for today
+      let total: number;
+      if (dateKey === todayKey) {
+        // Today: sum only COMPLETED hours (0 to currentHour-WAKING_START-1)
+        // Example at hour 12: sum indices 0-5 (hours 6-11), skip indices 6-15
+        const completedHours = Math.max(0, Math.min(currentHour - WAKING_START, 16));
+        total = hourlyFlags.slice(0, completedHours).reduce((a, b) => a + b, 0);
+      } else {
+        // Historical day: sum ALL 16 hourly values
+        total = hourlyFlags.reduce((a, b) => a + b, 0);
+      }
+      
+      result.set(dateKey, { hourly: hourlyFlags, total });
+    });
+    
+    return result;
   }
 
   // ============================================================================

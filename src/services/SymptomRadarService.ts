@@ -676,65 +676,23 @@ export class SymptomRadarService {
   }
 
   /**
-   * Calculate today's sedentary hours using proper hourly step counting.
+   * Calculate today's sedentary hours using cached getSedentaryHoursForDay().
    * Only counts completed waking hours (6 AM to current hour, capped at 10 PM).
    * This matches how baseline is calculated for fair partial-day comparison.
    */
   private static async calculateTodayInactivity(): Promise<number | null> {
-    const SEDENTARY_THRESHOLD = 250;
-    const WAKING_START = 6;
-    const WAKING_END = 22; // 10 PM (exclusive - we count hours 6-21)
-    
-    const currentHour = new Date().getHours();
-    const lastCompleteHour = Math.min(currentHour, WAKING_END); // Cap at 10 PM
-    const wakingHoursElapsed = Math.max(0, lastCompleteHour - WAKING_START);
-    
-    // Before 6 AM or no complete waking hours yet
-    if (wakingHoursElapsed === 0) {
-      console.log(`    🚶 [SymptomRadar] Inactivity: no waking hours yet (currentHour=${currentHour})`);
-      return null;
-    }
-    
     try {
-      // Fetch today's step samples
-      const todayStart = new Date();
-      todayStart.setHours(0, 0, 0, 0);
-      const stepSamples = await this.healthKit.getStepSamples(todayStart, new Date());
+      // Use new cached method - returns {hourly, total} or null
+      const sedentaryData = await this.healthKit.getSedentaryHoursForDay(new Date());
       
-      if (!stepSamples || stepSamples.length === 0) {
-        console.log('    🚶 [SymptomRadar] Inactivity: no step samples for today');
+      if (!sedentaryData) {
+        console.log('    🚶 [SymptomRadar] Inactivity: no data (before 6am or no samples)');
         return null;
       }
       
-      // Bucket by hour and count sedentary hours (only completed hours, capped at 10 PM)
-      const hourlySteps = new Map<number, number>();
-      for (let h = WAKING_START; h < lastCompleteHour; h++) {
-        hourlySteps.set(h, 0);
-      }
-      
-      stepSamples.forEach((sample: any) => {
-        const dateStr = sample.start || sample.startDate;
-        if (!dateStr) return;
-        
-        const sampleDate = new Date(dateStr);
-        const sampleHour = sampleDate.getHours();
-        
-        // Only count waking hours up to last complete hour
-        if (sampleHour >= WAKING_START && sampleHour < lastCompleteHour) {
-          const current = hourlySteps.get(sampleHour) || 0;
-          const stepCount = sample.quantity ?? sample.value ?? 0;
-          hourlySteps.set(sampleHour, current + stepCount);
-        }
-      });
-      
-      // Count sedentary hours
-      let sedentaryCount = 0;
-      hourlySteps.forEach((steps) => {
-        if (steps < SEDENTARY_THRESHOLD) sedentaryCount++;
-      });
-      
-      console.log(`    🚶 [SymptomRadar] Inactivity: ${sedentaryCount} sedentary hours (of ${wakingHoursElapsed} elapsed, ${stepSamples.length} samples)`);
-      return sedentaryCount;
+      // Extract just the total (preserves existing return type)
+      console.log(`    🚶 [SymptomRadar] Inactivity: ${sedentaryData.total} sedentary hours (cached)`);
+      return sedentaryData.total;
     } catch (error) {
       console.error('    ❌ [SymptomRadar] Error calculating today inactivity:', error);
       return null;
