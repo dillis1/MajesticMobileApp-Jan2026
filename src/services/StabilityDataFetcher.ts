@@ -110,13 +110,14 @@ export class StabilityDataFetcher {
       const targetDays = daysDiff + 5; // Buffer for quality filtering
       
       // Fetch all required data types in parallel
-      const [hrvData, rhrData, sleepData, wristTempData, rrData, stepData] = await Promise.all([
+      // Note: sedentaryByDay uses new cached method instead of fetchStepData + calculateSedentaryHoursPerDay
+      const [hrvData, rhrData, sleepData, wristTempData, rrData, sedentaryByDay] = await Promise.all([
         this.fetchHRVData(startDate, endDate),
         this.fetchRHRData(startDate, endDate),
         this.fetchSleepData(startDate, endDate, targetDays),
         this.fetchWristTemperatureData(startDate, endDate),
         this.fetchRespiratoryRateData(startDate, endDate),
-        this.fetchStepData(startDate, endDate),
+        this.healthKit.getSedentaryHoursForRange(startDate, endDate),
       ]);
 
       // Diagnostic logging for sleep data
@@ -284,10 +285,8 @@ export class StabilityDataFetcher {
         night.respiratoryRate = sample.value;
       });
 
-      // Calculate sedentary hours from step samples (now returns hourly arrays)
-      console.log(`📊 [StabilityDataFetcher] Step samples fetched: ${stepData.length}`);
-      const sedentaryByDay = this.calculateSedentaryHoursPerDay(stepData);
-      console.log(`📊 [StabilityDataFetcher] Sedentary hours calculated for ${sedentaryByDay.size} days`);
+      // Sedentary hours now come from cached getSedentaryHoursForRange() 
+      console.log(`📊 [StabilityDataFetcher] Sedentary hours fetched for ${sedentaryByDay.size} days (cached)`);
 
       sedentaryByDay.forEach((sedentaryData, date) => {
         if (!nightsMap.has(date)) {
@@ -600,110 +599,9 @@ export class StabilityDataFetcher {
     }
   }
 
-  /**
-   * Fetch step samples from HealthKit for sedentary hours calculation
-   */
-  private static async fetchStepData(startDate: Date, endDate: Date): Promise<any[]> {
-    try {
-      return await this.healthKit.getStepSamples(startDate, endDate);
-    } catch (error) {
-      console.error('Error fetching step data:', error);
-      return [];
-    }
-  }
-
-  /**
-   * Calculate sedentary hours per day from raw step samples.
-   * Sedentary hour = waking hour (6 AM - 10 PM) with < 250 steps.
-   * Uses LOCAL time for date/hour calculations.
-   */
-  /**
-   * Calculate sedentary hours per day from raw step samples.
-   * Returns hourly breakdown array (16 values for hours 6-22) per day.
-   * 1 = sedentary (< 250 steps), 0 = active
-   */
-  private static calculateSedentaryHoursPerDay(stepSamples: any[]): Map<string, { hourly: number[]; total: number }> {
-    const SEDENTARY_THRESHOLD = 250;
-    const WAKING_START_HOUR = 6;  // 6 AM local
-    const WAKING_END_HOUR = 22;   // 10 PM local
-    
-    // Helper to get local date string (YYYY-MM-DD)
-    const getLocalDateKey = (date: Date): string => {
-      const year = date.getFullYear();
-      const month = (date.getMonth() + 1).toString().padStart(2, '0');
-      const day = date.getDate().toString().padStart(2, '0');
-      return `${year}-${month}-${day}`;
-    };
-    
-    // Step 1: Get all unique dates from samples (LOCAL time)
-    // Note: HealthKit returns 'start'/'end' and 'quantity', not 'startDate'/'value'
-    const dates = new Set<string>();
-    stepSamples.forEach(sample => {
-      const dateStr = sample.start || sample.startDate; // Handle both formats
-      if (dateStr) {
-        dates.add(getLocalDateKey(new Date(dateStr)));
-      }
-    });
-    
-    // Diagnostic: log unique dates found in step samples
-    console.log(`[StabilityDataFetcher] 🚶 Step sample dates: ${dates.size} unique days`);
-    if (stepSamples.length > 0) {
-      console.log(`[StabilityDataFetcher] 🚶 First sample:`, JSON.stringify(stepSamples[0]));
-      const sortedDates = Array.from(dates).sort();
-      console.log(`[StabilityDataFetcher] 🚶 Date range: ${sortedDates[0]} to ${sortedDates[sortedDates.length - 1]}`);
-    }
-    
-    // Step 2: Initialize all waking hours to 0 for each date
-    const hourlySteps = new Map<string, number>();
-    dates.forEach(date => {
-      for (let hour = WAKING_START_HOUR; hour < WAKING_END_HOUR; hour++) {
-        const hourKey = `${date}-${hour.toString().padStart(2, '0')}`;
-        hourlySteps.set(hourKey, 0);
-      }
-    });
-    
-    // Step 3: Add steps from samples (LOCAL time, assign to start hour)
-    // Note: HealthKit returns 'start' and 'quantity', not 'startDate' and 'value'
-    stepSamples.forEach(sample => {
-      const dateStr = sample.start || sample.startDate;
-      if (!dateStr) return;
-      
-      const start = new Date(dateStr);
-      const dateKey = getLocalDateKey(start);
-      const hour = start.getHours(); // Local hour
-      
-      // Only count waking hours
-      if (hour >= WAKING_START_HOUR && hour < WAKING_END_HOUR) {
-        const hourKey = `${dateKey}-${hour.toString().padStart(2, '0')}`;
-        const stepCount = sample.quantity ?? sample.value ?? 0;
-        hourlySteps.set(hourKey, (hourlySteps.get(hourKey) || 0) + stepCount);
-      }
-    });
-    
-    // Step 4: Build hourly sedentary arrays per day
-    // Array of 16 values (hours 6-21), 1 = sedentary, 0 = active
-    const dailySedentary = new Map<string, { hourly: number[]; total: number }>();
-    
-    dates.forEach(date => {
-      const hourlyFlags: number[] = [];
-      for (let hour = WAKING_START_HOUR; hour < WAKING_END_HOUR; hour++) {
-        const hourKey = `${date}-${hour.toString().padStart(2, '0')}`;
-        const steps = hourlySteps.get(hourKey) || 0;
-        hourlyFlags.push(steps < SEDENTARY_THRESHOLD ? 1 : 0);
-      }
-      const total = hourlyFlags.reduce((a, b) => a + b, 0);
-      dailySedentary.set(date, { hourly: hourlyFlags, total });
-    });
-    
-    // Initialize dates with empty arrays (fully active days - shouldn't happen but safety)
-    dates.forEach(date => {
-      if (!dailySedentary.has(date)) {
-        dailySedentary.set(date, { hourly: new Array(16).fill(0), total: 0 });
-      }
-    });
-    
-    return dailySedentary;
-  }
+  // NOTE: fetchStepData() and calculateSedentaryHoursPerDay() have been moved to
+  // HealthKitBridge.getSedentaryHoursForRange() for caching optimization.
+  // See sedentary hours caching plan v3 for details.
 
   /**
    * Calculate sleep metrics from aggregated HealthKit sleep samples for a night
