@@ -94,12 +94,6 @@ export function MajesticAgeScoreCardV1_2({
     return Colors.neutral;
   };
 
-  const getPaceColor = () => {
-    if (pace < -0.05) return Colors.positive;
-    if (pace > 0.05) return Colors.negative;
-    return Colors.neutral;
-  };
-
   // Get pace level label
   const getPaceLabel = () => {
     if (Math.abs(pace) < 0.05) return 'Normal';
@@ -132,15 +126,12 @@ export function MajesticAgeScoreCardV1_2({
 
       {/* Status Label */}
       <Text style={[styles.statusLabel, { color: getDeltaColor() }]}>
-        {Math.abs(delta).toFixed(1)}y {delta < 0 ? 'younger' : 'older'} than chrono
+        {Math.abs(delta).toFixed(1)} years {delta < 0 ? 'younger' : 'older'} than chronological age
       </Text>
 
       {/* Pace Row */}
       <Text style={styles.paceRow}>
-        Pace:{' '}
-        <Text style={{ color: getPaceColor() }}>{paceMultiplier.toFixed(2)}×</Text>
-        {' • '}
-        <Text style={{ color: getPaceColor() }}>{getPaceLabel()}</Text>
+        Pace: {paceMultiplier.toFixed(2)}× • {getPaceLabel()}
       </Text>
 
       {/* Footer */}
