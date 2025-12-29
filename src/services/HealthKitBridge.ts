@@ -986,6 +986,88 @@ class HealthKitService {
     });
   }
 
+  /**
+   * Get lean body mass samples from HealthKit
+   * Returns mass in kg
+   */
+  async getLeanBodyMassSamples(
+    options: HealthKitDateRange,
+    callback: HealthKitSamplesCallback
+  ): Promise<void> {
+    if (!this.healthKit) {
+      callback('HealthKit not available', []);
+      return;
+    }
+
+    // Use getSamples with type identifier
+    const samplesOptions = {
+      ...options,
+      type: 'LeanBodyMass',
+    };
+
+    if (this.healthKit.getSamples) {
+      this.healthKit.getSamples(samplesOptions, (error: string, results: any[]) => {
+        if (error) {
+          callback(error, []);
+        } else {
+          const samples: HealthKitSample[] = (results || []).map((sample: any) => ({
+            value: typeof sample.value === 'number' ? sample.value : parseFloat(sample.value) || 0,
+            startDate: sample.startDate,
+            endDate: sample.endDate,
+            valueType: 'HKQuantityTypeIdentifierLeanBodyMass',
+          }));
+          callback('', samples);
+        }
+      });
+    } else {
+      callback('getSamples not available', []);
+    }
+  }
+
+  /**
+   * Get body fat percentage samples from HealthKit
+   * Returns percentage as decimal (0.0-1.0) or percentage (0-100) depending on source
+   */
+  async getBodyFatPercentageSamples(
+    options: HealthKitDateRange,
+    callback: HealthKitSamplesCallback
+  ): Promise<void> {
+    if (!this.healthKit) {
+      callback('HealthKit not available', []);
+      return;
+    }
+
+    const samplesOptions = {
+      ...options,
+      type: 'BodyFatPercentage',
+    };
+
+    if (this.healthKit.getSamples) {
+      this.healthKit.getSamples(samplesOptions, (error: string, results: any[]) => {
+        if (error) {
+          callback(error, []);
+        } else {
+          const samples: HealthKitSample[] = (results || []).map((sample: any) => {
+            let value = typeof sample.value === 'number' ? sample.value : parseFloat(sample.value) || 0;
+            // Normalize to percentage (0-100) if returned as decimal
+            if (value > 0 && value <= 1) {
+              value = value * 100;
+            }
+            return {
+              value,
+              startDate: sample.startDate,
+              endDate: sample.endDate,
+              valueType: 'HKQuantityTypeIdentifierBodyFatPercentage',
+            };
+          });
+          callback('', samples);
+        }
+      });
+    } else {
+      callback('getSamples not available', []);
+    }
+  }
+
   // ============================================================================
   // Temperature
   // ============================================================================
@@ -1659,6 +1741,13 @@ class HealthKitService {
   // ============================================================================
 
   async getVO2MaxSamples(days: number = DEFAULT_DATE_RANGES.DAYS_90): Promise<HealthKitSample[]> {
+    // Ensure HealthKit is initialized before making the request
+    const { HEALTH_PERMISSIONS } = require('../constants/healthConstants');
+    if (!this.isInitialized) {
+      await this.initialize(HEALTH_PERMISSIONS);
+      await new Promise<void>(resolve => setTimeout(resolve, 500));
+    }
+
     const dateRange = this.createDateRange(days);
     const key = this.getCacheKey('vo2max', new Date(dateRange.startDate), new Date(dateRange.endDate));
     

@@ -6,17 +6,19 @@
  */
 
 import React, { memo } from 'react';
-import { View, Text, StyleSheet } from 'react-native';
+import { View, Text, StyleSheet, ViewStyle } from 'react-native';
 import { SignalInterpretation } from '../../types/signalInterpretation';
 
 interface InterpretationBlockProps {
   interpretation: SignalInterpretation;
   accentColor?: string;
+  containerStyle?: ViewStyle;
 }
 
 const InterpretationBlock: React.FC<InterpretationBlockProps> = memo(({
   interpretation,
   accentColor = '#4A90D9', // Kept for backward compatibility (no-op)
+  containerStyle,
 }) => {
   const { headline, body, primaryDriver, guidance, dataStatus } = interpretation;
   
@@ -24,7 +26,7 @@ const InterpretationBlock: React.FC<InterpretationBlockProps> = memo(({
   const isMuted = dataStatus === 'collecting' || dataStatus === 'provisional';
   
   return (
-    <View style={[styles.container, isMuted && styles.containerMuted]}>
+    <View style={[styles.container, isMuted && styles.containerMuted, containerStyle]}>
       {/* Headline */}
       <Text style={[styles.headline, isMuted && styles.textMuted]}>
         {headline}

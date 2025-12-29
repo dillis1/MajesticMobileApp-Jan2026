@@ -83,6 +83,7 @@ export const DRIVER_FALLBACKS: Record<SignalId, string> = {
   stability: 'Stability patterns emerging...',
   symptomRadar: 'Symptom analysis in progress...',
   fitness: 'Fitness data building...',
+  majesticAge: 'Analyzing health contributors...',
 };
 
 // ============================================================================

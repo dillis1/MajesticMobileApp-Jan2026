@@ -2,8 +2,8 @@
  * Symptom Radar Details Screen v1.4
  *
  * Detailed view of the Symptom Radar calculation with all sections:
- * 1. Interpretation Block (TOP)
- * 2. Score Visualization (when active/provisional)
+ * 1. Score Visualization (when active/provisional)
+ * 2. Interpretation Block (below score)
  * 3. Contributing Factors
  * 4. Input Data
  * 5. Calculation Breakdown
@@ -187,20 +187,7 @@ const SymptomRadarDetailsScreen: React.FC<SymptomRadarDetailsScreenProps> = ({
         </View>
 
         <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
-          {/* Section 1: Interpretation Block (TOP - ABSOLUTE) */}
-          {signalInterpretation ? (
-            <InterpretationBlock
-              interpretation={signalInterpretation}
-              accentColor={getRadarScoreColor(radarData.radarLevel)}
-            />
-          ) : (
-            <View style={styles.interpretationSection}>
-              <Text style={styles.interpretationTitle}>{interpretation.title}</Text>
-              <Text style={styles.interpretationText}>{interpretation.text}</Text>
-            </View>
-          )}
-
-          {/* Section 2A: Score Visualization (only for active/provisional) */}
+          {/* Section 1: Score Visualization (only for active/provisional) */}
           {showScore && (
             <View style={styles.scoreSection}>
               <View style={styles.scoreRingContainer}>
@@ -251,7 +238,20 @@ const SymptomRadarDetailsScreen: React.FC<SymptomRadarDetailsScreenProps> = ({
             </View>
           )}
 
-          {/* Section 2B: Contributing Factors */}
+          {/* Section 2: Interpretation Block (below score) */}
+          {signalInterpretation ? (
+            <InterpretationBlock
+              interpretation={signalInterpretation}
+              accentColor={getRadarScoreColor(radarData.radarLevel)}
+            />
+          ) : (
+            <View style={styles.interpretationSection}>
+              <Text style={styles.interpretationTitle}>{interpretation.title}</Text>
+              <Text style={styles.interpretationText}>{interpretation.text}</Text>
+            </View>
+          )}
+
+          {/* Section 3: Contributing Factors */}
           <View style={styles.section}>
             <Text style={styles.sectionTitle}>Contributing Factors</Text>
             <ListSection>

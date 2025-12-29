@@ -1025,3 +1025,94 @@ export async function getFitnessInterpretation(
   };
 }
 
+// ============================================================================
+// MAJESTIC AGE INTERPRETATION
+// ============================================================================
+
+export type MajesticAgeBucket = 'reversing' | 'slowing' | 'balanced' | 'elevated' | 'accelerated';
+
+interface MajesticAgeInterpretationInput {
+  majesticAge: number;
+  chronoAge: number;
+  delta: number;                // majesticAge - chronoAge
+  pace: number;                 // raw pace value
+  paceLabel: string;            // 'Normal', 'Slowing', 'Reversing', 'Elevated', 'Accelerated'
+  isProvisional: boolean;
+  bestContributor?: { label: string; ageImpactYears: number };
+  worstContributor?: { label: string; ageImpactYears: number };
+}
+
+const MAJESTIC_AGE_TEMPLATES: Record<string, { headline: string; guidance: string }> = {
+  Reversing: { 
+    headline: 'Reversing Aging', 
+    guidance: 'Excellent trajectory — your recent behaviors are actively reducing biological age.' 
+  },
+  Slowing: { 
+    headline: 'Slowing Aging', 
+    guidance: 'Good progress — your habits are slowing the aging process.' 
+  },
+  Normal: { 
+    headline: 'Balanced Pace', 
+    guidance: 'Stable and healthy rhythm — consistent recovery keeps this steady.' 
+  },
+  Elevated: { 
+    headline: 'Elevated Pace', 
+    guidance: 'Consider focusing on recovery and sleep consistency.' 
+  },
+  Accelerated: { 
+    headline: 'Accelerated Pace', 
+    guidance: 'Your recent patterns may be adding strain — prioritize recovery.' 
+  },
+};
+
+export async function getMajesticAgeInterpretation(
+  input: MajesticAgeInterpretationInput
+): Promise<SignalInterpretation> {
+  const { 
+    majesticAge, delta, pace, paceLabel, 
+    isProvisional, bestContributor, worstContributor 
+  } = input;
+  
+  const dataStatus: DataStatus = isProvisional ? 'provisional' : 'active';
+  const template = MAJESTIC_AGE_TEMPLATES[paceLabel] || MAJESTIC_AGE_TEMPLATES.Normal;
+  
+  // Build primary driver from best contributor
+  let primaryDriver = 'Your health behaviors are shaping your biological age.';
+  if (bestContributor && bestContributor.ageImpactYears < 0) {
+    primaryDriver = `Your strongest contributor is ${bestContributor.label} (${bestContributor.ageImpactYears.toFixed(1)}y).`;
+  }
+  
+  // Build body text
+  const direction = delta < 0 ? 'younger' : 'older';
+  let body = `You're aging ${Math.abs(delta).toFixed(1)} years ${direction} than your chronological age. `;
+  
+  if (pace < -0.1) {
+    body += `Your recent behaviors are actively slowing aging.`;
+  } else if (pace > 0.1) {
+    body += `Recent patterns suggest room for improvement.`;
+  } else {
+    body += `Your pace is stable and balanced.`;
+  }
+  
+  if (isProvisional) {
+    body += ` ${PROVISIONAL_DISCLAIMER}`;
+  }
+  
+  // Build guidance from worst contributor
+  let guidance = template.guidance;
+  if (worstContributor && worstContributor.ageImpactYears > 0.5) {
+    guidance = `Consider improving ${worstContributor.label} (+${worstContributor.ageImpactYears.toFixed(1)}y impact).`;
+  }
+  
+  return {
+    signalId: 'majesticAge',
+    score: majesticAge,
+    bucket: paceLabel.toLowerCase(),
+    dataStatus,
+    primaryDriver,
+    headline: template.headline,
+    body,
+    guidance,
+  };
+}
+
