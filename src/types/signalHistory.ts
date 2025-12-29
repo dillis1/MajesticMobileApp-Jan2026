@@ -13,7 +13,8 @@ export type SignalId =
   | 'trainingLoad'
   | 'stability'
   | 'symptomRadar'
-  | 'fitness';
+  | 'fitness'
+  | 'majesticAge';
 
 /**
  * Single day's score entry

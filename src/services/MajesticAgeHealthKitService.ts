@@ -1,6 +1,7 @@
 // Majestic Age HealthKit Data Collection Service
 // Implements the specific HealthKit identifiers and fallbacks for Majestic Age calculations
 
+import { Platform } from 'react-native';
 import HealthKitService from './HealthKitBridge';
 import { 
   MajesticNightData, 
@@ -185,6 +186,7 @@ export class MajesticAgeHealthKitService {
       const restingHR = await this.getRestingHeartRate(startDate, endDate);
       
       if (restingHR > 0) {
+        console.log(`[MajesticAge] RHR via RestingHeartRate: ${restingHR} bpm`);
         return {
           value: restingHR,
           isValid: true,
@@ -193,6 +195,7 @@ export class MajesticAgeHealthKitService {
       } else {
         // Fallback: 5th percentile of sleep HR
         const sleepHRPercentile = await this.getSleepHRPercentile(startDate, endDate, 5);
+        console.log(`[MajesticAge] RHR via sleep HR percentile fallback: ${sleepHRPercentile} bpm`);
         
         return {
           value: sleepHRPercentile,
@@ -201,6 +204,7 @@ export class MajesticAgeHealthKitService {
         };
       }
     } catch (error) {
+      console.warn('[MajesticAge] RHR collection failed:', error);
       return {
         value: 0,
         isValid: false,
@@ -434,11 +438,52 @@ export class MajesticAgeHealthKitService {
   
   /**
    * Get Resting Heart Rate
+   * Uses existing HealthKitService.getRestingHeartRateSamples() method
    */
   private async getRestingHeartRate(startDate: Date, endDate: Date): Promise<number> {
-    // This would need to be implemented in the HealthKit bridge
-    // For now, return 0 to trigger fallback
-    return 0;
+    // NO auto-init here - already done once in collectHistoricalData()
+    
+    return new Promise((resolve) => {
+      const options = {
+        startDate: startDate.toISOString(),
+        endDate: endDate.toISOString(),
+      };
+      
+      HealthKitService.getRestingHeartRateSamples(options, (error: string, results: any[]) => {
+        if (error || !results || results.length === 0) {
+          console.log('[MajesticAge] No RestingHeartRate samples for date range');
+          resolve(0);  // Triggers fallback to getSleepHRPercentile()
+          return;
+        }
+        
+        // SAFEGUARD 1: Filter out samples with invalid timestamps
+        const validSamples = results.filter(s => {
+          const dateStr = s.endDate || s.startDate;
+          if (!dateStr) return false;
+          const date = new Date(dateStr);
+          return !isNaN(date.getTime());
+        });
+        
+        if (validSamples.length === 0) {
+          console.log('[MajesticAge] No valid RHR samples after filtering');
+          resolve(0);
+          return;
+        }
+        
+        // SAFEGUARD 2: Sort by date to get actual most recent (copy to avoid mutation)
+        const sorted = [...validSamples].sort((a, b) => 
+          new Date(b.endDate || b.startDate).getTime() - 
+          new Date(a.endDate || a.startDate).getTime()
+        );
+        const latestRHR = sorted[0];
+        
+        // SAFEGUARD 3: Explicit number conversion (value can be string | number)
+        const rhrValue = Number(latestRHR?.value) || 0;
+        
+        console.log(`[MajesticAge] RestingHeartRate: ${rhrValue} bpm from ${validSamples.length} samples`);
+        resolve(rhrValue);
+      });
+    });
   }
   
   /**
@@ -596,6 +641,24 @@ export class MajesticAgeHealthKitService {
    * Only collects real HealthKit data - no sample data fallback
    */
   async collectHistoricalData(days: number = 90): Promise<MajesticNightData[]> {
+    // SAFEGUARD 1: Platform check - HealthKit only on iOS
+    if (Platform.OS !== 'ios') {
+      console.log('[MajesticAge] HealthKit only available on iOS');
+      return [];
+    }
+    
+    // SAFEGUARD 2: Auto-init ONCE before loop (not per-day)
+    // initialize() doesn't early-return, so calling it 90x = 90 native calls
+    const { HEALTH_PERMISSIONS } = require('../constants/healthConstants');
+    try {
+      await HealthKitService.initialize(HEALTH_PERMISSIONS);
+      console.log('[MajesticAge] HealthKit initialized');
+    } catch (e) {
+      console.log('[MajesticAge] HealthKit initialization failed:', e);
+      return [];
+    }
+    
+    console.log(`[MajesticAge] Starting data collection for ${days} days`);
     const nights: MajesticNightData[] = [];
     
     for (let i = 0; i < days; i++) {
@@ -625,9 +688,14 @@ export class MajesticAgeHealthKitService {
         // Add small delay to avoid overwhelming the system
         await new Promise(resolve => setTimeout(resolve, 50));
       } catch (error) {
+        console.warn(`[MajesticAge] Failed to collect data for ${dateStr}:`, error);
         // Skip nights where data collection fails - only use real data
       }
     }
+    
+    // Add logging before return
+    const validCount = nights.filter(n => n.isValid).length;
+    console.log(`[MajesticAge] Collection complete: ${validCount}/${nights.length} valid nights`);
     
     return nights.reverse(); // Return in chronological order
   }

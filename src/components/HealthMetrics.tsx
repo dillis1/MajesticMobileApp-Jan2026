@@ -51,6 +51,9 @@ import { StressServiceV1_4, StressV1_4State } from '../services/StressServiceV1_
 import { usePhysicalEffort } from '../hooks/usePhysicalEffort';
 import PhysicalEffortDetailsScreen from './PhysicalEffortDetailsScreen';
 import PhysicalEffortCard from './PhysicalEffortCard';
+import { useHealthspanV1_2 } from '../hooks/useHealthspanV1_2';
+import MajesticAgeScoreCardV1_2 from './MajesticAgeScoreCardV1_2';
+import MajesticAgeDetailsScreenV1_2 from './MajesticAgeDetailsScreenV1_2';
 
 interface HealthMetricsComponentProps {
   onUploadPress?: () => void;
@@ -171,6 +174,13 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
     isLoading: physicalEffortLoading 
   } = usePhysicalEffort();
   
+  // Majestic Age v1.2 hook
+  const {
+    paceResult: majesticAgeV1_2Result,
+    loading: majesticAgeV1_2Loading,
+    error: majesticAgeV1_2Error,
+  } = useHealthspanV1_2();
+  
   // Create enhanced metrics with stability and fitness scores
   const enhancedMetrics = metrics ? {
     ...metrics,
@@ -203,6 +213,7 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
   const [showSymptomRadarDetails, setShowSymptomRadarDetails] = useState(false);
   const [symptomRadarData, setSymptomRadarData] = useState<SymptomRadarData | null>(null);
   const [showPhysicalEffortDetails, setShowPhysicalEffortDetails] = useState(false);
+  const [showMajesticAgeDetailsV1_2, setShowMajesticAgeDetailsV1_2] = useState(false);
   const scrollY = useRef(new Animated.Value(0)).current;
   const stressV1_3LastUpdateRef = useRef<number>(0);
   const stressV1_4LastUpdateRef = useRef<number>(0);
@@ -545,7 +556,16 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
               </View>
             ) : null}
           
-          {/* Majestic Age / Pace of Aging */}
+          {/* Majestic Age v1.2 / Pace of Aging */}
+            <View style={styles.cardContainer}>
+              <MajesticAgeScoreCardV1_2
+                paceResult={majesticAgeV1_2Result}
+                loading={majesticAgeV1_2Loading}
+                onPress={() => setShowMajesticAgeDetailsV1_2(true)}
+              />
+            </View>
+          
+          {/* Majestic Age / Pace of Aging (Original) */}
             {majesticAge !== null && (chronologicalAge || profileAge) && (
               <View style={styles.cardContainer}>
                 <MajesticAgeScoreCard 
@@ -745,6 +765,12 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
         onClose={() => setShowPhysicalEffortDetails(false)}
         data={physicalEffortData}
         activitySummary={physicalEffortActivitySummary}
+      />
+
+      <MajesticAgeDetailsScreenV1_2
+        paceResult={majesticAgeV1_2Result}
+        visible={showMajesticAgeDetailsV1_2}
+        onClose={() => setShowMajesticAgeDetailsV1_2(false)}
       />
     </>
   );

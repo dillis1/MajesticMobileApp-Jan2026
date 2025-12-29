@@ -1,0 +1,262 @@
+/**
+ * Majestic Age Score Card v1.2
+ * 
+ * Main tile displaying Majestic Age (biological age) and Pace of Aging.
+ * Styled to match the Fitness card format with centered layout.
+ */
+
+import React from 'react';
+import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator } from 'react-native';
+import { PaceOfAgingResult } from '../types/healthspanV1_2';
+
+// ============================================================================
+// DESIGN TOKENS
+// ============================================================================
+
+const Colors = {
+  cardBg: '#2C2C2E',              // Slightly lighter than screen bg for contrast
+  cardBorder: '#3A3A3C',          // Subtle border for tile definition
+  
+  textPrimary: 'rgba(255,255,255,0.90)',
+  textSecondary: 'rgba(255,255,255,0.60)',
+  textMuted: 'rgba(255,255,255,0.50)',
+  textTertiary: 'rgba(255,255,255,0.38)',
+
+  // Apple Dark Mode Blue for all accents
+  positive: '#0A84FF',            // Apple Blue - younger/slowing
+  negative: 'rgba(255,69,58,0.90)', // Red - older/accelerating  
+  neutral: '#0A84FF',             // Apple Blue - normal
+
+  badgeBg: 'rgba(255,255,255,0.08)',
+  accent: '#0A84FF',
+};
+
+// ============================================================================
+// COMPONENT
+// ============================================================================
+
+interface MajesticAgeScoreCardV1_2Props {
+  paceResult: PaceOfAgingResult | null;
+  loading?: boolean;
+  onPress?: () => void;
+}
+
+export function MajesticAgeScoreCardV1_2({
+  paceResult,
+  loading = false,
+  onPress,
+}: MajesticAgeScoreCardV1_2Props) {
+  
+  // Loading state
+  if (loading) {
+    return (
+      <View style={styles.card}>
+        <View style={styles.header}>
+          <Text style={styles.headerLabel}>MAJESTIC AGE</Text>
+        </View>
+        <View style={styles.loadingContainer}>
+          <ActivityIndicator color={Colors.accent} />
+          <Text style={styles.loadingText}>Calculating...</Text>
+        </View>
+      </View>
+    );
+  }
+
+  // Empty state
+  if (!paceResult) {
+    return (
+      <View style={styles.card}>
+        <View style={styles.header}>
+          <Text style={styles.headerLabel}>MAJESTIC AGE</Text>
+        </View>
+        <View style={styles.emptyContainer}>
+          <Text style={styles.emptyText}>Collecting data...</Text>
+          <Text style={styles.emptySubtext}>
+            Need at least 14 days of health data
+          </Text>
+        </View>
+      </View>
+    );
+  }
+
+  const { ageNow, pace, isProvisional } = paceResult;
+
+  // Calculate display values
+  const majesticAge = ageNow.ageYears;
+  const chronoAge = ageNow.chronoAgeYears;
+  const delta = majesticAge - chronoAge;
+  const paceMultiplier = 1 + pace;
+
+  // Determine colors based on delta and pace
+  const getDeltaColor = () => {
+    if (delta < -0.5) return Colors.positive;
+    if (delta > 0.5) return Colors.negative;
+    return Colors.neutral;
+  };
+
+  const getPaceColor = () => {
+    if (pace < -0.05) return Colors.positive;
+    if (pace > 0.05) return Colors.negative;
+    return Colors.neutral;
+  };
+
+  // Get pace level label
+  const getPaceLabel = () => {
+    if (Math.abs(pace) < 0.05) return 'Normal';
+    if (pace < -0.5) return 'Reversing';
+    if (pace < 0) return 'Slowing';
+    if (pace > 1) return 'Accelerated';
+    return 'Elevated';
+  };
+
+  return (
+    <TouchableOpacity
+      style={styles.card}
+      onPress={onPress}
+      activeOpacity={0.7}
+      disabled={!onPress}
+    >
+      {/* Header */}
+      <View style={styles.header}>
+        <Text style={styles.headerLabel}>MAJESTIC AGE</Text>
+        {isProvisional && (
+          <Text style={styles.badge}>PROVISIONAL</Text>
+        )}
+      </View>
+
+      {/* Main Age Display - Centered */}
+      <View style={styles.mainContent}>
+        <Text style={styles.ageValue}>{majesticAge.toFixed(1)}</Text>
+        <Text style={styles.ageUnit}>years</Text>
+      </View>
+
+      {/* Status Label */}
+      <Text style={[styles.statusLabel, { color: getDeltaColor() }]}>
+        {Math.abs(delta).toFixed(1)}y {delta < 0 ? 'younger' : 'older'} than chrono
+      </Text>
+
+      {/* Pace Row */}
+      <Text style={styles.paceRow}>
+        Pace:{' '}
+        <Text style={{ color: getPaceColor() }}>{paceMultiplier.toFixed(2)}×</Text>
+        {' • '}
+        <Text style={{ color: getPaceColor() }}>{getPaceLabel()}</Text>
+      </Text>
+
+      {/* Footer */}
+      <Text style={styles.footer}>
+        {ageNow.includedCount}/9 contributors
+      </Text>
+    </TouchableOpacity>
+  );
+}
+
+// ============================================================================
+// STYLES
+// ============================================================================
+
+const styles = StyleSheet.create({
+  card: {
+    backgroundColor: Colors.cardBg,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: Colors.cardBorder,
+    padding: 20,
+    marginVertical: 8,
+  },
+
+  // Header
+  header: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 24,
+  },
+  headerLabel: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: Colors.textMuted,
+    letterSpacing: 1.5,
+  },
+  badge: {
+    fontSize: 10,
+    fontWeight: '600',
+    color: Colors.textMuted,
+    backgroundColor: Colors.badgeBg,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 4,
+    letterSpacing: 0.5,
+  },
+
+  // Main content - centered age display
+  mainContent: {
+    alignItems: 'center',
+    marginBottom: 16,
+  },
+  ageValue: {
+    fontSize: 52,
+    fontWeight: '600',
+    color: Colors.textPrimary,
+    fontVariant: ['tabular-nums'],
+    letterSpacing: -1,
+  },
+  ageUnit: {
+    fontSize: 16,
+    color: Colors.textMuted,
+    marginTop: 4,
+  },
+
+  // Status label
+  statusLabel: {
+    fontSize: 16,
+    fontWeight: '500',
+    textAlign: 'center',
+    marginBottom: 20,
+  },
+
+  // Pace row
+  paceRow: {
+    fontSize: 14,
+    color: Colors.textSecondary,
+    textAlign: 'center',
+    marginBottom: 8,
+  },
+
+  // Footer
+  footer: {
+    fontSize: 12,
+    color: Colors.textTertiary,
+    textAlign: 'center',
+  },
+
+  // Loading state
+  loadingContainer: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 40,
+  },
+  loadingText: {
+    fontSize: 14,
+    color: Colors.textSecondary,
+    marginTop: 12,
+  },
+
+  // Empty state
+  emptyContainer: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 40,
+  },
+  emptyText: {
+    fontSize: 16,
+    color: Colors.textSecondary,
+    marginBottom: 4,
+  },
+  emptySubtext: {
+    fontSize: 12,
+    color: Colors.textTertiary,
+  },
+});
+
+export default MajesticAgeScoreCardV1_2;

@@ -1,0 +1,127 @@
+/**
+ * Pace Summary Card Component
+ * 
+ * Displays the Pace of Aging summary with a multiplier format.
+ */
+
+import React from 'react';
+import { View, Text, StyleSheet } from 'react-native';
+import { PaceOfAgingResult } from '../types/healthspanV1_2';
+
+// ============================================================================
+// DESIGN TOKENS
+// ============================================================================
+
+const HealthspanColors = {
+  screenBg: '#000000',
+  cardBg: '#1C1C1E',
+  divider: '#2C2C2E',
+
+  textPrimary: 'rgba(255,255,255,0.90)',
+  textSecondary: 'rgba(255,255,255,0.60)',
+  textTertiary: 'rgba(255,255,255,0.38)',
+
+  positive: 'rgba(48,209,88,0.70)',  // Green - younger/slowing
+  negative: 'rgba(255,69,58,0.70)',  // Red - older/accelerating
+  neutral: 'rgba(10,132,255,0.70)',  // Blue - normal
+};
+
+// ============================================================================
+// COMPONENT
+// ============================================================================
+
+interface PaceSummaryCardProps {
+  result: PaceOfAgingResult;
+}
+
+export function PaceSummaryCard({ result }: PaceSummaryCardProps) {
+  // Calculate display multiplier (1.0× = normal)
+  const multiplier = 1 + result.pace;
+
+  // Determine pace interpretation
+  const isNormal = Math.abs(result.pace) < 0.01;
+  const isSlowing = result.pace < -0.01;
+  const isAccelerating = result.pace > 0.01;
+
+  // Get color based on pace
+  const getPaceColor = () => {
+    if (isSlowing) return HealthspanColors.positive;
+    if (isAccelerating) return HealthspanColors.negative;
+    return HealthspanColors.neutral;
+  };
+
+  // Get subtitle text
+  const getSubtitle = () => {
+    if (isNormal) return 'Aging at normal rate';
+    if (isSlowing) return `Reversing ${Math.abs(result.pace).toFixed(1)} years/year`;
+    return `Aging ${result.pace.toFixed(1)} extra years/year`;
+  };
+
+  return (
+    <View style={styles.card}>
+      <Text style={styles.title}>Pace of Aging</Text>
+
+      <View style={styles.row}>
+        <Text style={[styles.value, { color: getPaceColor() }]}>
+          {multiplier.toFixed(2)}×
+        </Text>
+        <Text style={styles.sub}>
+          {getSubtitle()}
+        </Text>
+      </View>
+
+      <Text style={styles.meta}>
+        Δ {result.deltaYearsIn6Months >= 0 ? '+' : ''}
+        {result.deltaYearsIn6Months.toFixed(2)}y projected (6mo) •{' '}
+        Based on {result.basedOnDays.age}d/{result.basedOnDays.pace}d
+        {result.isProvisional ? ' • Provisional' : ''}
+      </Text>
+    </View>
+  );
+}
+
+// ============================================================================
+// STYLES
+// ============================================================================
+
+const styles = StyleSheet.create({
+  card: {
+    backgroundColor: HealthspanColors.cardBg,
+    borderRadius: 18,
+    padding: 16,
+    marginBottom: 16,
+  },
+  title: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: HealthspanColors.textSecondary,
+    letterSpacing: 0.8,
+    textTransform: 'uppercase',
+    marginBottom: 12,
+  },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    gap: 8,
+    marginBottom: 8,
+  },
+  value: {
+    fontSize: 34,
+    fontWeight: '600',
+    letterSpacing: -0.6,
+    fontVariant: ['tabular-nums'],
+  },
+  sub: {
+    fontSize: 13,
+    color: HealthspanColors.textSecondary,
+    flex: 1,
+  },
+  meta: {
+    fontSize: 12,
+    color: HealthspanColors.textTertiary,
+    lineHeight: 16,
+  },
+});
+
+export default PaceSummaryCard;
+

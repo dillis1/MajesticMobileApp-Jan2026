@@ -71,10 +71,15 @@ export const useMajesticAge = (): UseMajesticAgeReturn => {
       // 1. Collect historical data from HealthKit
       const historicalNights = await MajesticAgeHealthKitService.collectHistoricalData(90);
       
+      // Diagnostic logging
+      console.log(`[MajesticAge] Collected ${historicalNights.length} nights from HealthKit`);
+      const validCount = historicalNights.filter(n => n.isValid).length;
+      console.log(`[MajesticAge] Valid nights: ${validCount} (need >= 7)`);
+      
       if (historicalNights.length === 0) {
+        console.error('[MajesticAge] HealthKit returned 0 nights - check permissions');
         throw new Error('No historical health data available');
       }
-      
       
       // 2. Filter valid nights
       const validNights = MajesticAgeService.filterValidNights(historicalNights);
