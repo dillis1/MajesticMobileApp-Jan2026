@@ -4,7 +4,6 @@ import { useHealthDataConsolidated } from '../hooks/useHealthDataConsolidated';
 import { useTrainingLoad } from '../hooks/useTrainingLoad';
 import { useHealthStability } from '../hooks/useHealthStability';
 import { useFitnessData } from '../hooks/useFitnessData';
-import { useMajesticAge } from '../hooks/useMajesticAge';
 import { useUserProfile } from '../hooks/useUserProfile';
 import { HEALTH_COLORS } from '../constants/healthConstants';
 import { sampleDataService } from '../services/SampleDataService';
@@ -28,7 +27,6 @@ import SleepScoreDetailsScreen from './SleepScoreDetailsScreen';
 import TrainingLoadScoreDetailsScreen from './TrainingLoadScoreDetailsScreen';
 import StabilityScoreDetailsScreen from './StabilityScoreDetailsScreen';
 import FitnessDetailsScreen from './FitnessDetailsScreen';
-import { MajesticAgeBreakdownScreen } from './MajesticAgeBreakdownScreen';
 import SleepScoreCard from './SleepScoreCard';
 import ReadinessScoreCard from './ReadinessScoreCard';
 import ReadinessScoreCardV1_2 from './ReadinessScoreCardV1_2';
@@ -40,7 +38,6 @@ import StressCardV1_3 from './StressCardV1_3';
 import StressCardV1_4 from './StressCardV1_4';
 import StrainScoreCard from './StrainScoreCard';
 import StabilityScoreCard from './StabilityScoreCard';
-import MajesticAgeScoreCard from './MajesticAgeScoreCard';
 import SymptomRadarCard from './SymptomRadarCard';
 import SymptomRadarDetailsScreen from './SymptomRadarDetailsScreen';
 import { StressServiceV1_2, StressV1_2State } from '../services/StressServiceV1_2';
@@ -151,21 +148,6 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
     refreshFitnessData
   } = useFitnessData();
   
-  const {
-    majesticAge,
-    chronologicalAge,
-    paceOfAging,
-    bai,
-    validNights,
-    loading: majesticAgeLoading,
-    error: majesticAgeError,
-    statusMessage: majesticAgeStatusMessage,
-    dataQuality: majesticAgeDataQuality,
-    majesticAgeData,
-    calculateMajesticAge,
-    refresh: refreshMajesticAge
-  } = useMajesticAge();
-  
   const { chronologicalAge: profileAge, sex: profileSex, loading: profileLoading } = useUserProfile();
   
   const { 
@@ -209,7 +191,6 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
   const [showStabilityDetails, setShowStabilityDetails] = useState(false);
   const [showTrainingLoadDetails, setShowTrainingLoadDetails] = useState(false);
   const [showFitnessDetails, setShowFitnessDetails] = useState(false);
-  const [showMajesticAgeDetails, setShowMajesticAgeDetails] = useState(false);
   const [showSymptomRadarDetails, setShowSymptomRadarDetails] = useState(false);
   const [symptomRadarData, setSymptomRadarData] = useState<SymptomRadarData | null>(null);
   const [showPhysicalEffortDetails, setShowPhysicalEffortDetails] = useState(false);
@@ -235,16 +216,6 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
       });
     }
   }, [trainingLoadInitialized, initializeTrainingLoad]);
-
-  // Auto-calculate Majestic Age on mount if not already calculated and profile is available
-  useEffect(() => {
-    // Only auto-calculate if we don't have majesticAgeData yet and profile is loaded
-    if (!majesticAgeData && !majesticAgeLoading && !profileLoading && profileAge && profileSex) {
-      calculateMajesticAge(profileAge, profileSex).catch((error) => {
-        console.error('Failed to auto-calculate Majestic Age:', error);
-      });
-    }
-  }, [majesticAgeData, majesticAgeLoading, profileLoading, profileAge, profileSex, calculateMajesticAge]);
 
   // Initialize v1.2 stress state
   useEffect(() => {
@@ -517,17 +488,14 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
               </View>
             )}
           
-          {/* 6. Health Stability Monitor */}
-            {enhancedMetrics && (
-              <View style={styles.cardContainer}>
-                <StabilityScoreCard 
-                  stabilityScore={enhancedMetrics.stabilityScore || 0}
-                  stabilityBand={stabilityBand || 'Unknown'}
-                  isRealData={true}
-                  onPress={() => setShowStabilityDetails(true)}
-                />
-              </View>
-            )}
+          {/* 6. Majestic Age v1.2 / Pace of Aging */}
+            <View style={styles.cardContainer}>
+              <MajesticAgeScoreCardV1_2
+                paceResult={majesticAgeV1_2Result}
+                loading={majesticAgeV1_2Loading}
+                onPress={() => setShowMajesticAgeDetailsV1_2(true)}
+              />
+            </View>
           
           {/* 7. Symptom Radar */}
             {symptomRadarData && (
@@ -556,24 +524,14 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
               </View>
             ) : null}
           
-          {/* Majestic Age v1.2 / Pace of Aging */}
-            <View style={styles.cardContainer}>
-              <MajesticAgeScoreCardV1_2
-                paceResult={majesticAgeV1_2Result}
-                loading={majesticAgeV1_2Loading}
-                onPress={() => setShowMajesticAgeDetailsV1_2(true)}
-              />
-            </View>
-          
-          {/* Majestic Age / Pace of Aging (Original) */}
-            {majesticAge !== null && (chronologicalAge || profileAge) && (
+          {/* 9. Health Stability Monitor */}
+            {enhancedMetrics && (
               <View style={styles.cardContainer}>
-                <MajesticAgeScoreCard 
-                  majesticAge={majesticAge}
-                  chronologicalAge={chronologicalAge || profileAge || 0}
-                  paceOfAging={paceOfAging}
+                <StabilityScoreCard 
+                  stabilityScore={enhancedMetrics.stabilityScore || 0}
+                  stabilityBand={stabilityBand || 'Unknown'}
                   isRealData={true}
-                  onPress={() => setShowMajesticAgeDetails(true)}
+                  onPress={() => setShowStabilityDetails(true)}
                 />
               </View>
             )}
@@ -738,21 +696,6 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
         isRealData={fitnessIsRealData}
         loading={fitnessLoading}
       />
-
-      {majesticAge !== null && chronologicalAge !== null && (
-        <Modal
-          visible={showMajesticAgeDetails}
-          animationType="slide"
-          presentationStyle="pageSheet"
-        >
-          <MajesticAgeBreakdownScreen
-            chronologicalAge={chronologicalAge}
-            sex="male" // TODO: Get from user profile
-            onBack={() => setShowMajesticAgeDetails(false)}
-            majesticAgeData={majesticAgeData}
-          />
-        </Modal>
-      )}
 
       <SymptomRadarDetailsScreen
         radarData={symptomRadarData}

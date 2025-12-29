@@ -66,6 +66,7 @@ export const BASELINE_CONFIGS: Record<SignalId, BaselineConfig> = {
   stability: { minSD: 5.0, useRatioBased: false },
   symptomRadar: { minSD: 5.0, useRatioBased: false },
   fitness: { minSD: 3.0, useRatioBased: false },
+  majesticAge: { minSD: 2.0, useRatioBased: false }, // Biological age in years
 };
 
 /**
