@@ -1204,6 +1204,53 @@ class HealthKitService {
   }
 
   /**
+   * Get sleep periods for a specific calendar date
+   * Queries a wide range (day-1 to day+1) to capture overnight sleep
+   * Returns raw samples for filtering stress windows
+   */
+  async getSleepPeriodsForDate(date: Date): Promise<HealthKitSample[]> {
+    return new Promise((resolve) => {
+      if (!this.healthKit) {
+        resolve([]);
+        return;
+      }
+
+      // Query from day-1 at 6 PM to day+1 at noon to capture all overnight sleep
+      const startDate = new Date(date);
+      startDate.setDate(startDate.getDate() - 1);
+      startDate.setHours(18, 0, 0, 0); // 6 PM previous day
+
+      const endDate = new Date(date);
+      endDate.setDate(endDate.getDate() + 1);
+      endDate.setHours(12, 0, 0, 0); // Noon next day
+
+      const options: HealthKitDateRange = {
+        startDate: startDate.toISOString(),
+        endDate: endDate.toISOString(),
+      };
+
+      this.healthKit.getSleepSamples(options, (error: string, results: HealthKitSample[]) => {
+        if (error) {
+          console.log('[HealthKit] Error getting sleep periods for date:', error);
+          resolve([]);
+        } else {
+          // Filter to only actual sleep samples (not "in bed" or "awake")
+          const sleepSamples = (results || []).filter(sample => {
+            const value = typeof sample.value === 'string' ? sample.value : String(sample.value);
+            // Include asleep, core, deep, REM sleep stages
+            return value.includes('Asleep') || 
+                   value.includes('Core') || 
+                   value.includes('Deep') || 
+                   value.includes('REM') ||
+                   value === '1'; // Legacy asleep value
+          });
+          resolve(sleepSamples);
+        }
+      });
+    });
+  }
+
+  /**
    * Calculate total sleep time from sleep samples
    */
   private calculateTotalSleepTime(samples: HealthKitSample[]): number {

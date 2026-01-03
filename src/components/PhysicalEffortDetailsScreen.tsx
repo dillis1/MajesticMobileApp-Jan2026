@@ -7,8 +7,9 @@ import {
   TouchableOpacity,
   Modal,
   Dimensions,
+  Pressable,
 } from 'react-native';
-import Svg, { Line, Circle, Path, Rect, G, Text as SvgText } from 'react-native-svg';
+import Svg, { Line, Circle, Path, Text as SvgText } from 'react-native-svg';
 import { HEALTH_COLORS } from '../constants/healthConstants';
 import Button from './ui/Button';
 import { ListSection, ListItem } from './ui/List';
@@ -31,7 +32,15 @@ interface PhysicalEffortDetailsScreenProps {
 
 const { width } = Dimensions.get('window');
 
-type ChartRange = '30d' | '60d' | '90d' | '180d' | '1y' | 'all';
+// Range configuration for adaptive range selector
+const RANGE_CONFIG = [
+  { key: '30d' as const, label: '30D', days: 30 },
+  { key: '90d' as const, label: '90D', days: 90 },
+  { key: '180d' as const, label: '180D', days: 180 },
+  { key: '1y' as const, label: '1Y', days: 365 },
+];
+
+type ChartRange = '30d' | '90d' | '180d' | '1y' | 'all';
 
 interface SelectedPoint {
   index: number;
@@ -47,7 +56,7 @@ const PhysicalEffortDetailsScreen: React.FC<PhysicalEffortDetailsScreenProps> = 
   visible,
   onClose,
 }) => {
-  const [chartRange, setChartRange] = useState<ChartRange>('30d');
+  const [chartRange, setChartRange] = useState<ChartRange>('all');
   const [selectedPoint, setSelectedPoint] = useState<SelectedPoint | null>(null);
   const [interpretation, setInterpretation] = useState<SignalInterpretation | null>(null);
 
@@ -77,25 +86,40 @@ const PhysicalEffortDetailsScreen: React.FC<PhysicalEffortDetailsScreenProps> = 
     return ACTIVITY_BAND_CONFIG[data.band];
   }, [data]);
 
+  // Compute which range buttons to show based on available data
+  const { visibleRanges, availableDays } = useMemo(() => {
+    const availableDays = data?.history?.length ?? 0;
+    
+    // Show range only if availableDays >= range.days * 1.1
+    // This ensures the range is meaningful (not near-redundant with "All")
+    const validRanges = RANGE_CONFIG.filter(range => 
+      availableDays >= range.days * 1.1
+    );
+    
+    return { visibleRanges: validRanges, availableDays };
+  }, [data?.history?.length]);
+
+  // Reset to 'all' if current range is no longer valid
+  useEffect(() => {
+    if (chartRange !== 'all' && !visibleRanges.find(r => r.key === chartRange)) {
+      setChartRange('all');
+    }
+  }, [visibleRanges, chartRange]);
+
   // Filter history based on selected range
   const filteredHistory = useMemo(() => {
     if (!data?.history) return [];
     
-    const now = new Date();
-    let daysBack: number;
-    
-    switch (chartRange) {
-      case '30d': daysBack = 30; break;
-      case '60d': daysBack = 60; break;
-      case '90d': daysBack = 90; break;
-      case '180d': daysBack = 180; break;
-      case '1y': daysBack = 365; break;
-      case 'all': daysBack = 9999; break;
-      default: daysBack = 30;
+    if (chartRange === 'all') {
+      return data.history;
     }
     
+    const rangeConfig = RANGE_CONFIG.find(r => r.key === chartRange);
+    if (!rangeConfig) return data.history;
+    
+    const now = new Date();
     const cutoffDate = new Date(now);
-    cutoffDate.setDate(cutoffDate.getDate() - daysBack);
+    cutoffDate.setDate(cutoffDate.getDate() - rangeConfig.days);
     
     return data.history.filter(d => new Date(d.date) >= cutoffDate);
   }, [data?.history, chartRange]);
@@ -169,7 +193,7 @@ const PhysicalEffortDetailsScreen: React.FC<PhysicalEffortDetailsScreenProps> = 
 
     const chartWidth = width - 64;
     const chartHeight = 180;
-    const padding = { top: 24, right: 16, bottom: 40, left: 48 };
+    const padding = { top: 24, right: 16, bottom: 40, left: 56 };
     const graphWidth = chartWidth - padding.left - padding.right;
     const graphHeight = chartHeight - padding.top - padding.bottom;
 
@@ -208,34 +232,64 @@ const PhysicalEffortDetailsScreen: React.FC<PhysicalEffortDetailsScreenProps> = 
 
     return (
       <View>
+        <Pressable
+          onPress={(event) => {
+            if (points.length === 0) return;
+            
+            const touchX = event.nativeEvent.locationX;
+            
+            // Find nearest point by X-axis distance
+            let nearestIndex = 0;
+            let minDistance = Infinity;
+            points.forEach((p, i) => {
+              const distance = Math.abs(p.x - touchX);
+              if (distance < minDistance) {
+                minDistance = distance;
+                nearestIndex = i;
+              }
+            });
+            
+            const nearest = points[nearestIndex];
+            setSelectedPoint(
+              selectedPoint?.index === nearestIndex
+                ? null
+                : { index: nearestIndex, x: nearest.x, y: nearest.y, value: nearest.value, date: nearest.date }
+            );
+          }}
+        >
         <Svg width={chartWidth} height={chartHeight}>
-          {/* Y-axis labels */}
+          {/* Y-axis labels - relative to baseline */}
           <SvgText
             x={padding.left - 8}
             y={padding.top + 4}
-            fontSize={10}
+            fontSize={9}
             fill={HEALTH_COLORS.text.muted}
             textAnchor="end"
           >
-            {Math.round(maxValue)}{unit ? ` ${unit}` : ''}
+            Above Avg
           </SvgText>
-          <SvgText
-            x={padding.left - 8}
-            y={padding.top + graphHeight / 2 + 4}
-            fontSize={10}
-            fill={HEALTH_COLORS.text.muted}
-            textAnchor="end"
-          >
-            {Math.round((maxValue + minValue) / 2)}{unit ? ` ${unit}` : ''}
-          </SvgText>
+          {/* Only show "Your Avg" if baseline exists and won't overlap with top/bottom labels */}
+          {baselineY && 
+           baselineY > padding.top + 20 && 
+           baselineY < padding.top + graphHeight - 16 && (
+            <SvgText
+              x={padding.left - 8}
+              y={baselineY + 3}
+              fontSize={9}
+              fill={HEALTH_COLORS.text.muted}
+              textAnchor="end"
+            >
+              Your Avg
+            </SvgText>
+          )}
           <SvgText
             x={padding.left - 8}
             y={padding.top + graphHeight + 4}
-            fontSize={10}
+            fontSize={9}
             fill={HEALTH_COLORS.text.muted}
             textAnchor="end"
           >
-            {Math.round(minValue)}{unit ? ` ${unit}` : ''}
+            Below Avg
           </SvgText>
 
           {/* X-axis date labels */}
@@ -265,37 +319,36 @@ const PhysicalEffortDetailsScreen: React.FC<PhysicalEffortDetailsScreenProps> = 
             />
           )}
 
+          {/* Vertical indicator line at selected point */}
+          {selectedPoint && (
+            <Line
+              x1={selectedPoint.x}
+              y1={padding.top}
+              x2={selectedPoint.x}
+              y2={padding.top + graphHeight}
+              stroke={HEALTH_COLORS.text.muted}
+              strokeWidth={1}
+              strokeDasharray="4,4"
+            />
+          )}
+
           {/* Data line */}
           <Path
             d={pathD}
-            stroke={bandConfig.color}
+            stroke="#0A84FF"
             strokeWidth={2}
             fill="none"
           />
 
-          {/* Data points - tappable */}
+          {/* Data points - visual only, touch handled by Pressable */}
           {points.map((p, i) => (
-            <G key={i}>
-              {/* Larger invisible touch target */}
-              <Circle
-                cx={p.x}
-                cy={p.y}
-                r={12}
-                fill="transparent"
-                onPress={() => setSelectedPoint(
-                  selectedPoint?.index === i 
-                    ? null 
-                    : { index: i, x: p.x, y: p.y, value: p.value, date: p.date }
-                )}
-              />
-              {/* Visible point */}
-              <Circle
-                cx={p.x}
-                cy={p.y}
-                r={selectedPoint?.index === i ? 5 : 3}
-                fill={bandConfig.color}
-              />
-            </G>
+            <Circle
+              key={i}
+              cx={p.x}
+              cy={p.y}
+              r={selectedPoint?.index === i ? 5 : 3}
+              fill="#0A84FF"
+            />
           ))}
 
           {/* Selected point highlight ring */}
@@ -305,12 +358,13 @@ const PhysicalEffortDetailsScreen: React.FC<PhysicalEffortDetailsScreenProps> = 
               cy={selectedPoint.y}
               r={8}
               fill="transparent"
-              stroke={bandConfig.color}
+              stroke="#0A84FF"
               strokeWidth={2}
               opacity={0.5}
             />
           )}
         </Svg>
+        </Pressable>
 
         {/* Tooltip for selected point */}
         {selectedPoint && (
@@ -382,28 +436,47 @@ const PhysicalEffortDetailsScreen: React.FC<PhysicalEffortDetailsScreenProps> = 
           <View style={styles.section}>
             <Text style={styles.sectionTitle}>History</Text>
             
-            {/* Range selector */}
+            {/* Range selector - shows only meaningful ranges based on available data */}
             <View style={styles.rangeSelector}>
-              {(['30d', '60d', '90d', '180d', '1y', 'all'] as ChartRange[]).map((range) => (
+              {visibleRanges.map((range) => (
                 <TouchableOpacity
-                  key={range}
+                  key={range.key}
                   style={[
                     styles.rangeButton,
-                    chartRange === range && styles.rangeButtonActive,
+                    chartRange === range.key && styles.rangeButtonActive,
                   ]}
                   onPress={() => {
-                    setChartRange(range);
+                    setChartRange(range.key);
                     setSelectedPoint(null);
                   }}
                 >
                   <Text style={[
                     styles.rangeButtonText,
-                    chartRange === range && styles.rangeButtonTextActive,
+                    chartRange === range.key && styles.rangeButtonTextActive,
                   ]}>
-                    {range === 'all' ? 'All' : range.toUpperCase()}
+                    {range.label}
                   </Text>
                 </TouchableOpacity>
               ))}
+              
+              {/* "All" button - always shown */}
+              <TouchableOpacity
+                style={[
+                  styles.rangeButton,
+                  chartRange === 'all' && styles.rangeButtonActive,
+                ]}
+                onPress={() => {
+                  setChartRange('all');
+                  setSelectedPoint(null);
+                }}
+              >
+                <Text style={[
+                  styles.rangeButtonText,
+                  chartRange === 'all' && styles.rangeButtonTextActive,
+                ]}>
+                  All
+                </Text>
+              </TouchableOpacity>
             </View>
 
             {/* Chart */}
@@ -413,9 +486,11 @@ const PhysicalEffortDetailsScreen: React.FC<PhysicalEffortDetailsScreenProps> = 
 
             {/* Data points info */}
             <Text style={styles.chartInfo}>
-              {aggregatedHistory.length} data points
-              {chartRange === '1y' && ' (weekly average)'}
-              {chartRange === 'all' && aggregatedHistory.length < filteredHistory.length && ' (monthly average)'}
+              {chartRange === 'all' && availableDays < 180
+                ? `Showing all available data (${availableDays} days)`
+                : `${aggregatedHistory.length} data points`}
+              {chartRange === '1y' && aggregatedHistory.length < filteredHistory.length && ' (weekly avg)'}
+              {chartRange === 'all' && availableDays > 180 && aggregatedHistory.length < filteredHistory.length && ' (monthly avg)'}
             </Text>
           </View>
 
@@ -570,7 +645,8 @@ const styles = StyleSheet.create({
   },
   rangeSelector: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
+    justifyContent: 'flex-start',
+    gap: 8,
     marginBottom: 16,
   },
   rangeButton: {

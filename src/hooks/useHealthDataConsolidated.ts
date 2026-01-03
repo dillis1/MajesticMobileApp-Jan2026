@@ -7,6 +7,8 @@ import { HealthKitAuthorizationError } from '../services/HealthKitErrors';
 import { SleepScoreService } from '../services/SleepScoreService';
 import { StressService } from '../services/StressService';
 import { StressScoreHistoryService } from '../services/StressScoreHistoryService';
+import { SleepScoreHistoryService } from '../services/SleepScoreHistoryService';
+import { ReadinessScoreHistoryService } from '../services/ReadinessScoreHistoryService';
 import { HEALTH_PERMISSIONS } from '../constants/healthConstants';
 import HealthKitDataMapper from '../utils/HealthKitDataMapper';
 
@@ -268,6 +270,20 @@ export const useHealthDataConsolidated = (): UseHealthDataReturn => {
       const { components: sleepScoreComponents, detailedSleepData } = sleepScoreResult;
       const totalSleepHours = detailedSleepData.coreSleep + detailedSleepData.asleepSleep + detailedSleepData.deepSleep + detailedSleepData.remSleep;
 
+      // Save sleep score to history (fire-and-forget, don't block main flow)
+      if (
+        sleepScoreComponents.final > 0 &&
+        detailedSleepData.sleepEndDate &&
+        detailedSleepData.sleepEndDate !== 'N/A'
+      ) {
+        const dateOnly = detailedSleepData.sleepEndDate.split('T')[0];
+        SleepScoreHistoryService.saveEntry({
+          date: dateOnly,
+          score: sleepScoreComponents.final,
+          duration: totalSleepHours * 60, // Convert hours to minutes
+        }).catch(err => console.error('Failed to save sleep history:', err));
+      }
+
       // Get readiness score from components
       let readinessComponents = readinessComponentsResult;
       let readiness = readinessComponents.final;
@@ -386,6 +402,14 @@ export const useHealthDataConsolidated = (): UseHealthDataReturn => {
         // Recalculate readiness components from real data
         readinessComponents = calculateReadiness(readinessData);
         readiness = readinessComponents.final;
+
+        // Save readiness score to history (fire and forget, don't block main flow)
+        if (readiness > 0) {
+          ReadinessScoreHistoryService.saveEntry({
+            date: ReadinessScoreHistoryService.getTodayDateString(),
+            score: readiness,
+          }).catch(err => console.error('Failed to save readiness history:', err));
+        }
       } else {
       }
 
