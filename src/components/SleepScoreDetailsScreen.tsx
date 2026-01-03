@@ -7,8 +7,10 @@ import {
   TouchableOpacity,
   Modal,
   Dimensions,
+  Pressable,
 } from 'react-native';
-import Svg, { Rect, Line, Circle } from 'react-native-svg';
+import Svg, { Rect, Line, Circle, Path, Text as SvgText } from 'react-native-svg';
+import { SleepScoreHistoryService, SleepScoreHistoryEntry } from '../services/SleepScoreHistoryService';
 import { HEALTH_COLORS } from '../constants/healthConstants';
 import Button from './ui/Button';
 import { ListSection, ListItem, ListItemWithBar } from './ui/List';
@@ -17,6 +19,24 @@ import HealthKitService from '../services/HealthKitBridge';
 import InterpretationBlock from './ui/InterpretationBlock';
 import { getSleepInterpretation } from '../services/SignalInterpretationService';
 import { SignalInterpretation } from '../types/signalInterpretation';
+
+// Chart range configuration
+const RANGE_CONFIG = [
+  { key: '30d' as const, label: '30D', days: 30 },
+  { key: '90d' as const, label: '90D', days: 90 },
+  { key: '180d' as const, label: '180D', days: 180 },
+  { key: '1y' as const, label: '1Y', days: 365 },
+];
+
+type ChartRange = '30d' | '90d' | '180d' | '1y' | 'all';
+
+interface SelectedPoint {
+  index: number;
+  x: number;
+  y: number;
+  value: number;
+  date: string;
+}
 
 interface SleepScoreDetailsScreenProps {
   sleepScoreComponents: SleepScoreComponents;
@@ -468,6 +488,11 @@ const SleepScoreDetailsScreen: React.FC<SleepScoreDetailsScreenProps> = ({
   const [sleepRhrMin, setSleepRhrMin] = useState<number | null>(null);
   const [sleepSdnn, setSleepSdnn] = useState<number | null>(null);
   const [interpretation, setInterpretation] = useState<SignalInterpretation | null>(null);
+  
+  // Sleep Score History Chart state
+  const [sleepHistory, setSleepHistory] = useState<SleepScoreHistoryEntry[]>([]);
+  const [chartRange, setChartRange] = useState<ChartRange>('all');
+  const [selectedPoint, setSelectedPoint] = useState<SelectedPoint | null>(null);
 
   const { final: sleepScore } = sleepScoreComponents;
   console.log('Sleep Metrics >>>', sleepMetrics);
@@ -549,6 +574,103 @@ const SleepScoreDetailsScreen: React.FC<SleepScoreDetailsScreenProps> = ({
     
     fetchChartData();
   }, [visible, sleepDetailData.sleepStartDate, sleepDetailData.sleepEndDate]);
+
+  // Load sleep score history when modal opens
+  useEffect(() => {
+    if (visible) {
+      SleepScoreHistoryService.getHistory()
+        .then(setSleepHistory)
+        .catch(err => console.error('[SleepDetails] Error loading history:', err));
+    }
+  }, [visible]);
+
+  // Compute which range buttons to show based on available history
+  const { visibleRanges, availableDays } = useMemo(() => {
+    const availableDays = sleepHistory.length;
+    
+    // Show range only if availableDays >= range.days * 1.1
+    // This ensures the range is meaningful (not near-redundant with "All")
+    const validRanges = RANGE_CONFIG.filter(range => 
+      availableDays >= range.days * 1.1
+    );
+    
+    return { visibleRanges: validRanges, availableDays };
+  }, [sleepHistory.length]);
+
+  // Reset to 'all' if current range is no longer valid
+  useEffect(() => {
+    if (chartRange !== 'all' && !visibleRanges.find(r => r.key === chartRange)) {
+      setChartRange('all');
+    }
+  }, [visibleRanges, chartRange]);
+
+  // Filter history based on selected range
+  const filteredHistory = useMemo(() => {
+    if (sleepHistory.length === 0) return [];
+    
+    if (chartRange === 'all') {
+      return sleepHistory;
+    }
+    
+    const rangeConfig = RANGE_CONFIG.find(r => r.key === chartRange);
+    if (!rangeConfig) return sleepHistory;
+    
+    const now = new Date();
+    const cutoffDate = new Date(now);
+    cutoffDate.setDate(cutoffDate.getDate() - rangeConfig.days);
+    const cutoffStr = cutoffDate.toISOString().split('T')[0];
+    
+    return sleepHistory.filter(d => d.date >= cutoffStr);
+  }, [sleepHistory, chartRange]);
+
+  // Aggregate data for weekly/monthly views
+  const aggregatedHistory = useMemo(() => {
+    if (chartRange === '1y') {
+      // Weekly aggregation
+      const weeks: Map<string, number[]> = new Map();
+      filteredHistory.forEach(d => {
+        const date = new Date(d.date);
+        const weekStart = new Date(date);
+        weekStart.setDate(weekStart.getDate() - weekStart.getDay());
+        const weekKey = weekStart.toISOString().split('T')[0];
+        const existing = weeks.get(weekKey) || [];
+        existing.push(d.score);
+        weeks.set(weekKey, existing);
+      });
+      
+      return Array.from(weeks.entries()).map(([date, scores]) => ({
+        date,
+        score: scores.reduce((a, b) => a + b, 0) / scores.length,
+      })).sort((a, b) => a.date.localeCompare(b.date));
+    }
+    
+    if (chartRange === 'all' && filteredHistory.length > 180) {
+      // Monthly aggregation
+      const months: Map<string, number[]> = new Map();
+      filteredHistory.forEach(d => {
+        const monthKey = d.date.substring(0, 7); // YYYY-MM
+        const existing = months.get(monthKey) || [];
+        existing.push(d.score);
+        months.set(monthKey, existing);
+      });
+      
+      return Array.from(months.entries()).map(([date, scores]) => ({
+        date: `${date}-01`,
+        score: scores.reduce((a, b) => a + b, 0) / scores.length,
+      })).sort((a, b) => a.date.localeCompare(b.date));
+    }
+    
+    return filteredHistory;
+  }, [filteredHistory, chartRange]);
+
+  // Format date for chart display
+  const formatChartDateLabel = (dateStr: string, short: boolean = false) => {
+    const date = new Date(dateStr);
+    if (short) {
+      return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+    }
+    return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+  };
 
   // Get sleep quality color and status
   const getSleepQualityColor = (score: number): string => {
@@ -740,6 +862,221 @@ const SleepScoreDetailsScreen: React.FC<SleepScoreDetailsScreenProps> = ({
     return '#FF3B30';
   };
 
+  // Render Sleep Score History Chart
+  const renderSleepScoreChart = () => {
+    if (aggregatedHistory.length === 0) {
+      return (
+        <View style={styles.emptyChart}>
+          <Text style={styles.emptyChartText}>No sleep history available yet</Text>
+          <Text style={styles.emptyChartSubtext}>Your sleep scores will appear here over time</Text>
+        </View>
+      );
+    }
+
+    const chartWidth = width - 64;
+    const chartHeight = 180;
+    const padding = { top: 24, right: 16, bottom: 40, left: 40 };
+    const graphWidth = chartWidth - padding.left - padding.right;
+    const graphHeight = chartHeight - padding.top - padding.bottom;
+
+    // Fixed 0-100 scale for sleep scores
+    const minValue = 0;
+    const maxValue = 100;
+    const valueRange = maxValue - minValue;
+
+    // Generate path and points data
+    const points = aggregatedHistory.map((d, i) => {
+      const x = padding.left + (i / Math.max(aggregatedHistory.length - 1, 1)) * graphWidth;
+      const y = padding.top + (1 - (d.score - minValue) / valueRange) * graphHeight;
+      return { x, y, value: d.score, date: d.date };
+    });
+
+    const pathD = points.map((p, i) => 
+      `${i === 0 ? 'M' : 'L'} ${p.x} ${p.y}`
+    ).join(' ');
+
+    // X-axis date labels (first, middle, last)
+    const xAxisDates = [
+      { index: 0, label: formatChartDateLabel(aggregatedHistory[0].date, true) },
+      { index: Math.floor(aggregatedHistory.length / 2), label: formatChartDateLabel(aggregatedHistory[Math.floor(aggregatedHistory.length / 2)]?.date, true) },
+      { index: aggregatedHistory.length - 1, label: formatChartDateLabel(aggregatedHistory[aggregatedHistory.length - 1].date, true) },
+    ].filter((d, i, arr) => 
+      // Remove duplicates for small datasets
+      i === 0 || arr[i - 1].index !== d.index
+    );
+
+    return (
+      <View>
+        <Pressable
+          onPress={(event) => {
+            if (points.length === 0) return;
+            
+            const touchX = event.nativeEvent.locationX;
+            
+            // Find nearest point by X-axis distance
+            let nearestIndex = 0;
+            let minDistance = Infinity;
+            points.forEach((p, i) => {
+              const distance = Math.abs(p.x - touchX);
+              if (distance < minDistance) {
+                minDistance = distance;
+                nearestIndex = i;
+              }
+            });
+            
+            const nearest = points[nearestIndex];
+            setSelectedPoint(
+              selectedPoint?.index === nearestIndex
+                ? null
+                : { index: nearestIndex, x: nearest.x, y: nearest.y, value: nearest.value, date: nearest.date }
+            );
+          }}
+        >
+          <Svg width={chartWidth} height={chartHeight}>
+            {/* Y-axis labels - fixed 0-100 scale */}
+            <SvgText
+              x={padding.left - 8}
+              y={padding.top + 4}
+              fontSize={10}
+              fill={HEALTH_COLORS.text.muted}
+              textAnchor="end"
+            >
+              100
+            </SvgText>
+            <SvgText
+              x={padding.left - 8}
+              y={padding.top + graphHeight * 0.25 + 4}
+              fontSize={10}
+              fill={HEALTH_COLORS.text.muted}
+              textAnchor="end"
+            >
+              75
+            </SvgText>
+            <SvgText
+              x={padding.left - 8}
+              y={padding.top + graphHeight * 0.5 + 4}
+              fontSize={10}
+              fill={HEALTH_COLORS.text.muted}
+              textAnchor="end"
+            >
+              50
+            </SvgText>
+            <SvgText
+              x={padding.left - 8}
+              y={padding.top + graphHeight * 0.75 + 4}
+              fontSize={10}
+              fill={HEALTH_COLORS.text.muted}
+              textAnchor="end"
+            >
+              25
+            </SvgText>
+            <SvgText
+              x={padding.left - 8}
+              y={padding.top + graphHeight + 4}
+              fontSize={10}
+              fill={HEALTH_COLORS.text.muted}
+              textAnchor="end"
+            >
+              0
+            </SvgText>
+
+            {/* X-axis date labels */}
+            {xAxisDates.map((d) => (
+              <SvgText
+                key={d.index}
+                x={points[d.index]?.x || padding.left}
+                y={chartHeight - 8}
+                fontSize={10}
+                fill={HEALTH_COLORS.text.muted}
+                textAnchor="middle"
+              >
+                {d.label}
+              </SvgText>
+            ))}
+
+            {/* Horizontal grid lines */}
+            {[0, 0.25, 0.5, 0.75, 1].map((ratio, i) => (
+              <Line
+                key={i}
+                x1={padding.left}
+                y1={padding.top + ratio * graphHeight}
+                x2={chartWidth - padding.right}
+                y2={padding.top + ratio * graphHeight}
+                stroke={HEALTH_COLORS.cardBorder}
+                strokeWidth={1}
+                opacity={0.3}
+              />
+            ))}
+
+            {/* Vertical indicator line at selected point */}
+            {selectedPoint && (
+              <Line
+                x1={selectedPoint.x}
+                y1={padding.top}
+                x2={selectedPoint.x}
+                y2={padding.top + graphHeight}
+                stroke={HEALTH_COLORS.text.muted}
+                strokeWidth={1}
+                strokeDasharray="4,4"
+              />
+            )}
+
+            {/* Data line */}
+            <Path
+              d={pathD}
+              stroke="#0A84FF"
+              strokeWidth={2}
+              fill="none"
+            />
+
+            {/* Data points */}
+            {points.map((p, i) => (
+              <Circle
+                key={i}
+                cx={p.x}
+                cy={p.y}
+                r={selectedPoint?.index === i ? 5 : 3}
+                fill="#0A84FF"
+              />
+            ))}
+
+            {/* Selected point highlight ring */}
+            {selectedPoint && (
+              <Circle
+                cx={selectedPoint.x}
+                cy={selectedPoint.y}
+                r={8}
+                fill="transparent"
+                stroke="#0A84FF"
+                strokeWidth={2}
+                opacity={0.5}
+              />
+            )}
+          </Svg>
+        </Pressable>
+
+        {/* Tooltip for selected point */}
+        {selectedPoint && (
+          <View style={styles.chartTooltip}>
+            <Text style={styles.chartTooltipValue}>
+              {Math.round(selectedPoint.value)}
+            </Text>
+            <Text style={styles.chartTooltipDate}>
+              {formatChartDateLabel(selectedPoint.date)}
+            </Text>
+          </View>
+        )}
+
+        {/* Context microcopy for limited data */}
+        {chartRange === 'all' && availableDays > 0 && availableDays < 30 && (
+          <Text style={styles.chartInfo}>
+            Showing all available data ({availableDays} {availableDays === 1 ? 'day' : 'days'})
+          </Text>
+        )}
+      </View>
+    );
+  };
+
   return (
     <Modal
       visible={visible}
@@ -911,6 +1248,66 @@ const SleepScoreDetailsScreen: React.FC<SleepScoreDetailsScreenProps> = ({
               />
             </View>
           )}
+
+          {/* Sleep Quality Chart */}
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>Sleep Quality</Text>
+            
+            {/* Show chart only when there are 2+ data points */}
+            {sleepHistory.length >= 2 ? (
+              <>
+                {/* Range selector - shows only meaningful ranges based on available data */}
+                <View style={styles.rangeSelector}>
+                  {visibleRanges.map((range) => (
+                    <TouchableOpacity
+                      key={range.key}
+                      style={[
+                        styles.rangeButton,
+                        chartRange === range.key && styles.rangeButtonActive,
+                      ]}
+                      onPress={() => {
+                        setChartRange(range.key);
+                        setSelectedPoint(null);
+                      }}
+                    >
+                      <Text style={[
+                        styles.rangeButtonText,
+                        chartRange === range.key && styles.rangeButtonTextActive,
+                      ]}>
+                        {range.label}
+                      </Text>
+                    </TouchableOpacity>
+                  ))}
+                  <TouchableOpacity
+                    style={[
+                      styles.rangeButton,
+                      chartRange === 'all' && styles.rangeButtonActive,
+                    ]}
+                    onPress={() => {
+                      setChartRange('all');
+                      setSelectedPoint(null);
+                    }}
+                  >
+                    <Text style={[
+                      styles.rangeButtonText,
+                      chartRange === 'all' && styles.rangeButtonTextActive,
+                    ]}>
+                      All
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+                
+                {/* Chart */}
+                {renderSleepScoreChart()}
+              </>
+            ) : (
+              /* Insufficient data state - need 2+ nights for trends */
+              <View style={styles.insufficientDataContainer}>
+                <Text style={styles.insufficientDataIcon}>🕐</Text>
+                <Text style={styles.insufficientDataText}>Trends start after 2 nights</Text>
+              </View>
+            )}
+          </View>
 
           {/* Calculation Breakdown */}
           <View style={styles.section}>
@@ -1978,6 +2375,86 @@ const styles = StyleSheet.create({
     fontWeight: '400',
     color: HEALTH_COLORS.text.secondary,
     lineHeight: 20,
+  },
+  // Sleep Score History Chart styles
+  rangeSelector: {
+    flexDirection: 'row',
+    justifyContent: 'flex-start',
+    gap: 8,
+    marginBottom: 16,
+  },
+  rangeButton: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 16,
+    backgroundColor: HEALTH_COLORS.cardBackground,
+  },
+  rangeButtonActive: {
+    backgroundColor: '#0A84FF',
+  },
+  rangeButtonText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: HEALTH_COLORS.text.secondary,
+  },
+  rangeButtonTextActive: {
+    color: '#FFFFFF',
+  },
+  emptyChart: {
+    height: 180,
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: HEALTH_COLORS.cardBackground,
+    borderRadius: 12,
+  },
+  emptyChartText: {
+    fontSize: 16,
+    fontWeight: '500',
+    color: HEALTH_COLORS.text.secondary,
+    marginBottom: 4,
+  },
+  emptyChartSubtext: {
+    fontSize: 14,
+    fontWeight: '400',
+    color: HEALTH_COLORS.text.muted,
+  },
+  chartTooltip: {
+    alignItems: 'center',
+    paddingVertical: 8,
+  },
+  chartTooltipValue: {
+    fontSize: 24,
+    fontWeight: '700',
+    color: '#0A84FF',
+  },
+  chartTooltipDate: {
+    fontSize: 14,
+    fontWeight: '500',
+    color: HEALTH_COLORS.text.secondary,
+    marginTop: 2,
+  },
+  chartInfo: {
+    fontSize: 12,
+    fontWeight: '400',
+    color: HEALTH_COLORS.text.muted,
+    textAlign: 'center',
+    marginTop: 8,
+  },
+  insufficientDataContainer: {
+    height: 180,
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: HEALTH_COLORS.cardBackground,
+    borderRadius: 12,
+  },
+  insufficientDataIcon: {
+    fontSize: 48,
+    marginBottom: 12,
+  },
+  insufficientDataText: {
+    fontSize: 16,
+    fontWeight: '500',
+    color: HEALTH_COLORS.text.secondary,
   },
 });
 

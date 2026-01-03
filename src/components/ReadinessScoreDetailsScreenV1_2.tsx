@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   View,
   Text,
@@ -7,7 +7,9 @@ import {
   TouchableOpacity,
   Modal,
   Dimensions,
+  Pressable,
 } from 'react-native';
+import Svg, { Circle, Line, Path, Text as SvgText } from 'react-native-svg';
 import { HEALTH_COLORS } from '../constants/healthConstants';
 import Button from './ui/Button';
 import { ListSection, ListItem, ListItemWithBar } from './ui/List';
@@ -16,6 +18,26 @@ import { clamp } from '../services/ReadinessService';
 import InterpretationBlock from './ui/InterpretationBlock';
 import { getReadinessInterpretation } from '../services/SignalInterpretationService';
 import { SignalInterpretation } from '../types/signalInterpretation';
+import { ReadinessScoreHistoryService, ReadinessScoreHistoryEntry } from '../services/ReadinessScoreHistoryService';
+
+// Chart range configuration
+const RANGE_CONFIG = [
+  { key: '30d' as const, label: '30D', days: 30 },
+  { key: '90d' as const, label: '90D', days: 90 },
+  { key: '180d' as const, label: '180D', days: 180 },
+  { key: '1y' as const, label: '1Y', days: 365 },
+  { key: 'all' as const, label: 'All', days: Infinity },
+];
+
+type ChartRange = '30d' | '90d' | '180d' | '1y' | 'all';
+
+interface SelectedPoint {
+  index: number;
+  x: number;
+  y: number;
+  value: number;
+  date: string;
+}
 
 interface ReadinessScoreDetailsScreenV1_2Props {
   readinessData: ReadinessData | null;
@@ -51,6 +73,327 @@ const ReadinessScoreDetailsScreenV1_2: React.FC<ReadinessScoreDetailsScreenV1_2P
     }
     loadInterpretation();
   }, [readinessComponents, readinessData]);
+
+  // Chart state
+  const [readinessHistory, setReadinessHistory] = useState<ReadinessScoreHistoryEntry[]>([]);
+  const [chartRange, setChartRange] = useState<ChartRange>('30d');
+  const [selectedPoint, setSelectedPoint] = useState<SelectedPoint | null>(null);
+
+  // Load history when modal becomes visible
+  useEffect(() => {
+    if (visible) {
+      ReadinessScoreHistoryService.getHistory().then(setReadinessHistory);
+    }
+  }, [visible]);
+
+  // Calculate available days of history
+  const availableDays = readinessHistory.length;
+
+  // Determine which range buttons to show
+  const visibleRanges = useMemo(() => {
+    return RANGE_CONFIG.filter(range => {
+      if (range.key === 'all') return true; // Always show "All"
+      return availableDays >= range.days;
+    });
+  }, [availableDays]);
+
+  // Filter history based on selected range
+  const filteredHistory = useMemo(() => {
+    if (chartRange === 'all') {
+      return readinessHistory;
+    }
+    const rangeConfig = RANGE_CONFIG.find(r => r.key === chartRange);
+    if (!rangeConfig) return readinessHistory;
+
+    const cutoffDate = new Date();
+    cutoffDate.setDate(cutoffDate.getDate() - rangeConfig.days);
+    const cutoffStr = cutoffDate.toISOString().split('T')[0];
+
+    return readinessHistory.filter(d => d.date >= cutoffStr);
+  }, [readinessHistory, chartRange]);
+
+  // Aggregate data for weekly/monthly views
+  const aggregatedHistory = useMemo(() => {
+    if (chartRange === '1y') {
+      // Weekly aggregation
+      const weeks: Map<string, number[]> = new Map();
+      filteredHistory.forEach(d => {
+        const date = new Date(d.date);
+        const weekStart = new Date(date);
+        weekStart.setDate(weekStart.getDate() - weekStart.getDay());
+        const weekKey = weekStart.toISOString().split('T')[0];
+        const existing = weeks.get(weekKey) || [];
+        existing.push(d.score);
+        weeks.set(weekKey, existing);
+      });
+
+      return Array.from(weeks.entries()).map(([date, scores]) => ({
+        date,
+        score: scores.reduce((a, b) => a + b, 0) / scores.length,
+      })).sort((a, b) => a.date.localeCompare(b.date));
+    }
+
+    if (chartRange === 'all' && filteredHistory.length > 180) {
+      // Monthly aggregation for large datasets
+      const months: Map<string, number[]> = new Map();
+      filteredHistory.forEach(d => {
+        const monthKey = d.date.substring(0, 7); // YYYY-MM
+        const existing = months.get(monthKey) || [];
+        existing.push(d.score);
+        months.set(monthKey, existing);
+      });
+
+      return Array.from(months.entries()).map(([date, scores]) => ({
+        date: `${date}-01`,
+        score: scores.reduce((a, b) => a + b, 0) / scores.length,
+      })).sort((a, b) => a.date.localeCompare(b.date));
+    }
+
+    return filteredHistory;
+  }, [filteredHistory, chartRange]);
+
+  // Format date for chart display
+  const formatChartDateLabel = (dateStr: string, short: boolean = false) => {
+    const date = new Date(dateStr);
+    if (short) {
+      return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+    }
+    return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+  };
+
+  // Render Readiness Score History Chart
+  const renderReadinessChart = () => {
+    // Empty state: less than 2 data points
+    if (readinessHistory.length < 2) {
+      return (
+        <View style={styles.insufficientDataContainer}>
+          <Text style={styles.insufficientDataIcon}>🕐</Text>
+          <Text style={styles.insufficientDataText}>Trends start after 2 days</Text>
+        </View>
+      );
+    }
+
+    if (aggregatedHistory.length === 0) {
+      return (
+        <View style={styles.emptyChart}>
+          <Text style={styles.emptyChartText}>No readiness history available</Text>
+        </View>
+      );
+    }
+
+    const chartWidth = width - 64;
+    const chartHeight = 180;
+    const padding = { top: 24, right: 16, bottom: 40, left: 40 };
+    const graphWidth = chartWidth - padding.left - padding.right;
+    const graphHeight = chartHeight - padding.top - padding.bottom;
+
+    // Fixed 0-100 scale for readiness scores
+    const minValue = 0;
+    const maxValue = 100;
+    const valueRange = maxValue - minValue;
+
+    // Generate path and points data
+    const points = aggregatedHistory.map((d, i) => {
+      const x = padding.left + (i / Math.max(aggregatedHistory.length - 1, 1)) * graphWidth;
+      const y = padding.top + (1 - (d.score - minValue) / valueRange) * graphHeight;
+      return { x, y, value: d.score, date: d.date };
+    });
+
+    const pathD = points.map((p, i) =>
+      `${i === 0 ? 'M' : 'L'} ${p.x} ${p.y}`
+    ).join(' ');
+
+    // X-axis date labels (first, middle, last)
+    const xAxisDates = [
+      { index: 0, label: formatChartDateLabel(aggregatedHistory[0].date, true) },
+      { index: Math.floor(aggregatedHistory.length / 2), label: formatChartDateLabel(aggregatedHistory[Math.floor(aggregatedHistory.length / 2)]?.date, true) },
+      { index: aggregatedHistory.length - 1, label: formatChartDateLabel(aggregatedHistory[aggregatedHistory.length - 1].date, true) },
+    ].filter((d, i, arr) =>
+      // Remove duplicates for small datasets
+      i === 0 || arr[i - 1].index !== d.index
+    );
+
+    return (
+      <View>
+        <Pressable
+          onPress={(event) => {
+            if (points.length === 0) return;
+
+            const touchX = event.nativeEvent.locationX;
+
+            // Find nearest point by X-axis distance
+            let nearestIndex = 0;
+            let minDistance = Infinity;
+            points.forEach((p, i) => {
+              const distance = Math.abs(p.x - touchX);
+              if (distance < minDistance) {
+                minDistance = distance;
+                nearestIndex = i;
+              }
+            });
+
+            const nearest = points[nearestIndex];
+            setSelectedPoint(
+              selectedPoint?.index === nearestIndex
+                ? null
+                : { index: nearestIndex, x: nearest.x, y: nearest.y, value: nearest.value, date: nearest.date }
+            );
+          }}
+        >
+          <Svg width={chartWidth} height={chartHeight}>
+            {/* Y-axis labels - fixed 0-100 scale */}
+            <SvgText
+              x={padding.left - 8}
+              y={padding.top + 4}
+              fontSize={10}
+              fill={HEALTH_COLORS.text.muted}
+              textAnchor="end"
+            >
+              100
+            </SvgText>
+            <SvgText
+              x={padding.left - 8}
+              y={padding.top + graphHeight * 0.25 + 4}
+              fontSize={10}
+              fill={HEALTH_COLORS.text.muted}
+              textAnchor="end"
+            >
+              75
+            </SvgText>
+            <SvgText
+              x={padding.left - 8}
+              y={padding.top + graphHeight * 0.5 + 4}
+              fontSize={10}
+              fill={HEALTH_COLORS.text.muted}
+              textAnchor="end"
+            >
+              50
+            </SvgText>
+            <SvgText
+              x={padding.left - 8}
+              y={padding.top + graphHeight * 0.75 + 4}
+              fontSize={10}
+              fill={HEALTH_COLORS.text.muted}
+              textAnchor="end"
+            >
+              25
+            </SvgText>
+            <SvgText
+              x={padding.left - 8}
+              y={padding.top + graphHeight + 4}
+              fontSize={10}
+              fill={HEALTH_COLORS.text.muted}
+              textAnchor="end"
+            >
+              0
+            </SvgText>
+
+            {/* X-axis date labels */}
+            {xAxisDates.map((d) => (
+              <SvgText
+                key={d.index}
+                x={points[d.index]?.x || padding.left}
+                y={chartHeight - 8}
+                fontSize={10}
+                fill={HEALTH_COLORS.text.muted}
+                textAnchor="middle"
+              >
+                {d.label}
+              </SvgText>
+            ))}
+
+            {/* Data line */}
+            <Path
+              d={pathD}
+              stroke="#30D158"
+              strokeWidth={2}
+              fill="none"
+            />
+
+            {/* Data points */}
+            {points.map((p, i) => (
+              <Circle
+                key={i}
+                cx={p.x}
+                cy={p.y}
+                r={selectedPoint?.index === i ? 5 : 3}
+                fill="#30D158"
+              />
+            ))}
+
+            {/* Selected point highlight ring */}
+            {selectedPoint && (
+              <Circle
+                cx={selectedPoint.x}
+                cy={selectedPoint.y}
+                r={8}
+                fill="transparent"
+                stroke="#30D158"
+                strokeWidth={2}
+                opacity={0.5}
+              />
+            )}
+
+            {/* Vertical indicator line at selected point */}
+            {selectedPoint && (
+              <Line
+                x1={selectedPoint.x}
+                y1={padding.top}
+                x2={selectedPoint.x}
+                y2={padding.top + graphHeight}
+                stroke={HEALTH_COLORS.text.muted}
+                strokeWidth={1}
+                strokeDasharray="4,4"
+              />
+            )}
+          </Svg>
+        </Pressable>
+
+        {/* Tooltip for selected point */}
+        {selectedPoint && (
+          <View style={styles.tooltip}>
+            <Text style={styles.tooltipValue}>
+              {Math.round(selectedPoint.value)}
+            </Text>
+            <Text style={styles.tooltipDate}>
+              {formatChartDateLabel(selectedPoint.date)}
+            </Text>
+          </View>
+        )}
+
+        {/* Range selector */}
+        <View style={styles.rangeSelector}>
+          {visibleRanges.map((range) => (
+            <TouchableOpacity
+              key={range.key}
+              style={[
+                styles.rangeButton,
+                chartRange === range.key && styles.rangeButtonActive,
+              ]}
+              onPress={() => {
+                setChartRange(range.key);
+                setSelectedPoint(null); // Clear selection on range change
+              }}
+            >
+              <Text
+                style={[
+                  styles.rangeButtonText,
+                  chartRange === range.key && styles.rangeButtonTextActive,
+                ]}
+              >
+                {range.label}
+              </Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+        {chartRange === 'all' && availableDays > 0 && (
+          <Text style={styles.rangeMicrocopy}>
+            Showing all available data ({availableDays} days)
+          </Text>
+        )}
+      </View>
+    );
+  };
 
   // Helper: Calculate 14-day recency weights (k = 0.15)
   const calculateRecencyWeights = (): number[] => {
@@ -490,6 +833,14 @@ const ReadinessScoreDetailsScreenV1_2: React.FC<ReadinessScoreDetailsScreenV1_2P
                 barFillPercent={barFills.temperature}
               />
             </ListSection>
+          </View>
+
+          {/* Readiness Quality Chart */}
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>Readiness Quality</Text>
+            <View style={styles.chartContainer}>
+              {renderReadinessChart()}
+            </View>
           </View>
 
           {/* Input Data - Only show when detailed data is available */}
@@ -1170,6 +1521,84 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: HEALTH_COLORS.text.secondary,
     lineHeight: 16,
+  },
+  // Chart styles
+  chartContainer: {
+    backgroundColor: HEALTH_COLORS.cardBackground,
+    borderRadius: 12,
+    padding: 16,
+    marginTop: 8,
+  },
+  rangeSelector: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    gap: 8,
+    marginTop: 16,
+  },
+  rangeButton: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 8,
+    backgroundColor: HEALTH_COLORS.cardBorder,
+  },
+  rangeButtonActive: {
+    backgroundColor: '#30D158',
+  },
+  rangeButtonText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: HEALTH_COLORS.text.secondary,
+  },
+  rangeButtonTextActive: {
+    color: '#000000',
+  },
+  rangeMicrocopy: {
+    fontSize: 11,
+    color: HEALTH_COLORS.text.muted,
+    textAlign: 'center',
+    marginTop: 8,
+  },
+  tooltip: {
+    position: 'absolute',
+    top: 8,
+    right: 8,
+    backgroundColor: HEALTH_COLORS.cardBorder,
+    borderRadius: 8,
+    padding: 8,
+    alignItems: 'flex-end',
+  },
+  tooltipValue: {
+    fontSize: 18,
+    fontWeight: '700',
+    color: HEALTH_COLORS.text.primary,
+  },
+  tooltipDate: {
+    fontSize: 11,
+    color: HEALTH_COLORS.text.secondary,
+  },
+  emptyChart: {
+    height: 180,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  emptyChartText: {
+    fontSize: 14,
+    color: HEALTH_COLORS.text.secondary,
+    textAlign: 'center',
+  },
+  insufficientDataContainer: {
+    height: 180,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  insufficientDataIcon: {
+    fontSize: 32,
+    marginBottom: 8,
+  },
+  insufficientDataText: {
+    fontSize: 14,
+    color: HEALTH_COLORS.text.secondary,
+    textAlign: 'center',
   },
 });
 
