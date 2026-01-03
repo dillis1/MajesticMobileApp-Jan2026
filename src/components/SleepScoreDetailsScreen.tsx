@@ -19,6 +19,7 @@ import HealthKitService from '../services/HealthKitBridge';
 import InterpretationBlock from './ui/InterpretationBlock';
 import { getSleepInterpretation } from '../services/SignalInterpretationService';
 import { SignalInterpretation } from '../types/signalInterpretation';
+import { getSourceDetectionMessage, getDeeperInsightsPrompt, SleepSourceType } from '../utils/SleepSourceMessages';
 
 // Chart range configuration
 const RANGE_CONFIG = [
@@ -497,6 +498,22 @@ const SleepScoreDetailsScreen: React.FC<SleepScoreDetailsScreenProps> = ({
   const { final: sleepScore } = sleepScoreComponents;
   console.log('Sleep Metrics >>>', sleepMetrics);
   const sleepDetailData = useMemo(() => buildSleepDetailData(sleepMetrics), [sleepMetrics]);
+  
+  // Get source information for display
+  const sourceInfo = useMemo(() => {
+    const sourceType = (sleepMetrics?.sleepSourceType ?? null) as SleepSourceType;
+    const hasHealthKitEntries = (sleepMetrics?.sleepStages?.length ?? 0) > 0;
+    const hasDetailedStages = (hoursToMinutes(sleepMetrics?.deepSleep) ?? 0) > 0 || 
+                               (hoursToMinutes(sleepMetrics?.remSleep) ?? 0) > 0;
+    
+    return {
+      sourceType,
+      hasHealthKitEntries,
+      hasDetailedStages,
+      detectionMessage: hasHealthKitEntries ? getSourceDetectionMessage(sourceType) : null,
+      promptMessage: hasHealthKitEntries ? getDeeperInsightsPrompt(sourceType, hasDetailedStages) : null,
+    };
+  }, [sleepMetrics]);
 
   // Load interpretation when components change
   useEffect(() => {
@@ -1501,16 +1518,26 @@ const SleepScoreDetailsScreen: React.FC<SleepScoreDetailsScreenProps> = ({
           <View style={styles.section}>
             <Text style={styles.sectionTitle}>Data Quality</Text>
             <View style={styles.qualityContent}>
-              {sleepDetailData.source === 'real' ? (
+              {sourceInfo.hasHealthKitEntries ? (
                 <>
-                  <Text style={styles.qualityText}>
-                    ✅ This score reflects your latest Health app sleep data.
-                  </Text>
+                  {sourceInfo.detectionMessage && (
+                    <Text style={styles.qualityText}>
+                      ✅ {sourceInfo.detectionMessage}
+                    </Text>
+                  )}
                   <Text style={styles.qualityNote}>
                     We ingest the nightly sleep session (duration, stages, awakenings, timing) directly from HealthKit.
-                    Some advanced metrics such as RHR baselines or SpO₂ penalties may still fall back to defaults if your
-                    device does not provide them.
+                    {sourceInfo.hasDetailedStages ? (
+                      ' Your device provides detailed sleep stage data.'
+                    ) : (
+                      ' Some advanced metrics such as RHR baselines or SpO₂ penalties may still fall back to defaults if your device does not provide them.'
+                    )}
                   </Text>
+                  {sourceInfo.promptMessage && (
+                    <Text style={[styles.qualityNote, styles.promptText]}>
+                      💡 {sourceInfo.promptMessage}
+                    </Text>
+                  )}
                 </>
               ) : (
                 <>
@@ -2375,6 +2402,14 @@ const styles = StyleSheet.create({
     fontWeight: '400',
     color: HEALTH_COLORS.text.secondary,
     lineHeight: 20,
+  },
+  promptText: {
+    fontSize: 14,
+    fontWeight: '400',
+    color: HEALTH_COLORS.text.secondary,
+    lineHeight: 20,
+    marginTop: 8,
+    fontStyle: 'italic',
   },
   // Sleep Score History Chart styles
   rangeSelector: {

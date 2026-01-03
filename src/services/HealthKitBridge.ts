@@ -7,7 +7,7 @@ import {
   parseHealthKitError 
 } from './HealthKitErrors';
 import { calculateSleepEfficiency } from '../utils/SleepEfficiencyCalculator';
-import { ingestSleepSamples } from './SleepIngestionService';
+import { ingestSleepSamples, getSelectedSource, SourceType } from './SleepIngestionService';
 
 // Try to get the native module directly
 const { AppleHealthKit } = NativeModules;
@@ -53,6 +53,7 @@ export interface SleepAnalysisResult {
   sleepEndDate: string;
   awakenings: number;
   rawSamples?: HealthKitSample[];
+  sourceType?: SourceType | null;
 }
 
 export interface SleepDataResult {
@@ -1176,8 +1177,12 @@ class HealthKitService {
           });
           console.log('[HealthKitBridge] Awake samples in ingested:', awakeSamples.length);
           
+          // Determine source type from ingested samples
+          const sourceType = getSelectedSource(ingestedSamples);
+          
           const sleepAnalysis = this.parseSleepStages(ingestedSamples);
           sleepAnalysis.rawSamples = ingestedSamples;
+          sleepAnalysis.sourceType = sourceType;
           resolve(sleepAnalysis);
         }
       });
