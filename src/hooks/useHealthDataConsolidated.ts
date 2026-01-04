@@ -376,7 +376,7 @@ export const useHealthDataConsolidated = (): UseHealthDataReturn => {
       // This ensures load7 is always set in readinessData, even if it's 0
       const hasAnyData = rhrValue > 0 || hrvValue > 0 || totalSleepHours > 0 || tempValue > 0 || caloriesValue > 0;
       if (hasAnyData || calories.status === 'fulfilled') {
-        const { calculateReadiness } = require('../services/ReadinessService');
+        const { calculateReadinessV1_3 } = require('../services/ReadinessService');
         
         
         // Create readiness data from fetched metrics
@@ -399,8 +399,8 @@ export const useHealthDataConsolidated = (): UseHealthDataReturn => {
         } as ReadinessData;
         
         
-        // Recalculate readiness components from real data
-        readinessComponents = calculateReadiness(readinessData);
+        // Recalculate readiness components from real data using v1.3
+        readinessComponents = calculateReadinessV1_3(readinessData);
         readiness = readinessComponents.final;
 
         // Save readiness score to history (fire and forget, don't block main flow)
