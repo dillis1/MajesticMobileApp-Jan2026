@@ -387,7 +387,6 @@ const StressScoreDetailsScreenV1_4: React.FC<StressScoreDetailsScreenV1_4Props> 
       const isToday = selectedDate === getTodayDateString();
       return (
         <View style={styles.emptyChartContainer}>
-          <Text style={styles.emptyChartIcon}>📊</Text>
           <Text style={styles.emptyChartText}>
             {isToday ? 'Collecting stress readings...' : 'No stress data for this day'}
           </Text>
@@ -395,9 +394,11 @@ const StressScoreDetailsScreenV1_4: React.FC<StressScoreDetailsScreenV1_4Props> 
       );
     }
 
-    // Calculate points (compressed X-axis - evenly spaced)
+    // Calculate points (compressed X-axis - evenly spaced with internal padding)
+    const horizontalPadding = 16; // Internal spacing from chart edges
+    const effectiveWidth = graphWidth - 2 * horizontalPadding;
     const points = dayWindows.map((w, i) => {
-      const x = padding.left + (i / Math.max(dayWindows.length - 1, 1)) * graphWidth;
+      const x = padding.left + horizontalPadding + (i / Math.max(dayWindows.length - 1, 1)) * effectiveWidth;
       const y = padding.top + (1 - (w.stressScore || 0) / 100) * graphHeight;
       return { x, y, score: w.stressScore || 0, time: formatTimeLabel(w.windowStart) };
     });
@@ -446,24 +447,6 @@ const StressScoreDetailsScreenV1_4: React.FC<StressScoreDetailsScreenV1_4Props> 
           }}
         >
           <Svg width={chartWidth} height={chartHeight}>
-            {/* Band background colors */}
-            {BAND_THRESHOLDS.slice(0, -1).map((threshold, i) => {
-              const nextThreshold = BAND_THRESHOLDS[i + 1];
-              const yTop = padding.top + (1 - nextThreshold / 100) * graphHeight;
-              const yBottom = padding.top + (1 - threshold / 100) * graphHeight;
-              const bandColors = ['rgba(0, 255, 136, 0.1)', 'rgba(0, 212, 255, 0.1)', 'rgba(255, 184, 0, 0.1)', 'rgba(255, 59, 48, 0.1)'];
-              return (
-                <Rect
-                  key={`band-${i}`}
-                  x={padding.left}
-                  y={yTop}
-                  width={graphWidth}
-                  height={yBottom - yTop}
-                  fill={bandColors[i]}
-                />
-              );
-            })}
-
             {/* Y-axis band labels */}
             {BAND_LABELS.map((label, i) => {
               const midY = padding.top + graphHeight - ((BAND_THRESHOLDS[i] + BAND_THRESHOLDS[i + 1]) / 2 / 100) * graphHeight;
@@ -529,7 +512,7 @@ const StressScoreDetailsScreenV1_4: React.FC<StressScoreDetailsScreenV1_4Props> 
                 cx={p.x}
                 cy={p.y}
                 r={selectedPoint?.index === i ? 6 : 3}
-                fill={getStressColor(p.score)}
+                fill="#0A84FF"
               />
             ))}
 

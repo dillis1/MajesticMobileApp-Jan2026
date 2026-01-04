@@ -192,9 +192,11 @@ const ReadinessScoreDetailsScreenV1_2: React.FC<ReadinessScoreDetailsScreenV1_2P
     const maxValue = 100;
     const valueRange = maxValue - minValue;
 
-    // Generate path and points data
+    // Generate path and points data (with internal horizontal padding)
+    const horizontalPadding = 16;
+    const effectiveWidth = graphWidth - 2 * horizontalPadding;
     const points = aggregatedHistory.map((d, i) => {
-      const x = padding.left + (i / Math.max(aggregatedHistory.length - 1, 1)) * graphWidth;
+      const x = padding.left + horizontalPadding + (i / Math.max(aggregatedHistory.length - 1, 1)) * effectiveWidth;
       const y = padding.top + (1 - (d.score - minValue) / valueRange) * graphHeight;
       return { x, y, value: d.score, date: d.date };
     });
