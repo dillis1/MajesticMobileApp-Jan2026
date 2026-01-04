@@ -31,6 +31,9 @@ const TrainingLoadScoreDetailsScreen: React.FC<TrainingLoadScoreDetailsScreenPro
   const { acuteLoad, chronicLoad, loadRatio, loadFocus, lastWorkoutEPOC, lastWorkoutDate, totalWorkouts7d, totalWorkouts28d } = trainingLoadMetrics;
   const [interpretation, setInterpretation] = useState<SignalInterpretation | null>(null);
 
+  // Check for empty state (no qualifying workouts)
+  const isEmpty = acuteLoad === 0 && chronicLoad === 0;
+
   // Load interpretation when metrics change
   useEffect(() => {
     async function loadInterpretation() {
@@ -151,25 +154,41 @@ const TrainingLoadScoreDetailsScreen: React.FC<TrainingLoadScoreDetailsScreenPro
         </View>
 
         <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
-          {/* Current Score Display */}
-          <View style={styles.scoreSection}>
-            <View style={styles.scoreContainer}>
-              <Text style={styles.scoreValue}>{formatValue(loadRatio, 2)}</Text>
-              <Text style={styles.scoreUnit}>ratio</Text>
+          {/* Empty State */}
+          {isEmpty ? (
+            <View style={styles.emptyStateContainer}>
+              <Text style={styles.emptyStateTitle}>Ready When You Are</Text>
+              <Text style={styles.emptyStateDescription}>
+                Training Load tracks how your body responds to more demanding exercise.
+              </Text>
+              <Text style={styles.emptyStateDescription}>
+                Record a heart-rate workout in Zone 2 or higher (moderate intensity or above), and your Training Load will begin.
+              </Text>
+              <Text style={styles.emptyStateNote}>
+                Light activity may not count — start when it feels right.
+              </Text>
             </View>
-            <Text style={[styles.scoreStatus, { color: '#0A84FF' }]}>
-              {getLoadRatioStatus(loadRatio)}
-            </Text>
-            {getDataQualityBadge()}
-          </View>
+          ) : (
+            <>
+              {/* Current Score Display */}
+              <View style={styles.scoreSection}>
+                <View style={styles.scoreContainer}>
+                  <Text style={styles.scoreValue}>{formatValue(loadRatio, 2)}</Text>
+                  <Text style={styles.scoreUnit}>ratio</Text>
+                </View>
+                <Text style={[styles.scoreStatus, { color: '#0A84FF' }]}>
+                  {getLoadRatioStatus(loadRatio)}
+                </Text>
+                {getDataQualityBadge()}
+              </View>
 
-          {/* Interpretation Block */}
-          {interpretation && (
-            <InterpretationBlock
-              interpretation={interpretation}
-              accentColor={getLoadRatioColor(loadRatio)}
-            />
-          )}
+              {/* Interpretation Block */}
+              {interpretation && (
+                <InterpretationBlock
+                  interpretation={interpretation}
+                  accentColor={getLoadRatioColor(loadRatio)}
+                />
+              )}
 
           {/* Contributors Section */}
           <View style={styles.section}>
@@ -352,6 +371,8 @@ const TrainingLoadScoreDetailsScreen: React.FC<TrainingLoadScoreDetailsScreenPro
               </View>
             </View>
           </View>
+            </>
+          )}
         </ScrollView>
       </View>
     </Modal>
@@ -602,6 +623,38 @@ const styles = StyleSheet.create({
     color: HEALTH_COLORS.text.primary,
     textAlign: 'right',
     flex: 1,
+  },
+  // Empty state styles
+  emptyStateContainer: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 32,
+    paddingVertical: 60,
+  },
+  emptyStateTitle: {
+    fontSize: 24,
+    fontWeight: '600',
+    color: HEALTH_COLORS.text.primary,
+    textAlign: 'center',
+    marginBottom: 20,
+  },
+  emptyStateDescription: {
+    fontSize: 16,
+    fontWeight: '400',
+    color: HEALTH_COLORS.text.secondary,
+    textAlign: 'center',
+    lineHeight: 24,
+    marginBottom: 16,
+  },
+  emptyStateNote: {
+    fontSize: 14,
+    fontWeight: '400',
+    color: HEALTH_COLORS.text.muted,
+    textAlign: 'center',
+    lineHeight: 20,
+    marginTop: 8,
+    fontStyle: 'italic',
   },
 });
 

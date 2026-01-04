@@ -73,10 +73,14 @@ const TrainingLoadScoreCard: React.FC<TrainingLoadScoreCardProps> = memo(({
 }) => {
   const { loadRatio, acuteLoad, chronicLoad } = trainingLoadMetrics;
 
+  // Check for empty state (no qualifying workouts)
+  const isEmpty = acuteLoad === 0 && chronicLoad === 0;
+
   // Calculate training load score (0-100)
   const trainingLoadScore = useMemo(() => {
+    if (isEmpty) return 0;
     return calculateTrainingLoadScore(loadRatio);
-  }, [loadRatio]);
+  }, [loadRatio, isEmpty]);
 
   // Get level info
   const loadLevel = useMemo(() => {
@@ -85,6 +89,7 @@ const TrainingLoadScoreCard: React.FC<TrainingLoadScoreCardProps> = memo(({
 
   // Calculate trend vs 4-week average (using chronicLoad as proxy)
   const trend = useMemo(() => {
+    if (isEmpty) return '--';
     // For now, we'll use a simple comparison. In a full implementation,
     // this would compare against a 4-week average
     const avgLoad = chronicLoad; // This is already a 28-day EWMA
@@ -92,7 +97,7 @@ const TrainingLoadScoreCard: React.FC<TrainingLoadScoreCardProps> = memo(({
     if (currentLoad > avgLoad * 1.05) return '↑';
     if (currentLoad < avgLoad * 0.95) return '↓';
     return '→';
-  }, [acuteLoad, chronicLoad]);
+  }, [acuteLoad, chronicLoad, isEmpty]);
 
   // SVG progress ring constants
   const RING_SIZE = 180;
@@ -131,8 +136,8 @@ const TrainingLoadScoreCard: React.FC<TrainingLoadScoreCardProps> = memo(({
               strokeWidth={12}
               fill="none"
             />
-            {/* Progress arc - white, showing percentage */}
-            {trainingLoadScore > 0 && (
+            {/* Progress arc - white, showing percentage (hidden when empty) */}
+            {!isEmpty && trainingLoadScore > 0 && (
               <Circle
                 cx={centerX}
                 cy={centerY}
@@ -151,30 +156,37 @@ const TrainingLoadScoreCard: React.FC<TrainingLoadScoreCardProps> = memo(({
           {/* Score content in center */}
           <View style={styles.scoreContent}>
             <Text style={[styles.scoreValue, { color: HEALTH_COLORS.text.primary }]}>
-              {trainingLoadScore.toFixed(0)}
+              {isEmpty ? '--' : trainingLoadScore.toFixed(0)}
             </Text>
-            <Text style={styles.scoreUnit}>/100</Text>
+            {/* Hide /100 when empty */}
+            {!isEmpty && <Text style={styles.scoreUnit}>/100</Text>}
           </View>
         </View>
 
-        {/* Load State Label */}
-        <Text style={styles.primaryLabel}>{loadLevel.label}</Text>
+        {/* Load State Label - show empty state message when no data */}
+        <Text style={styles.primaryLabel}>
+          {isEmpty ? 'Ready when you are' : loadLevel.label}
+        </Text>
         
-        {/* Cue */}
-        <Text style={styles.secondaryLabel}>{loadLevel.cue}</Text>
+        {/* Cue - show empty state subtitle when no data */}
+        <Text style={styles.secondaryLabel}>
+          {isEmpty 
+            ? 'Training Load appears after a moderate-intensity or higher workout.' 
+            : loadLevel.cue}
+        </Text>
         
-        {/* Advice */}
-        <Text style={styles.shortAdvice}>{loadLevel.advice}</Text>
+        {/* Advice - hide when empty */}
+        {!isEmpty && <Text style={styles.shortAdvice}>{loadLevel.advice}</Text>}
 
         {/* Bottom Metrics: EPOC total, Load ratio, Trend */}
         <View style={styles.bottomMetrics}>
           <View style={styles.metricItem}>
-            <Text style={styles.metricValue}>{epocTotal}</Text>
+            <Text style={styles.metricValue}>{isEmpty ? '--' : epocTotal}</Text>
             <Text style={styles.metricLabel}>EPOC Total</Text>
           </View>
           <View style={styles.metricDivider} />
           <View style={styles.metricItem}>
-            <Text style={styles.metricValue}>{loadRatio.toFixed(2)}</Text>
+            <Text style={styles.metricValue}>{isEmpty ? '--' : loadRatio.toFixed(2)}</Text>
             <Text style={styles.metricLabel}>Load Ratio</Text>
           </View>
           <View style={styles.metricDivider} />
