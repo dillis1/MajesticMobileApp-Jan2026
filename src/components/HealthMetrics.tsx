@@ -209,15 +209,18 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
   // Sleep metrics are considered real when HealthKit returned a non-zero duration
   const isSleepScoreRealData = Boolean(metrics?.sleepDuration && metrics.sleepDuration > 0);
 
-  // Initialize training load when component mounts
+  // Initialize training load when component mounts (using actual user profile)
   useEffect(() => {
+    // Wait for profile to load before initializing training load
+    if (profileLoading) return;
+    
     if (!trainingLoadInitialized) {
       initializeTrainingLoad({
-        age: 30, // Default age, could be made dynamic
-        sex: 'male', // Default sex, could be made dynamic
+        age: profileAge ?? 30, // Use actual age or default to 30
+        sex: profileSex ?? 'male', // Use actual sex or default to male
       });
     }
-  }, [trainingLoadInitialized, initializeTrainingLoad]);
+  }, [trainingLoadInitialized, initializeTrainingLoad, profileLoading, profileAge, profileSex]);
 
   // Initialize v1.2 stress state
   useEffect(() => {
