@@ -26,7 +26,7 @@ import {
 // Constants
 const BASELINE_DATA_DAYS = 28;
 const MIN_DAYS_BUILDING = 7;
-const MAX_HISTORY_DAYS = 365;
+const MAX_HISTORY_DAYS = 30; // Reduced from 365 for faster loading
 
 export class PhysicalEffortService {
   private healthKit: typeof HealthKitService;
@@ -231,6 +231,42 @@ export class PhysicalEffortService {
   }
 
   /**
+   * Calculate baseline from pre-fetched history data (avoids duplicate fetch)
+   */
+  private async calculateBaselineFromHistory(
+    history: DailyPhysicalEffort[],
+    source: PhysicalEffortSource
+  ): Promise<PhysicalEffortBaseline | null> {
+    // Check for source change (preserve existing behavior)
+    const storedBaseline = await this.loadBaseline();
+    if (storedBaseline && storedBaseline.source !== source) {
+      console.log('[PhysicalEffort] Source changed, resetting baseline');
+      await this.clearBaseline();
+    }
+
+    // Use last 28 days from history (history is sorted oldest→newest)
+    const baselineHistory = history.slice(-BASELINE_DATA_DAYS);
+    const dataDays = baselineHistory.length;
+
+    if (dataDays === 0) return null;
+
+    const sum = baselineHistory.reduce((total, d) => total + d.value, 0);
+    const mean28d = sum / dataDays;
+
+    const baseline: PhysicalEffortBaseline = {
+      source,
+      mean28d,
+      dataDays,
+      lastUpdated: new Date().toISOString(),
+    };
+
+    // Save baseline (preserve existing behavior)
+    await this.saveBaseline(baseline);
+
+    return baseline;
+  }
+
+  /**
    * Get status based on data availability
    */
   getStatus(dataDays: number): PhysicalEffortStatus {
@@ -328,8 +364,11 @@ export class PhysicalEffortService {
     const todayValue = await this.getTodayValue(source);
     console.log('[PhysicalEffort] Today value:', todayValue);
 
-    // Get baseline
-    const baseline = await this.getBaseline(source);
+    // SINGLE FETCH: Get history for charts (30 days)
+    const history = await this.getHistoricalData(source, MAX_HISTORY_DAYS);
+
+    // Calculate baseline FROM history (no separate fetch)
+    const baseline = await this.calculateBaselineFromHistory(history, source);
     console.log('[PhysicalEffort] Baseline:', baseline);
 
     // Calculate percentage of baseline
@@ -344,9 +383,6 @@ export class PhysicalEffortService {
 
     // Get activity band
     const band = getActivityBand(todayPctOfBaseline);
-
-    // Get history for charts
-    const history = await this.getHistoricalData(source, MAX_HISTORY_DAYS);
 
     const result: PhysicalEffortData = {
       todayValue: Math.round(todayValue * 10) / 10,
