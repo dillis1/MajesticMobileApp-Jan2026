@@ -157,9 +157,9 @@ const FitnessScoreCard: React.FC<FitnessScoreCardProps> = memo(({
             ) : (
               <>
                 <Text style={[styles.scoreValue, { color: HEALTH_COLORS.text.primary }]}>
-                  {(vo2Max ?? 0).toFixed(1)}
+                  {Math.round(fitnessScore ?? 0)}
                 </Text>
-                <Text style={styles.scoreUnit}>ml/kg/min</Text>
+                <Text style={styles.scoreUnit}>percentile</Text>
               </>
             )}
           </View>
