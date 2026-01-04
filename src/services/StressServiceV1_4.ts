@@ -120,8 +120,8 @@ export interface StressV1_4CalculationResult {
 export class StressServiceV1_4 {
   // Constants
   private static readonly WINDOW_DURATION_MS = 15 * 60 * 1000; // 15 minutes
-  private static readonly ALPHA_UP = 0.10;
-  private static readonly ALPHA_DOWN = 0.20;
+  private static readonly ALPHA_UP = 0.40;   // 40% new, 60% old - more responsive
+  private static readonly ALPHA_DOWN = 0.50; // 50% new, 50% old - balanced decay
   private static readonly MOTION_THRESHOLD_ACTIVE = 0.20;
   private static readonly MOTION_THRESHOLD_RESTING = 0.15;
   private static readonly COOLDOWN_DURATION_MS = 20 * 60 * 1000; // 20 minutes
@@ -745,6 +745,22 @@ export class StressServiceV1_4 {
       timeSeries: [],
       status: 'collecting',
       daysSinceStart: 0,
+    };
+  }
+
+  /**
+   * Reset daily statistics for a new day
+   * Preserves baselines, historicalData, activityState (long-term data)
+   * Resets dailyStats, prevScore, timeSeries (daily data)
+   */
+  static resetDailyStats(state: StressV1_4State): StressV1_4State {
+    return {
+      ...state,
+      dailyStats: { rawValues: [], validWindowCount: 0 },
+      prevScore: null,
+      timeSeries: [],
+      status: 'collecting',
+      daysSinceStart: state.daysSinceStart + 1,
     };
   }
 

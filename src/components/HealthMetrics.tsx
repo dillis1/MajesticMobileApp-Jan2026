@@ -45,7 +45,7 @@ import { SymptomRadarService } from '../services/SymptomRadarService';
 import { SymptomRadarData } from '../types/symptomRadar';
 import { StressServiceV1_3, StressV1_3State } from '../services/StressServiceV1_3';
 import { StressServiceV1_4, StressV1_4State } from '../services/StressServiceV1_4';
-import { StressTimeSeriesHistoryService } from '../services/StressTimeSeriesHistoryService';
+import { StressTimeSeriesHistoryService, getTodayDateString } from '../services/StressTimeSeriesHistoryService';
 import { usePhysicalEffort } from '../hooks/usePhysicalEffort';
 import PhysicalEffortDetailsScreen from './PhysicalEffortDetailsScreen';
 import PhysicalEffortCard from './PhysicalEffortCard';
@@ -188,6 +188,7 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
   const [stressV1_2State, setStressV1_2State] = useState<StressV1_2State | null>(null);
   const [stressV1_3State, setStressV1_3State] = useState<StressV1_3State | null>(null);
   const [stressV1_4State, setStressV1_4State] = useState<StressV1_4State | null>(null);
+  const [stressV1_4LastResetDate, setStressV1_4LastResetDate] = useState<string>(getTodayDateString());
   const [showSleepDetails, setShowSleepDetails] = useState(false);
   const [showStabilityDetails, setShowStabilityDetails] = useState(false);
   const [showTrainingLoadDetails, setShowTrainingLoadDetails] = useState(false);
@@ -250,6 +251,20 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
       setStressV1_4State(initialState);
     }
   }, [stressData, stressV1_4State]);
+
+  // Reset v1.4 daily stats at midnight (only if there's data to reset)
+  useEffect(() => {
+    if (!stressV1_4State) return;
+    
+    const today = getTodayDateString();
+    if (stressV1_4LastResetDate !== today) {
+      // Only reset if there's actual data from previous day
+      if (stressV1_4State.dailyStats.validWindowCount > 0 || stressV1_4State.timeSeries.length > 0) {
+        setStressV1_4State(StressServiceV1_4.resetDailyStats(stressV1_4State));
+      }
+      setStressV1_4LastResetDate(today);  // Always update date to prevent re-checking
+    }
+  }, [stressV1_4State, stressV1_4LastResetDate]);
 
   // Calculate v1.2 stress score (for display only, state updates handled separately)
   const stressV1_2Score = React.useMemo(() => {
