@@ -394,7 +394,7 @@ const StressScoreDetailsScreenV1_4: React.FC<StressScoreDetailsScreenV1_4Props> 
       );
     }
 
-    // Calculate points (compressed X-axis - evenly spaced with internal padding)
+// Calculate points (compressed X-axis - evenly spaced with internal padding)
     const horizontalPadding = 16; // Internal spacing from chart edges
     const effectiveWidth = graphWidth - 2 * horizontalPadding;
     const points = dayWindows.map((w, i) => {

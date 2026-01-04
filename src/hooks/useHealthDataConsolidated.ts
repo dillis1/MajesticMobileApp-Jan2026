@@ -448,6 +448,7 @@ export const useHealthDataConsolidated = (): UseHealthDataReturn => {
         sleepStartDate: detailedSleepData.sleepStartDate,
         sleepEndDate: detailedSleepData.sleepEndDate,
         awakenings: detailedSleepData.awakenings,
+        sleepSourceType: detailedSleepData.sourceType ?? undefined,
         bloodOxygen: bloodOxygen.status === 'fulfilled' ? bloodOxygen.value : undefined,
         wristTemperature: wristTemperature.status === 'fulfilled' ? wristTemperature.value : undefined,
         respirationRate: respirationRate.status === 'fulfilled' ? respirationRate.value : undefined,

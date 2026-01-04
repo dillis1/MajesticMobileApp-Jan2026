@@ -19,6 +19,33 @@ import HealthKitService from '../services/HealthKitBridge';
 import InterpretationBlock from './ui/InterpretationBlock';
 import { getSleepInterpretation } from '../services/SignalInterpretationService';
 import { SignalInterpretation } from '../types/signalInterpretation';
+import { getSourceDetectionMessage, getDeeperInsightsPrompt, SleepSourceType } from '../utils/SleepSourceMessages';
+import {
+  SLEEP_SCORE_THRESHOLDS,
+  COMPONENT_SCORE_THRESHOLDS,
+  SLEEP_SCORE_COLORS,
+  SLEEP_STAGE_COLORS,
+  SLEEP_DURATION,
+  DURATION_DEVIATION_THRESHOLDS,
+  DURATION_SCORES,
+  BEDTIME_DEVIATION_THRESHOLDS,
+  BEDTIME_SCORES,
+  RHR_IMPROVEMENT_THRESHOLDS,
+  RHR_SCORES,
+  HRV_IMPROVEMENT_THRESHOLDS,
+  HRV_SCORES,
+  AWAKENING_THRESHOLDS,
+  AWAKENING_SCORES,
+  STAGE_PERCENTAGE_TARGETS,
+  SLEEP_SCORE_WEIGHTS,
+  CHART_DIMENSIONS,
+  CHART_DATA_RANGES,
+  HISTORY_CHART_CONFIG,
+  TIME_FORMAT,
+  DATA_FETCH_DAYS,
+  SPO2_DISPLAY,
+  MOVEMENT_CHART,
+} from '../constants/sleepConstants';
 
 // Chart range configuration
 const RANGE_CONFIG = [
@@ -86,7 +113,7 @@ interface SleepDetailData {
 }
 
 const hoursToMinutes = (hours?: number | null) =>
-  typeof hours === 'number' && !Number.isNaN(hours) ? Math.max(0, Math.round(hours * 60)) : null;
+  typeof hours === 'number' && !Number.isNaN(hours) ? Math.max(0, Math.round(hours * SLEEP_DURATION.MINUTES_PER_HOUR)) : null;
 
 const EMPTY_SLEEP_DETAIL_DATA: SleepDetailData = {
   source: 'missing',
@@ -196,8 +223,8 @@ const formatTimeForDisplay = (time: string): string => {
   if (Number.isNaN(hours) || Number.isNaN(minutes)) {
     return 'N/A';
   }
-  const ampm = hours >= 12 ? 'pm' : 'am';
-  const displayHour = hours % 12 || 12;
+  const ampm = hours >= TIME_FORMAT.NOON_HOUR ? 'pm' : 'am';
+  const displayHour = hours % TIME_FORMAT.NOON_HOUR || TIME_FORMAT.NOON_HOUR;
   return `${displayHour}:${minutes.toString().padStart(2, '0')} ${ampm}`;
 };
 
@@ -232,7 +259,7 @@ const { width } = Dimensions.get('window');
  */
 const gaussianScore = (value: number, target: number, sigma: number): number => {
   const deviation = Math.abs(value - target);
-  return Math.exp(-(deviation * deviation) / (2 * sigma * sigma)) * 100;
+  return Math.exp(-(deviation * deviation) / (2 * sigma * sigma)) * CHART_DATA_RANGES.MAX_VALUE;
 };
 
 /**
@@ -241,11 +268,11 @@ const gaussianScore = (value: number, target: number, sigma: number): number => 
  * UI-friendly scale: lower awakenings = higher bar fill
  */
 const awakeningScore = (count: number): number => {
-  if (count === 0) return 100;
-  if (count <= 2) return 70;
-  if (count <= 4) return 40;
-  if (count <= 6) return 20;
-  return 10; // 7+ awakenings
+  if (count === AWAKENING_THRESHOLDS.PERFECT) return AWAKENING_SCORES.PERFECT;
+  if (count <= AWAKENING_THRESHOLDS.EXCELLENT) return AWAKENING_SCORES.EXCELLENT;
+  if (count <= AWAKENING_THRESHOLDS.GOOD) return AWAKENING_SCORES.GOOD;
+  if (count <= AWAKENING_THRESHOLDS.FAIR) return AWAKENING_SCORES.FAIR;
+  return AWAKENING_SCORES.POOR; // 7+ awakenings
 };
 
 /**
@@ -254,15 +281,15 @@ const awakeningScore = (count: number): number => {
  * Target: 7.75 hours (465 minutes)
  */
 const totalSleepScore = (totalMinutes: number): number => {
-  const targetMinutes = 465; // 7h 45m
+  const targetMinutes = SLEEP_DURATION.TARGET_MINUTES;
   const deviationMinutes = Math.abs(totalMinutes - targetMinutes);
-  const deviationHours = deviationMinutes / 60;
+  const deviationHours = deviationMinutes / SLEEP_DURATION.MINUTES_PER_HOUR;
   
-  if (deviationHours <= 0.5) return 100; // Within ±30 min
-  if (deviationHours <= 1.0) return 85;  // Within ±1 hour
-  if (deviationHours <= 1.5) return 70;  // Within ±1.5 hours
-  if (deviationHours <= 2.0) return 50;  // Within ±2 hours
-  return 25; // >2 hours off
+  if (deviationHours <= DURATION_DEVIATION_THRESHOLDS.EXCELLENT_HOURS) return DURATION_SCORES.EXCELLENT;
+  if (deviationHours <= DURATION_DEVIATION_THRESHOLDS.GOOD_HOURS) return DURATION_SCORES.GOOD;
+  if (deviationHours <= DURATION_DEVIATION_THRESHOLDS.FAIR_HOURS) return DURATION_SCORES.FAIR;
+  if (deviationHours <= DURATION_DEVIATION_THRESHOLDS.POOR_HOURS) return DURATION_SCORES.POOR;
+  return DURATION_SCORES.VERY_POOR;
 };
 
 /**
@@ -270,10 +297,10 @@ const totalSleepScore = (totalMinutes: number): number => {
  * Same thresholds as SleepScoreService.scoreTimingDeviation
  */
 const bedtimeDeviationScore = (deviationMinutes: number): number => {
-  if (deviationMinutes <= 30) return 100;
-  if (deviationMinutes <= 60) return 75;
-  if (deviationMinutes <= 120) return 50;
-  return 25;
+  if (deviationMinutes <= BEDTIME_DEVIATION_THRESHOLDS.EXCELLENT_MINUTES) return BEDTIME_SCORES.EXCELLENT;
+  if (deviationMinutes <= BEDTIME_DEVIATION_THRESHOLDS.GOOD_MINUTES) return BEDTIME_SCORES.GOOD;
+  if (deviationMinutes <= BEDTIME_DEVIATION_THRESHOLDS.FAIR_MINUTES) return BEDTIME_SCORES.FAIR;
+  return BEDTIME_SCORES.POOR;
 };
 
 /**
@@ -282,14 +309,14 @@ const bedtimeDeviationScore = (deviationMinutes: number): number => {
  * improvement = baseline - current (lower RHR is better)
  */
 const rhrImprovementScore = (current: number | undefined, baseline: number | undefined): number => {
-  if (current === undefined || baseline === undefined) return 75; // Neutral when no data
+  if (current === undefined || baseline === undefined) return RHR_SCORES.NEUTRAL;
   const improvement = baseline - current;
-  if (improvement >= 5) return 100;
-  if (improvement >= 2) return 90;
-  if (improvement >= 0) return 75;
-  if (improvement >= -2) return 60;
-  if (improvement >= -5) return 40;
-  return 20;
+  if (improvement >= RHR_IMPROVEMENT_THRESHOLDS.EXCELLENT) return RHR_SCORES.EXCELLENT;
+  if (improvement >= RHR_IMPROVEMENT_THRESHOLDS.GOOD) return RHR_SCORES.GOOD;
+  if (improvement >= RHR_IMPROVEMENT_THRESHOLDS.NEUTRAL) return RHR_SCORES.NEUTRAL;
+  if (improvement >= RHR_IMPROVEMENT_THRESHOLDS.POOR) return RHR_SCORES.POOR;
+  if (improvement >= RHR_IMPROVEMENT_THRESHOLDS.VERY_POOR) return RHR_SCORES.VERY_POOR;
+  return RHR_SCORES.WORST;
 };
 
 /**
@@ -298,14 +325,14 @@ const rhrImprovementScore = (current: number | undefined, baseline: number | und
  * improvement = current - baseline (higher SDNN is better)
  */
 const hrvImprovementScore = (current: number | undefined, baseline: number | undefined): number => {
-  if (current === undefined || baseline === undefined) return 75; // Neutral when no data
+  if (current === undefined || baseline === undefined) return HRV_SCORES.NEUTRAL;
   const improvement = current - baseline;
-  if (improvement >= 10) return 100;
-  if (improvement >= 5) return 90;
-  if (improvement >= 0) return 75;
-  if (improvement >= -5) return 60;
-  if (improvement >= -10) return 40;
-  return 20;
+  if (improvement >= HRV_IMPROVEMENT_THRESHOLDS.EXCELLENT) return HRV_SCORES.EXCELLENT;
+  if (improvement >= HRV_IMPROVEMENT_THRESHOLDS.GOOD) return HRV_SCORES.GOOD;
+  if (improvement >= HRV_IMPROVEMENT_THRESHOLDS.NEUTRAL) return HRV_SCORES.NEUTRAL;
+  if (improvement >= HRV_IMPROVEMENT_THRESHOLDS.POOR) return HRV_SCORES.POOR;
+  if (improvement >= HRV_IMPROVEMENT_THRESHOLDS.VERY_POOR) return HRV_SCORES.VERY_POOR;
+  return HRV_SCORES.WORST;
 };
 
 // ============================================================================
@@ -323,8 +350,8 @@ const MovementTimeline: React.FC<MovementTimelineProps> = ({
   sleepEndMs,
   hrSamples,
 }) => {
-  const GRAPH_WIDTH = width - 110;
-  const BAR_HEIGHT = 40;
+  const GRAPH_WIDTH = width - CHART_DIMENSIONS.WIDTH_OFFSET;
+  const BAR_HEIGHT = CHART_DIMENSIONS.STAGES_BAR_HEIGHT;
   
   const movementData = useMemo(() => {
     if (hrSamples.length === 0) return [];
@@ -354,15 +381,15 @@ const MovementTimeline: React.FC<MovementTimelineProps> = ({
         <Text style={timelineStyles.yAxisLabel}>Movement</Text>
       </View>
       <View style={timelineStyles.chartContainer}>
-        <Svg width={GRAPH_WIDTH} height={60}>
+        <Svg width={GRAPH_WIDTH} height={MOVEMENT_CHART.HEIGHT}>
           {movementData.map((point, i) => (
             <Rect
               key={i}
-              x={Math.max(0, point.x - 2)}
+              x={Math.max(0, point.x - MOVEMENT_CHART.BAR_OFFSET)}
               y={BAR_HEIGHT - (point.intensity * BAR_HEIGHT)}
-              width={4}
-              height={Math.max(2, point.intensity * BAR_HEIGHT)}
-              fill="rgba(255, 255, 255, 0.7)"
+              width={MOVEMENT_CHART.BAR_WIDTH}
+              height={Math.max(MOVEMENT_CHART.MIN_BAR_HEIGHT, point.intensity * BAR_HEIGHT)}
+              fill={`rgba(255, 255, 255, ${MOVEMENT_CHART.OPACITY})`}
               rx={1}
             />
           ))}
@@ -391,23 +418,23 @@ const BloodOxygenTimeline: React.FC<BloodOxygenTimelineProps> = ({
   sleepEndTime,
   spo2Samples,
 }) => {
-  const GRAPH_WIDTH = width - 110;
-  const CHART_HEIGHT = 60;
-  const TOP_PADDING = 10;
+  const GRAPH_WIDTH = width - CHART_DIMENSIONS.WIDTH_OFFSET;
+  const CHART_HEIGHT = CHART_DIMENSIONS.BLOOD_OXYGEN_HEIGHT;
+  const TOP_PADDING = CHART_DIMENSIONS.BLOOD_OXYGEN_TOP_PADDING;
   
   const oxygenData = useMemo(() => {
     if (spo2Samples.length === 0) return [];
     
     const sessionDuration = sleepEndMs - sleepStartMs || 1;
-    const minSpo2 = 0.90;
-    const maxSpo2 = 1.0;
+    const minSpo2 = CHART_DATA_RANGES.SPO2_MIN;
+    const maxSpo2 = CHART_DATA_RANGES.SPO2_MAX;
     const range = maxSpo2 - minSpo2;
     const drawableHeight = CHART_HEIGHT - TOP_PADDING;
     
     return spo2Samples.map(sample => ({
       x: ((sample.timestamp - sleepStartMs) / sessionDuration) * GRAPH_WIDTH,
       y: TOP_PADDING + drawableHeight - ((Math.min(Math.max(sample.value, minSpo2), maxSpo2) - minSpo2) / range) * drawableHeight,
-      displayValue: Math.round(sample.value * 100),
+      displayValue: Math.round(sample.value * CHART_DATA_RANGES.MAX_VALUE),
     }));
   }, [spo2Samples, sleepStartMs, sleepEndMs, GRAPH_WIDTH]);
   
@@ -433,14 +460,15 @@ const BloodOxygenTimeline: React.FC<BloodOxygenTimelineProps> = ({
   
   return (
     <View style={timelineStyles.container}>
-      <View style={[timelineStyles.yAxisContainer, { height: CHART_HEIGHT + 20 }]}>
-        <Text style={timelineStyles.yAxisLabel}>100%</Text>
-        <Text style={timelineStyles.yAxisLabel}>95%</Text>
-        <Text style={timelineStyles.yAxisLabel}>90%</Text>
+      {/* Dynamic height: CHART_HEIGHT + BLOOD_OXYGEN_BOTTOM_PADDING (calculated at runtime) */}
+      <View style={[timelineStyles.yAxisContainer, { height: CHART_HEIGHT + CHART_DIMENSIONS.BLOOD_OXYGEN_BOTTOM_PADDING }]}>
+        <Text style={timelineStyles.yAxisLabel}>{SPO2_DISPLAY.LABEL_100}</Text>
+        <Text style={timelineStyles.yAxisLabel}>{SPO2_DISPLAY.LABEL_95}</Text>
+        <Text style={timelineStyles.yAxisLabel}>{SPO2_DISPLAY.LABEL_90}</Text>
       </View>
       <View style={timelineStyles.chartContainer}>
         <View style={timelineStyles.chartWrapper}>
-          <Svg width={GRAPH_WIDTH} height={CHART_HEIGHT + 20}>
+          <Svg width={GRAPH_WIDTH} height={CHART_HEIGHT + CHART_DIMENSIONS.BLOOD_OXYGEN_BOTTOM_PADDING}>
             {/* Reference lines */}
             <Line x1={0} y1={TOP_PADDING} x2={GRAPH_WIDTH} y2={TOP_PADDING} stroke="#333" strokeWidth={1} />
             <Line x1={0} y1={CHART_HEIGHT} x2={GRAPH_WIDTH} y2={CHART_HEIGHT} stroke="#333" strokeWidth={1} />
@@ -451,19 +479,19 @@ const BloodOxygenTimeline: React.FC<BloodOxygenTimelineProps> = ({
                 key={i}
                 cx={point.x}
                 cy={point.y}
-                r={4}
-                fill="#7DD3FC"
+                r={SPO2_DISPLAY.POINT_RADIUS}
+                fill={SLEEP_STAGE_COLORS.REM}
               />
             ))}
           </Svg>
           
           {/* Time labels */}
           <View style={timelineStyles.timeLabelsContainer}>
-            <View style={[timelineStyles.timeLabelWrapper, { left: '0%' }, timelineStyles.timeLabelFirst]}>
+            <View style={[timelineStyles.timeLabelWrapper, timelineStyles.timeLabelLeft, timelineStyles.timeLabelFirst]}>
               <Text style={timelineStyles.timeLabel}>{startLabel.time}</Text>
               <Text style={timelineStyles.timeLabelAmpm}>{startLabel.ampm}</Text>
             </View>
-            <View style={[timelineStyles.timeLabelWrapper, { left: '100%' }, timelineStyles.timeLabelLast]}>
+            <View style={[timelineStyles.timeLabelWrapper, timelineStyles.timeLabelRight, timelineStyles.timeLabelLast]}>
               <Text style={timelineStyles.timeLabel}>{endLabel.time}</Text>
               <Text style={timelineStyles.timeLabelAmpm}>{endLabel.ampm}</Text>
             </View>
@@ -497,6 +525,46 @@ const SleepScoreDetailsScreen: React.FC<SleepScoreDetailsScreenProps> = ({
   const { final: sleepScore } = sleepScoreComponents;
   console.log('Sleep Metrics >>>', sleepMetrics);
   const sleepDetailData = useMemo(() => buildSleepDetailData(sleepMetrics), [sleepMetrics]);
+  
+  // Get source information for display
+  const sourceInfo = useMemo(() => {
+    const sourceType = (sleepMetrics?.sleepSourceType ?? null) as SleepSourceType;
+    const hasHealthKitEntries = (sleepMetrics?.sleepStages?.length ?? 0) > 0;
+    const hasDetailedStages = (hoursToMinutes(sleepMetrics?.deepSleep) ?? 0) > 0 || 
+                               (hoursToMinutes(sleepMetrics?.remSleep) ?? 0) > 0;
+    
+    return {
+      sourceType,
+      hasHealthKitEntries,
+      hasDetailedStages,
+      detectionMessage: hasHealthKitEntries ? getSourceDetectionMessage(sourceType) : null,
+      promptMessage: hasHealthKitEntries ? getDeeperInsightsPrompt(sourceType, hasDetailedStages) : null,
+    };
+  }, [sleepMetrics]);
+
+  // Load interpretation when components change
+  useEffect(() => {
+    async function loadInterpretation() {
+      if (sleepScoreComponents) {
+        // Calculate efficiency (guard against division by zero/invalid)
+        const efficiencyPercent = sleepDetailData.inBedMinutes > 0
+          ? (sleepDetailData.totalSleepMinutes / sleepDetailData.inBedMinutes) * CHART_DATA_RANGES.MAX_VALUE
+          : undefined;
+        
+        const interp = await getSleepInterpretation({
+          score: sleepScoreComponents.final,
+          components: sleepScoreComponents,
+          rawData: {
+            totalSleepMinutes: sleepDetailData.totalSleepMinutes,
+            inBedMinutes: sleepDetailData.inBedMinutes,
+            efficiencyPercent: efficiencyPercent && isFinite(efficiencyPercent) ? efficiencyPercent : undefined,
+          },
+        });
+        setInterpretation(interp);
+      }
+    }
+    loadInterpretation();
+  }, [sleepScoreComponents, sleepDetailData]);
 
   // Load interpretation when components change
   useEffect(() => {
@@ -535,7 +603,7 @@ const SleepScoreDetailsScreen: React.FC<SleepScoreDetailsScreenProps> = ({
         const sleepEndMs = new Date(sleepDetailData.sleepEndDate!).getTime();
         
         // Fetch HR samples and filter to sleep window
-        const allHrSamples = await HealthKitService.getHistoricalHeartRateData(7);
+        const allHrSamples = await HealthKitService.getHistoricalHeartRateData(DATA_FETCH_DAYS.HEART_RATE);
         const filteredHr = allHrSamples
           .map(s => ({ timestamp: new Date(s.startDate).getTime(), value: Number(s.value) }))
           .filter(s => s.timestamp >= sleepStartMs && s.timestamp <= sleepEndMs);
@@ -548,7 +616,7 @@ const SleepScoreDetailsScreen: React.FC<SleepScoreDetailsScreenProps> = ({
         setSleepRhrMin(sleepHrMin);
         
         // Fetch HRV samples (2 days to handle cross-midnight sleep sessions)
-        const allHrvSamples = await HealthKitService.getHistoricalHRVData(2);
+        const allHrvSamples = await HealthKitService.getHistoricalHRVData(DATA_FETCH_DAYS.HRV);
         const filteredHrv = allHrvSamples
           .map(s => ({ timestamp: new Date(s.startDate).getTime(), value: Number(s.value) }))
           .filter(s => s.timestamp >= sleepStartMs && s.timestamp <= sleepEndMs);
@@ -560,7 +628,7 @@ const SleepScoreDetailsScreen: React.FC<SleepScoreDetailsScreenProps> = ({
         setSleepSdnn(sleepSdnnValue);
         
         // Fetch SpO2 samples and filter to sleep window
-        const allSpo2Samples = await HealthKitService.getOxygenSaturationSamples(7);
+        const allSpo2Samples = await HealthKitService.getOxygenSaturationSamples(DATA_FETCH_DAYS.OXYGEN_SATURATION);
         const filteredSpo2 = allSpo2Samples
           .map(s => ({ timestamp: new Date(s.startDate).getTime(), value: Number(s.value) }))
           .filter(s => s.timestamp >= sleepStartMs && s.timestamp <= sleepEndMs);
@@ -644,7 +712,7 @@ const SleepScoreDetailsScreen: React.FC<SleepScoreDetailsScreenProps> = ({
       })).sort((a, b) => a.date.localeCompare(b.date));
     }
     
-    if (chartRange === 'all' && filteredHistory.length > 180) {
+if (chartRange === 'all' && filteredHistory.length > CHART_DATA_RANGES.MONTHLY_AGGREGATION_THRESHOLD) {
       // Monthly aggregation
       const months: Map<string, number[]> = new Map();
       filteredHistory.forEach(d => {
@@ -674,16 +742,16 @@ const SleepScoreDetailsScreen: React.FC<SleepScoreDetailsScreenProps> = ({
 
   // Get sleep quality color and status
   const getSleepQualityColor = (score: number): string => {
-    if (score >= 80) return '#00FF88'; // Excellent
-    if (score >= 60) return '#00D4FF'; // Good
-    if (score >= 40) return '#FFB800'; // Fair
-    return '#FF3B30'; // Poor
+    if (score >= SLEEP_SCORE_THRESHOLDS.EXCELLENT) return SLEEP_SCORE_COLORS.EXCELLENT;
+    if (score >= SLEEP_SCORE_THRESHOLDS.GOOD) return SLEEP_SCORE_COLORS.GOOD;
+    if (score >= SLEEP_SCORE_THRESHOLDS.FAIR) return SLEEP_SCORE_COLORS.FAIR;
+    return SLEEP_SCORE_COLORS.POOR;
   };
 
   const getSleepQualityStatus = (score: number): string => {
-    if (score >= 80) return 'Excellent';
-    if (score >= 60) return 'Good';
-    if (score >= 40) return 'Fair';
+    if (score >= SLEEP_SCORE_THRESHOLDS.EXCELLENT) return 'Excellent';
+    if (score >= SLEEP_SCORE_THRESHOLDS.GOOD) return 'Good';
+    if (score >= SLEEP_SCORE_THRESHOLDS.FAIR) return 'Fair';
     return 'Poor';
   };
 
@@ -693,12 +761,6 @@ const SleepScoreDetailsScreen: React.FC<SleepScoreDetailsScreenProps> = ({
   };
 
   const formatTime = (minutes: number): string => {
-    const hours = Math.floor(minutes / 60);
-    const mins = Math.round(minutes % 60);
-    return `${hours}h ${mins}m`;
-  };
-
-  const formatTimeShort = (minutes: number): string => {
     const hours = Math.floor(minutes / 60);
     const mins = Math.round(minutes % 60);
     return `${hours}h ${mins}m`;
@@ -759,7 +821,6 @@ const SleepScoreDetailsScreen: React.FC<SleepScoreDetailsScreenProps> = ({
     // inBedMinutes already includes fallback logic (timeInBed OR totalSleepMinutes + awakeTime)
     // So we can use it directly as totalDuration
     const totalDuration = sleepDetailData.inBedMinutes;
-    console.log('sleepStageData >>>', sleepDetailData);
     return {
       timeAsleep: sleepDetailData.totalSleepMinutes,
       totalDuration: totalDuration,
@@ -777,15 +838,15 @@ const SleepScoreDetailsScreen: React.FC<SleepScoreDetailsScreenProps> = ({
     const total = sleepStageData.timeAsleep;
     if (total === 0) return { rem: 0, light: 0, deep: 0 };
     return {
-      rem: Math.round((sleepStageData.remSleep / total) * 100),
-      light: Math.round((sleepStageData.lightSleep / total) * 100),
-      deep: Math.round((sleepStageData.deepSleep / total) * 100),
+      rem: Math.round((sleepStageData.remSleep / total) * CHART_DATA_RANGES.MAX_VALUE),
+      light: Math.round((sleepStageData.lightSleep / total) * CHART_DATA_RANGES.MAX_VALUE),
+      deep: Math.round((sleepStageData.deepSleep / total) * CHART_DATA_RANGES.MAX_VALUE),
     };
   }, [sleepStageData]);
 
   const sleepEfficiencyPercent = useMemo(() => {
     if (sleepStageData.totalDuration === 0) return 0;
-    return Math.round((sleepStageData.timeAsleep / sleepStageData.totalDuration) * 100);
+    return Math.round((sleepStageData.timeAsleep / sleepStageData.totalDuration) * CHART_DATA_RANGES.MAX_VALUE);
   }, [sleepStageData]);
 
   // Calculate bar fill percentages for Contributing Factors
@@ -796,9 +857,9 @@ const SleepScoreDetailsScreen: React.FC<SleepScoreDetailsScreenProps> = ({
                              sleepDetailData.remSleepMinutes;
     
     // Stage percentages (relative to actual sleep stages total)
-    const corePercent = actualTotalSleep > 0 ? (sleepDetailData.lightSleepMinutes / actualTotalSleep) * 100 : 0;
-    const deepPercent = actualTotalSleep > 0 ? (sleepDetailData.deepSleepMinutes / actualTotalSleep) * 100 : 0;
-    const remPercent = actualTotalSleep > 0 ? (sleepDetailData.remSleepMinutes / actualTotalSleep) * 100 : 0;
+    const corePercent = actualTotalSleep > 0 ? (sleepDetailData.lightSleepMinutes / actualTotalSleep) * CHART_DATA_RANGES.MAX_VALUE : 0;
+    const deepPercent = actualTotalSleep > 0 ? (sleepDetailData.deepSleepMinutes / actualTotalSleep) * CHART_DATA_RANGES.MAX_VALUE : 0;
+    const remPercent = actualTotalSleep > 0 ? (sleepDetailData.remSleepMinutes / actualTotalSleep) * CHART_DATA_RANGES.MAX_VALUE : 0;
     
     // For bedtime, we'd need deviation from median/chronotype
     // Since we don't have history here, default to 100 (on-target)
@@ -826,10 +887,10 @@ const SleepScoreDetailsScreen: React.FC<SleepScoreDetailsScreenProps> = ({
         : sleepDetailData.sdnn;  // Fallback: neutral score (intentional)
     
     return {
-      totalSleep: totalSleepScore(actualTotalSleep),      // Target 7h 45m, step function
-      coreSleep: gaussianScore(corePercent, 60, 10),      // Target 60%, sigma 10
-      deepSleep: gaussianScore(deepPercent, 17.5, 3),     // Target 17.5%, sigma 3
-      remSleep: gaussianScore(remPercent, 22.5, 5),       // Target 22.5%, sigma 5
+      totalSleep: totalSleepScore(actualTotalSleep),
+      coreSleep: gaussianScore(corePercent, STAGE_PERCENTAGE_TARGETS.CORE, STAGE_PERCENTAGE_TARGETS.CORE_SIGMA),
+      deepSleep: gaussianScore(deepPercent, STAGE_PERCENTAGE_TARGETS.DEEP, STAGE_PERCENTAGE_TARGETS.DEEP_SIGMA),
+      remSleep: gaussianScore(remPercent, STAGE_PERCENTAGE_TARGETS.REM, STAGE_PERCENTAGE_TARGETS.REM_SIGMA),
       awakenings: awakeningScore(sleepDetailData.awakenings),
       bedtime: bedtimeDeviationScore(bedtimeDeviation),
       rhrMin: rhrImprovementScore(effectiveRhr, effectiveRhrBaseline),
@@ -857,10 +918,242 @@ const SleepScoreDetailsScreen: React.FC<SleepScoreDetailsScreenProps> = ({
 
   // Get component color for calculations
   const getComponentColor = (value: number): string => {
-    if (value >= 75) return '#00FF88';
-    if (value >= 50) return '#00D4FF';
-    if (value >= 25) return '#FFB800';
-    return '#FF3B30';
+    if (value >= COMPONENT_SCORE_THRESHOLDS.HIGH) return SLEEP_SCORE_COLORS.EXCELLENT;
+    if (value >= COMPONENT_SCORE_THRESHOLDS.MEDIUM) return SLEEP_SCORE_COLORS.GOOD;
+    if (value >= COMPONENT_SCORE_THRESHOLDS.LOW) return SLEEP_SCORE_COLORS.FAIR;
+    return SLEEP_SCORE_COLORS.POOR;
+  };
+
+  // Helper function to get calculation value style with dynamic color
+  const getCalculationValueStyle = (value: number) => [
+    styles.calculationValue,
+    { color: getComponentColor(value) },
+  ];
+
+  // Helper function to get final value style with dynamic color
+  const getFinalValueStyle = (score: number) => [
+    styles.finalValue,
+    { color: getSleepQualityColor(score) },
+  ];
+
+  // Render Sleep Score History Chart
+  const renderSleepScoreChart = () => {
+    if (aggregatedHistory.length === 0) {
+      return (
+        <View style={styles.emptyChart}>
+          <Text style={styles.emptyChartText}>No sleep history available yet</Text>
+          <Text style={styles.emptyChartSubtext}>Your sleep scores will appear here over time</Text>
+        </View>
+      );
+    }
+
+    const chartWidth = width - CHART_DIMENSIONS.HISTORY_CHART_WIDTH_OFFSET;
+    const chartHeight = CHART_DIMENSIONS.HISTORY_CHART_HEIGHT;
+    const padding = {
+      top: CHART_DIMENSIONS.HISTORY_PADDING_TOP,
+      right: CHART_DIMENSIONS.HISTORY_PADDING_RIGHT,
+      bottom: CHART_DIMENSIONS.HISTORY_PADDING_BOTTOM,
+      left: CHART_DIMENSIONS.HISTORY_PADDING_LEFT,
+    };
+    const graphWidth = chartWidth - padding.left - padding.right;
+    const graphHeight = chartHeight - padding.top - padding.bottom;
+
+    // Fixed 0-100 scale for sleep scores
+    const minValue = CHART_DATA_RANGES.MIN_VALUE;
+    const maxValue = CHART_DATA_RANGES.MAX_VALUE;
+    const valueRange = maxValue - minValue;
+
+    // Generate path and points data
+    const points = aggregatedHistory.map((d, i) => {
+      const x = padding.left + (i / Math.max(aggregatedHistory.length - 1, 1)) * graphWidth;
+      const y = padding.top + (1 - (d.score - minValue) / valueRange) * graphHeight;
+      return { x, y, value: d.score, date: d.date };
+    });
+
+    const pathD = points.map((p, i) => 
+      `${i === 0 ? 'M' : 'L'} ${p.x} ${p.y}`
+    ).join(' ');
+
+    // X-axis date labels (first, middle, last)
+    const xAxisDates = [
+      { index: 0, label: formatChartDateLabel(aggregatedHistory[0].date, true) },
+      { index: Math.floor(aggregatedHistory.length / 2), label: formatChartDateLabel(aggregatedHistory[Math.floor(aggregatedHistory.length / 2)]?.date, true) },
+      { index: aggregatedHistory.length - 1, label: formatChartDateLabel(aggregatedHistory[aggregatedHistory.length - 1].date, true) },
+    ].filter((d, i, arr) => 
+      // Remove duplicates for small datasets
+      i === 0 || arr[i - 1].index !== d.index
+    );
+
+    return (
+      <View>
+        <Pressable
+          onPress={(event) => {
+            if (points.length === 0) return;
+            
+            const touchX = event.nativeEvent.locationX;
+            
+            // Find nearest point by X-axis distance
+            let nearestIndex = 0;
+            let minDistance = Infinity;
+            points.forEach((p, i) => {
+              const distance = Math.abs(p.x - touchX);
+              if (distance < minDistance) {
+                minDistance = distance;
+                nearestIndex = i;
+              }
+            });
+            
+            const nearest = points[nearestIndex];
+            setSelectedPoint(
+              selectedPoint?.index === nearestIndex
+                ? null
+                : { index: nearestIndex, x: nearest.x, y: nearest.y, value: nearest.value, date: nearest.date }
+            );
+          }}
+        >
+          <Svg width={chartWidth} height={chartHeight}>
+            {/* Y-axis labels - fixed 0-100 scale */}
+            <SvgText
+              x={padding.left - 8}
+              y={padding.top + 4}
+              fontSize={10}
+              fill={HEALTH_COLORS.text.muted}
+              textAnchor="end"
+            >
+              100
+            </SvgText>
+            <SvgText
+              x={padding.left - 8}
+              y={padding.top + graphHeight * 0.25 + 4}
+              fontSize={10}
+              fill={HEALTH_COLORS.text.muted}
+              textAnchor="end"
+            >
+              75
+            </SvgText>
+            <SvgText
+              x={padding.left - 8}
+              y={padding.top + graphHeight * 0.5 + 4}
+              fontSize={10}
+              fill={HEALTH_COLORS.text.muted}
+              textAnchor="end"
+            >
+              50
+            </SvgText>
+            <SvgText
+              x={padding.left - 8}
+              y={padding.top + graphHeight * 0.75 + 4}
+              fontSize={10}
+              fill={HEALTH_COLORS.text.muted}
+              textAnchor="end"
+            >
+              25
+            </SvgText>
+            <SvgText
+              x={padding.left - 8}
+              y={padding.top + graphHeight + 4}
+              fontSize={10}
+              fill={HEALTH_COLORS.text.muted}
+              textAnchor="end"
+            >
+              0
+            </SvgText>
+
+            {/* X-axis date labels */}
+            {xAxisDates.map((d) => (
+              <SvgText
+                key={d.index}
+                x={points[d.index]?.x || padding.left}
+                y={chartHeight - 8}
+                fontSize={10}
+                fill={HEALTH_COLORS.text.muted}
+                textAnchor="middle"
+              >
+                {d.label}
+              </SvgText>
+            ))}
+
+            {/* Horizontal grid lines */}
+            {[0, 0.25, 0.5, 0.75, 1].map((ratio, i) => (
+              <Line
+                key={i}
+                x1={padding.left}
+                y1={padding.top + ratio * graphHeight}
+                x2={chartWidth - padding.right}
+                y2={padding.top + ratio * graphHeight}
+                stroke={HEALTH_COLORS.cardBorder}
+                strokeWidth={1}
+                opacity={HISTORY_CHART_CONFIG.GRID_LINE_OPACITY}
+              />
+            ))}
+
+            {/* Vertical indicator line at selected point */}
+            {selectedPoint && (
+              <Line
+                x1={selectedPoint.x}
+                y1={padding.top}
+                x2={selectedPoint.x}
+                y2={padding.top + graphHeight}
+                stroke={HEALTH_COLORS.text.muted}
+                strokeWidth={1}
+                strokeDasharray="4,4"
+              />
+            )}
+
+            {/* Data line */}
+            <Path
+              d={pathD}
+              stroke={SLEEP_SCORE_COLORS.PRIMARY}
+              strokeWidth={HISTORY_CHART_CONFIG.LINE_STROKE_WIDTH}
+              fill="none"
+            />
+
+            {/* Data points */}
+            {points.map((p, i) => (
+              <Circle
+                key={i}
+                cx={p.x}
+                cy={p.y}
+                r={selectedPoint?.index === i ? HISTORY_CHART_CONFIG.POINT_RADIUS_SELECTED : HISTORY_CHART_CONFIG.POINT_RADIUS_NORMAL}
+                fill={SLEEP_SCORE_COLORS.PRIMARY}
+              />
+            ))}
+
+            {/* Selected point highlight ring */}
+            {selectedPoint && (
+              <Circle
+                cx={selectedPoint.x}
+                cy={selectedPoint.y}
+                r={HISTORY_CHART_CONFIG.SELECTED_RING_RADIUS}
+                fill="transparent"
+                stroke={SLEEP_SCORE_COLORS.PRIMARY}
+                strokeWidth={HISTORY_CHART_CONFIG.LINE_STROKE_WIDTH}
+                opacity={HISTORY_CHART_CONFIG.SELECTED_RING_OPACITY}
+              />
+            )}
+          </Svg>
+        </Pressable>
+
+        {/* Tooltip for selected point */}
+        {selectedPoint && (
+          <View style={styles.chartTooltip}>
+            <Text style={styles.chartTooltipValue}>
+              {Math.round(selectedPoint.value)}
+            </Text>
+            <Text style={styles.chartTooltipDate}>
+              {formatChartDateLabel(selectedPoint.date)}
+            </Text>
+          </View>
+        )}
+
+        {/* Context microcopy for limited data */}
+        {chartRange === 'all' && availableDays > 0 && availableDays < 30 && (
+          <Text style={styles.chartInfo}>
+            Showing all available data ({availableDays} {availableDays === 1 ? 'day' : 'days'})
+          </Text>
+        )}
+      </View>
+    );
   };
 
   // Render Sleep Score History Chart
@@ -1098,7 +1391,7 @@ const SleepScoreDetailsScreen: React.FC<SleepScoreDetailsScreenProps> = ({
           {/* Score + Status */}
           <View style={styles.scoreSection}>
             <Text style={styles.scoreValue}>{Math.round(sleepScore)}</Text>
-            <Text style={[styles.scoreStatusLarge, { color: '#0A84FF' }]}>
+            <Text style={[styles.scoreStatusLarge, styles.scoreStatusPrimary]}>
               {getSleepQualityStatus(sleepScore)}
             </Text>
           </View>
@@ -1109,6 +1402,25 @@ const SleepScoreDetailsScreen: React.FC<SleepScoreDetailsScreenProps> = ({
               interpretation={interpretation}
               accentColor={getSleepQualityColor(sleepScore)}
             />
+          )}
+
+          {/* Apple Watch Prompt - Prominently displayed */}
+          {(!sourceInfo.hasHealthKitEntries || sourceInfo.promptMessage) && (
+            <View style={styles.appleWatchPrompt}>
+              <Text style={styles.appleWatchPromptIcon}>⌚</Text>
+              <View style={styles.appleWatchPromptContent}>
+                <Text style={styles.appleWatchPromptTitle}>
+                  {!sourceInfo.hasHealthKitEntries 
+                    ? 'Wear Your Apple Watch Overnight'
+                    : 'Unlock Deeper Insights'}
+                </Text>
+                <Text style={styles.appleWatchPromptText}>
+                  {!sourceInfo.hasHealthKitEntries
+                    ? 'Wear your Apple Watch overnight and grant Health permissions so we can ingest real sleep durations, stages, and timing. Until then, your sleep score and details will remain at 0.'
+                    : sourceInfo.promptMessage}
+                </Text>
+              </View>
+            </View>
           )}
 
           {/* Contributing Factors */}
@@ -1151,7 +1463,7 @@ const SleepScoreDetailsScreen: React.FC<SleepScoreDetailsScreenProps> = ({
                   label="Lowest Sleeping HR"
                   value="Loading..."
                   barFillPercent={0}
-                  barColor="#666666"
+                  barColor={SLEEP_SCORE_COLORS.GRAY}
                 />
               ) : (
                 <ListItemWithBar
@@ -1169,7 +1481,7 @@ const SleepScoreDetailsScreen: React.FC<SleepScoreDetailsScreenProps> = ({
                   label="Heart Rate Variability"
                   value="Loading..."
                   barFillPercent={0}
-                  barColor="#666666"
+                  barColor={SLEEP_SCORE_COLORS.GRAY}
                 />
               ) : (
                 <ListItemWithBar
@@ -1205,7 +1517,7 @@ const SleepScoreDetailsScreen: React.FC<SleepScoreDetailsScreenProps> = ({
               <Text style={styles.timeAsleepUnit}>m</Text>
             </View>
             <Text style={styles.totalDurationText}>
-              Total duration (time in bed) {formatTimeShort(sleepStageData.totalDuration)}
+              Total duration (time in bed) {formatTime(sleepStageData.totalDuration)}
             </Text>
           </View>
 
@@ -1319,18 +1631,15 @@ const SleepScoreDetailsScreen: React.FC<SleepScoreDetailsScreenProps> = ({
             {/* Duration Component */}
             <View style={styles.calculationItem}>
               <View style={styles.calculationLeft}>
-                <Text style={styles.calculationLabel}>Duration (37.5%)</Text>
+                <Text style={styles.calculationLabel}>Duration ({SLEEP_SCORE_WEIGHTS.DURATION * 100}%)</Text>
                 <Text style={styles.calculationFormula}>
-                  Sleep time vs baseline need (7.0-8.5 hrs)
+                  Sleep time vs baseline need ({SLEEP_DURATION.MIN_HOURS}-{SLEEP_DURATION.MAX_HOURS} hrs)
                 </Text>
                 <Text style={styles.calculationDetail}>
-                  Target: 7h 45m, Current: {formatTime(sleepStageData.timeAsleep)}
+                  Target: {Math.floor(SLEEP_DURATION.TARGET_MINUTES / TIME_FORMAT.MINUTES_PER_HOUR)}h {SLEEP_DURATION.TARGET_MINUTES % TIME_FORMAT.MINUTES_PER_HOUR}m, Current: {formatTime(sleepStageData.timeAsleep)}
                 </Text>
               </View>
-              <Text style={[
-                styles.calculationValue,
-                { color: getComponentColor((sleepScoreComponents as any).duration || 0) }
-              ]}>
+              <Text style={getCalculationValueStyle((sleepScoreComponents as any).duration || 0)}>
                 {Math.round((sleepScoreComponents as any).duration || 0)}
               </Text>
             </View>
@@ -1338,7 +1647,7 @@ const SleepScoreDetailsScreen: React.FC<SleepScoreDetailsScreenProps> = ({
             {/* Efficiency Component */}
             <View style={styles.calculationItem}>
               <View style={styles.calculationLeft}>
-                <Text style={styles.calculationLabel}>Efficiency (15%)</Text>
+                <Text style={styles.calculationLabel}>Efficiency ({SLEEP_SCORE_WEIGHTS.EFFICIENCY * 100}%)</Text>
                 <Text style={styles.calculationFormula}>
                   asleep / inBed ratio
                 </Text>
@@ -1346,10 +1655,7 @@ const SleepScoreDetailsScreen: React.FC<SleepScoreDetailsScreenProps> = ({
                   Sleep efficiency: {sleepEfficiencyPercent}%
                 </Text>
               </View>
-              <Text style={[
-                styles.calculationValue,
-                { color: getComponentColor((sleepScoreComponents as any).efficiency || 0) }
-              ]}>
+              <Text style={getCalculationValueStyle((sleepScoreComponents as any).efficiency || 0)}>
                 {Math.round((sleepScoreComponents as any).efficiency || 0)}
               </Text>
             </View>
@@ -1357,7 +1663,7 @@ const SleepScoreDetailsScreen: React.FC<SleepScoreDetailsScreenProps> = ({
             {/* Restfulness Component */}
             <View style={styles.calculationItem}>
               <View style={styles.calculationLeft}>
-                <Text style={styles.calculationLabel}>Restfulness (12.5%)</Text>
+                <Text style={styles.calculationLabel}>Restfulness ({SLEEP_SCORE_WEIGHTS.RESTFULNESS * 100}%)</Text>
                 <Text style={styles.calculationFormula}>
                   Based on wake fragmentation
                 </Text>
@@ -1365,10 +1671,7 @@ const SleepScoreDetailsScreen: React.FC<SleepScoreDetailsScreenProps> = ({
                   {sleepDetailData.awakenings} awakenings, {formatTime(sleepDetailData.awakeMinutes)} wake time
                 </Text>
               </View>
-              <Text style={[
-                styles.calculationValue,
-                { color: getComponentColor((sleepScoreComponents as any).restfulness || 0) }
-              ]}>
+              <Text style={getCalculationValueStyle((sleepScoreComponents as any).restfulness || 0)}>
                 {Math.round((sleepScoreComponents as any).restfulness || 0)}
               </Text>
             </View>
@@ -1376,7 +1679,7 @@ const SleepScoreDetailsScreen: React.FC<SleepScoreDetailsScreenProps> = ({
             {/* Stage Balance Component */}
             <View style={styles.calculationItem}>
               <View style={styles.calculationLeft}>
-                <Text style={styles.calculationLabel}>Stage Balance (10%)</Text>
+                <Text style={styles.calculationLabel}>Stage Balance ({SLEEP_SCORE_WEIGHTS.STAGE_BALANCE * 100}%)</Text>
                 <Text style={styles.calculationFormula}>
                   REM + Deep sleep percentages
                 </Text>
@@ -1384,10 +1687,7 @@ const SleepScoreDetailsScreen: React.FC<SleepScoreDetailsScreenProps> = ({
                   REM: {sleepStagePercentages.rem}%, Deep: {sleepStagePercentages.deep}%
                 </Text>
               </View>
-              <Text style={[
-                styles.calculationValue,
-                { color: getComponentColor((sleepScoreComponents as any).stageBalance || 0) }
-              ]}>
+              <Text style={getCalculationValueStyle((sleepScoreComponents as any).stageBalance || 0)}>
                 {Math.round((sleepScoreComponents as any).stageBalance || 0)}
               </Text>
             </View>
@@ -1395,7 +1695,7 @@ const SleepScoreDetailsScreen: React.FC<SleepScoreDetailsScreenProps> = ({
             {/* Timing Component */}
             <View style={styles.calculationItem}>
               <View style={styles.calculationLeft}>
-                <Text style={styles.calculationLabel}>Timing (17.5%)</Text>
+                <Text style={styles.calculationLabel}>Timing ({SLEEP_SCORE_WEIGHTS.TIMING * 100}%)</Text>
                 <Text style={styles.calculationFormula}>
                   Bedtime consistency vs chronotype
                 </Text>
@@ -1403,10 +1703,7 @@ const SleepScoreDetailsScreen: React.FC<SleepScoreDetailsScreenProps> = ({
                   Bedtime: {sleepDetailData.bedtime}, Chronotype: {sleepDetailData.chronotype}
                 </Text>
               </View>
-              <Text style={[
-                styles.calculationValue,
-                { color: getComponentColor(sleepScoreComponents.timing) }
-              ]}>
+              <Text style={getCalculationValueStyle(sleepScoreComponents.timing)}>
                 {Math.round(sleepScoreComponents.timing)}
               </Text>
             </View>
@@ -1422,10 +1719,7 @@ const SleepScoreDetailsScreen: React.FC<SleepScoreDetailsScreenProps> = ({
                   RHR: {sleepDetailData.rhrMin ? formatValue(sleepDetailData.rhrMin) : 'N/A'} bpm (baseline: {sleepDetailData.rhrBaseline ? formatValue(sleepDetailData.rhrBaseline) : 'N/A'}), SDNN: {sleepDetailData.sdnn ? formatValue(sleepDetailData.sdnn) : 'N/A'} ms (baseline: {sleepDetailData.sdnnBaseline ? formatValue(sleepDetailData.sdnnBaseline) : 'N/A'})
                 </Text>
               </View>
-              <Text style={[
-                styles.calculationValue,
-                { color: getComponentColor(sleepScoreComponents.restoration) }
-              ]}>
+              <Text style={getCalculationValueStyle(sleepScoreComponents.restoration)}>
                 {Math.round(sleepScoreComponents.restoration)}
               </Text>
             </View>
@@ -1441,10 +1735,7 @@ const SleepScoreDetailsScreen: React.FC<SleepScoreDetailsScreenProps> = ({
                   SpO₂: {sleepDetailData.modifiers.spo2 ? formatValue(sleepDetailData.modifiers.spo2) : 'N/A'}%, Respiration: {sleepDetailData.modifiers.respiration ? formatValue(sleepDetailData.modifiers.respiration) : 'N/A'} bpm, Temp: {sleepDetailData.modifiers.wristTemp ? formatValue(sleepDetailData.modifiers.wristTemp, 1) : 'N/A'}°C
                 </Text>
               </View>
-              <Text style={[
-                styles.calculationValue,
-                { color: getComponentColor(Math.abs((sleepScoreComponents as any).modifiers || 0)) }
-              ]}>
+              <Text style={getCalculationValueStyle(Math.abs((sleepScoreComponents as any).modifiers || 0))}>
                 {((sleepScoreComponents as any).modifiers || 0) > 0 ? '+' : ''}{Math.round((sleepScoreComponents as any).modifiers || 0)}
               </Text>
             </View>
@@ -1454,14 +1745,11 @@ const SleepScoreDetailsScreen: React.FC<SleepScoreDetailsScreenProps> = ({
               <View style={styles.calculationLeft}>
                 <Text style={styles.finalLabel}>Final Sleep Score</Text>
                 <Text style={styles.finalFormula}>
-                  0.375 × {Math.round((sleepScoreComponents as any).duration || 0)} + 0.15 × {Math.round((sleepScoreComponents as any).efficiency || 0)} + 0.125 × {Math.round((sleepScoreComponents as any).restfulness || 0)} +{'\n'}
-                  0.10 × {Math.round((sleepScoreComponents as any).stageBalance || 0)} + 0.175 × {Math.round(sleepScoreComponents.timing)} + 0.20 × {Math.round(sleepScoreComponents.restoration)} + {Math.round((sleepScoreComponents as any).modifiers || 0)}
+                  {SLEEP_SCORE_WEIGHTS.DURATION} × {Math.round((sleepScoreComponents as any).duration || 0)} + {SLEEP_SCORE_WEIGHTS.EFFICIENCY} × {Math.round((sleepScoreComponents as any).efficiency || 0)} + {SLEEP_SCORE_WEIGHTS.RESTFULNESS} × {Math.round((sleepScoreComponents as any).restfulness || 0)} +{'\n'}
+                  {SLEEP_SCORE_WEIGHTS.STAGE_BALANCE} × {Math.round((sleepScoreComponents as any).stageBalance || 0)} + {SLEEP_SCORE_WEIGHTS.TIMING} × {Math.round(sleepScoreComponents.timing)} + {SLEEP_SCORE_WEIGHTS.RESTORATION} × {Math.round(sleepScoreComponents.restoration)} + {Math.round((sleepScoreComponents as any).modifiers || 0)}
                 </Text>
               </View>
-              <Text style={[
-                styles.finalValue,
-                { color: getSleepQualityColor(sleepScore) }
-              ]}>
+              <Text style={getFinalValueStyle(sleepScore)}>
                 {sleepScore}
               </Text>
             </View>
@@ -1504,15 +1792,20 @@ const SleepScoreDetailsScreen: React.FC<SleepScoreDetailsScreenProps> = ({
           <View style={styles.section}>
             <Text style={styles.sectionTitle}>Data Quality</Text>
             <View style={styles.qualityContent}>
-              {sleepDetailData.source === 'real' ? (
+              {sourceInfo.hasHealthKitEntries ? (
                 <>
-                  <Text style={styles.qualityText}>
-                    ✅ This score reflects your latest Health app sleep data.
-                  </Text>
+                  {sourceInfo.detectionMessage && (
+                    <Text style={styles.qualityText}>
+                      ✅ {sourceInfo.detectionMessage}
+                    </Text>
+                  )}
                   <Text style={styles.qualityNote}>
                     We ingest the nightly sleep session (duration, stages, awakenings, timing) directly from HealthKit.
-                    Some advanced metrics such as RHR baselines or SpO₂ penalties may still fall back to defaults if your
-                    device does not provide them.
+                    {sourceInfo.hasDetailedStages ? (
+                      ' Your device provides detailed sleep stage data.'
+                    ) : (
+                      ' Some advanced metrics such as RHR baselines or SpO₂ penalties may still fall back to defaults if your device does not provide them.'
+                    )}
                   </Text>
                 </>
               ) : (
@@ -1521,8 +1814,7 @@ const SleepScoreDetailsScreen: React.FC<SleepScoreDetailsScreenProps> = ({
                     ⚠️ No recent Health app sleep session was found.
                   </Text>
                   <Text style={styles.qualityNote}>
-                    Wear your Apple Watch overnight and grant Health permissions so we can ingest real sleep durations,
-                    stages, and timing. Until then, your sleep score and details will remain at 0.
+                    We ingest the nightly sleep session (duration, stages, awakenings, timing) directly from HealthKit.
                   </Text>
                 </>
               )}
@@ -1591,9 +1883,8 @@ const SleepStagesTimeline: React.FC<SleepStagesTimelineProps> = ({
   awakeTime,
   totalDuration,
 }) => {
-  const GRAPH_WIDTH = width - 110; // Account for: page padding (40) + yAxis (50) + chart padding (20)
-  const GRAPH_HEIGHT = 120; // Increased for more spacing between rows
-  const BAR_HEIGHT = 40;
+  const GRAPH_WIDTH = width - CHART_DIMENSIONS.WIDTH_OFFSET;
+  const GRAPH_HEIGHT = CHART_DIMENSIONS.STAGES_HEIGHT;
 
   // Calculate total sleep time to check if we have any data
   const totalSleepTime = awakeTime + remSleep + lightSleep + deepSleep;
@@ -1635,8 +1926,8 @@ const SleepStagesTimeline: React.FC<SleepStagesTimelineProps> = ({
       return { time: '--:--', ampm: '' };
     }
     const [hours, minutes] = time.split(':').map(Number);
-    const ampm = hours >= 12 ? 'pm' : 'am';
-    const displayHour = hours % 12 || 12;
+    const ampm = hours >= TIME_FORMAT.NOON_HOUR ? 'pm' : 'am';
+    const displayHour = hours % TIME_FORMAT.NOON_HOUR || TIME_FORMAT.NOON_HOUR;
     return {
       time: `${displayHour}:${minutes.toString().padStart(2, '0')}`,
       ampm: ampm,
@@ -1656,7 +1947,7 @@ const SleepStagesTimeline: React.FC<SleepStagesTimelineProps> = ({
     labels.push({
       time: startTimeFormatted.time,
       ampm: startTimeFormatted.ampm,
-      position: 0,
+      position: CHART_DATA_RANGES.MIN_VALUE,
     });
     
     // End time label
@@ -1664,7 +1955,7 @@ const SleepStagesTimeline: React.FC<SleepStagesTimelineProps> = ({
     labels.push({
       time: endTimeFormatted.time,
       ampm: endTimeFormatted.ampm,
-      position: 100,
+      position: CHART_DATA_RANGES.MAX_VALUE,
     });
     
     return labels;
@@ -1672,9 +1963,9 @@ const SleepStagesTimeline: React.FC<SleepStagesTimelineProps> = ({
 
   // Calculate segment positions and widths based on actual timestamps or fallback to aggregate
   const segments = useMemo(() => {
-    const ROW_SPACING = GRAPH_HEIGHT / 4; // = 30px spacing between row centers
-    const BAR_RENDER_HEIGHT = 20; // Fixed bar height (creates gaps between rows)
-    const Y_OFFSET = 10; // Match yAxisContainer paddingTop
+    const ROW_SPACING = GRAPH_HEIGHT / 4;
+    const BAR_RENDER_HEIGHT = CHART_DIMENSIONS.BAR_RENDER_HEIGHT;
+    const Y_OFFSET = CHART_DIMENSIONS.Y_OFFSET;
     const phaseYPositions: Record<string, number> = {
       awake: Y_OFFSET,
       rem: Y_OFFSET + ROW_SPACING,
@@ -1687,7 +1978,6 @@ const SleepStagesTimeline: React.FC<SleepStagesTimelineProps> = ({
     const sessionEnd = sleepEndDate ? new Date(sleepEndDate).getTime() : null;
 
     // Diagnostic logging for sleep stages
-    console.log('[SleepStages] Total samples received:', sleepStages.length);
     const stageCounts = { awake: 0, rem: 0, light: 0, deep: 0, skipped: 0, inbed: 0 };
     const awakeSamples: Array<{start: string, end: string, value: any}> = [];
     sleepStages.forEach(s => {
@@ -1701,9 +1991,6 @@ const SleepStagesTimeline: React.FC<SleepStagesTimelineProps> = ({
       else if (type === null && (s.value === 0 || String(s.value).toUpperCase() === 'INBED')) stageCounts.inbed++;
       else stageCounts.skipped++;
     });
-    console.log('[SleepStages] Stage counts:', stageCounts);
-    console.log('[SleepStages] Awake samples:', awakeSamples);
-    console.log('[SleepStages] Session range:', sessionStart ? new Date(sessionStart).toISOString() : 'null', 'to', sessionEnd ? new Date(sessionEnd).toISOString() : 'null');
 
     if (
       sessionStart &&
@@ -1814,11 +2101,11 @@ const SleepStagesTimeline: React.FC<SleepStagesTimelineProps> = ({
 
   const getStageColor = (type: string): string => {
     switch (type) {
-      case 'awake': return '#FFFFFF';
-      case 'rem': return '#7DD3FC'; // Light blue
-      case 'light': return '#3B82F6'; // Medium blue
-      case 'deep': return '#1E40AF'; // Dark blue
-      default: return '#FFFFFF';
+      case 'awake': return SLEEP_STAGE_COLORS.AWAKE;
+      case 'rem': return SLEEP_STAGE_COLORS.REM;
+      case 'light': return SLEEP_STAGE_COLORS.LIGHT;
+      case 'deep': return SLEEP_STAGE_COLORS.DEEP;
+      default: return SLEEP_STAGE_COLORS.AWAKE;
     }
   };
 
@@ -1871,6 +2158,7 @@ const SleepStagesTimeline: React.FC<SleepStagesTimelineProps> = ({
                 key={index}
                 style={[
                   timelineStyles.timeLabelWrapper,
+                  // Dynamic position based on label.position (runtime data)
                   { left: `${label.position}%` },
                   index === 0 && timelineStyles.timeLabelFirst,
                   index === timeLabels.length - 1 && timelineStyles.timeLabelLast,
@@ -1914,16 +2202,17 @@ const SleepStageBreakdown: React.FC<SleepStageBreakdownProps> = ({
   };
 
   const stages = [
-    { name: 'Awake', time: awakeTime, percentage: 0, color: '#FFFFFF' },
-    { name: 'REM', time: remSleep, percentage: remPercentage, color: '#7DD3FC' },
-    { name: 'Light', time: lightSleep, percentage: lightPercentage, color: '#3B82F6' },
-    { name: 'Deep', time: deepSleep, percentage: deepPercentage, color: '#1E40AF' },
+    { name: 'Awake', time: awakeTime, percentage: 0, color: SLEEP_STAGE_COLORS.AWAKE },
+    { name: 'REM', time: remSleep, percentage: remPercentage, color: SLEEP_STAGE_COLORS.REM },
+    { name: 'Light', time: lightSleep, percentage: lightPercentage, color: SLEEP_STAGE_COLORS.LIGHT },
+    { name: 'Deep', time: deepSleep, percentage: deepPercentage, color: SLEEP_STAGE_COLORS.DEEP },
   ];
 
   return (
     <View style={breakdownStyles.container}>
       {stages.map((stage, index) => (
         <View key={index} style={breakdownStyles.stageItem}>
+          {/* Dynamic backgroundColor based on stage.color (runtime data) */}
           <View style={[breakdownStyles.colorSquare, { backgroundColor: stage.color }]} />
           <Text style={breakdownStyles.stageName}>{stage.name}</Text>
           <Text style={breakdownStyles.stageTime}>
@@ -1993,6 +2282,12 @@ const timelineStyles = StyleSheet.create({
   timeLabelLast: {
     transform: [{ translateX: -40 }], // Align end label to right
     alignItems: 'flex-end',
+  },
+  timeLabelLeft: {
+    left: '0%',
+  },
+  timeLabelRight: {
+    left: '100%',
   },
   timeLabel: {
     fontSize: 9,
@@ -2135,7 +2430,7 @@ const styles = StyleSheet.create({
   totalDurationText: {
     fontSize: 14,
     fontWeight: '400',
-    color: '#60A5FA', // Light blue
+    color: SLEEP_SCORE_COLORS.LIGHT_BLUE,
     marginTop: 4,
   },
   stagesTimelineSection: {
@@ -2174,6 +2469,9 @@ const styles = StyleSheet.create({
     fontSize: 20,
     fontWeight: '600',
     marginTop: 4,
+  },
+  scoreStatusPrimary: {
+    color: SLEEP_SCORE_COLORS.PRIMARY,
   },
   sessionLine: {
     fontSize: 14,
@@ -2228,7 +2526,7 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(148, 163, 184, 0.5)',
   },
   realBadgeText: {
-    color: '#0f172a',
+    color: SLEEP_SCORE_COLORS.SUCCESS_TEXT,
   },
   missingBadgeText: {
     color: HEALTH_COLORS.text.secondary,
@@ -2383,6 +2681,14 @@ const styles = StyleSheet.create({
     color: HEALTH_COLORS.text.secondary,
     lineHeight: 20,
   },
+  promptText: {
+    fontSize: 14,
+    fontWeight: '400',
+    color: HEALTH_COLORS.text.secondary,
+    lineHeight: 20,
+    marginTop: 8,
+    fontStyle: 'italic',
+  },
   // Sleep Score History Chart styles
   rangeSelector: {
     flexDirection: 'row',
@@ -2397,7 +2703,7 @@ const styles = StyleSheet.create({
     backgroundColor: HEALTH_COLORS.cardBackground,
   },
   rangeButtonActive: {
-    backgroundColor: '#0A84FF',
+    backgroundColor: SLEEP_SCORE_COLORS.PRIMARY,
   },
   rangeButtonText: {
     fontSize: 13,
@@ -2405,7 +2711,7 @@ const styles = StyleSheet.create({
     color: HEALTH_COLORS.text.secondary,
   },
   rangeButtonTextActive: {
-    color: '#FFFFFF',
+    color: SLEEP_SCORE_COLORS.WHITE,
   },
   emptyChart: {
     height: 180,
@@ -2432,7 +2738,7 @@ const styles = StyleSheet.create({
   chartTooltipValue: {
     fontSize: 24,
     fontWeight: '700',
-    color: '#0A84FF',
+    color: SLEEP_SCORE_COLORS.PRIMARY,
   },
   chartTooltipDate: {
     fontSize: 14,
@@ -2462,6 +2768,37 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: '500',
     color: HEALTH_COLORS.text.secondary,
+  },
+  appleWatchPrompt: {
+    flexDirection: 'row',
+    backgroundColor: SLEEP_SCORE_COLORS.PRIMARY,
+    borderRadius: 12,
+    padding: 16,
+    marginTop: 16,
+    marginBottom: 24,
+    alignItems: 'flex-start',
+  },
+  appleWatchPromptIcon: {
+    fontSize: 24,
+    marginRight: 12,
+    marginTop: 2,
+  },
+  appleWatchPromptContent: {
+    flex: 1,
+  },
+  appleWatchPromptTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: SLEEP_SCORE_COLORS.WHITE,
+    marginBottom: 6,
+    lineHeight: 22,
+  },
+  appleWatchPromptText: {
+    fontSize: 14,
+    fontWeight: '400',
+    color: SLEEP_SCORE_COLORS.WHITE,
+    lineHeight: 20,
+    opacity: 0.95,
   },
 });
 

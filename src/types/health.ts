@@ -39,6 +39,8 @@ export interface HealthMetrics {
   sleepStartDate?: string;
   sleepEndDate?: string;
   awakenings?: number;
+  // Sleep Source Information
+  sleepSourceType?: 'APPLE_WATCH' | 'OURA_RING' | 'WHOOP' | 'GARMIN' | 'FITBIT' | 'POLAR' | 'APPLE_INFERRED' | 'THIRD_PARTY' | 'MANUAL' | null;
   // Advanced Sleep Sensors (Device-Dependent)
   bloodOxygen?: number;
   wristTemperature?: number;
