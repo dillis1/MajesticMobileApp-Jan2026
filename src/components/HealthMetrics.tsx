@@ -447,7 +447,7 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
             <SignalRingRow
               sleep={{ score: enhancedMetrics?.sleep || 0, onPress: () => setShowSleepDetails(true) }}
               readiness={{ score: enhancedMetrics?.readiness || 0, onPress: () => setShowReadinessDetails(true) }}
-              stress={{ score: enhancedMetrics?.stressScore || 0, onPress: () => setShowStressDetails(true) }}
+              stress={{ score: stressV1_4Score, onPress: () => setShowStressDetailsV1_4(true) }}
               physicalEffort={{ score: physicalEffortData?.todayPctOfBaseline ?? 0, onPress: () => setShowPhysicalEffortDetails(true) }}
               trainingLoad={{ score: Math.round((trainingLoadMetrics?.loadRatio || 0) * 50), onPress: () => setShowTrainingLoadDetails(true) }}
               stability={{ score: enhancedMetrics?.stabilityScore || 0, onPress: () => setShowStabilityDetails(true) }}

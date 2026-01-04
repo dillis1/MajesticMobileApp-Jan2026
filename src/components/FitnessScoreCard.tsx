@@ -1,5 +1,5 @@
 import React, { memo, useMemo } from 'react';
-import { View, Text, StyleSheet } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
 import { HEALTH_COLORS } from '../constants/healthConstants';
 import { FitnessBand } from '../types/health';
@@ -96,7 +96,12 @@ const FitnessScoreCard: React.FC<FitnessScoreCardProps> = memo(({
   }, [fitnessBand]);
 
   return (
-    <View style={styles.container}>
+    <TouchableOpacity 
+      style={styles.container} 
+      onPress={onPress}
+      activeOpacity={0.7}
+      disabled={!onPress}
+    >
       <View style={styles.content}>
         {/* Header with title */}
         <View style={styles.header}>
@@ -181,7 +186,7 @@ const FitnessScoreCard: React.FC<FitnessScoreCardProps> = memo(({
         )}
 
       </View>
-    </View>
+    </TouchableOpacity>
   );
 });
 
