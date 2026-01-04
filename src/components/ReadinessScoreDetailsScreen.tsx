@@ -255,10 +255,10 @@ const ReadinessScoreDetailsScreen: React.FC<ReadinessScoreDetailsScreenProps> = 
             <Text style={styles.sectionTitle}>Contributing Factors</Text>
             <ListSection>
               <ListItem
-                label="RHR Min"
+                label="Resting Heart Rate (Today)"
                 value={
                   readinessData
-                    ? `${formatValue(readinessData.RHR_min)} bpm (baseline: ${formatValue(readinessData.RHR_min_base)})`
+                    ? `${formatValue(readinessData.RHR_min)} bpm (Baseline: ${formatValue(readinessData.RHR_min_base)})`
                     : 'N/A'
                 }
               />
@@ -302,8 +302,8 @@ const ReadinessScoreDetailsScreen: React.FC<ReadinessScoreDetailsScreenProps> = 
             <View style={styles.section}>
               <Text style={styles.sectionTitle}>Input Data</Text>
               <ListSection>
-                <ListItem label="RHR (min)" value={`${formatValue(readinessData.RHR_min)} bpm`} />
-                <ListItem label="RHR Base" value={`${formatValue(readinessData.RHR_min_base)} bpm`} />
+                <ListItem label="RHR (Today)" value={`${formatValue(readinessData.RHR_min)} bpm`} />
+                <ListItem label="Baseline RHR" value={`${formatValue(readinessData.RHR_min_base)} bpm`} />
                 <ListItem label="TTN" value={`${formatValue(readinessData.TTN)} hrs`} />
                 <ListItem label="TTN Base" value={`${formatValue(readinessData.TTN_base)} hrs`} />
                 <ListItem label="RMSSD" value={`${formatValue(readinessData.RMSSD)} ms`} />
