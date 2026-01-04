@@ -460,6 +460,7 @@ const BloodOxygenTimeline: React.FC<BloodOxygenTimelineProps> = ({
   
   return (
     <View style={timelineStyles.container}>
+      {/* Dynamic height: CHART_HEIGHT + BLOOD_OXYGEN_BOTTOM_PADDING (calculated at runtime) */}
       <View style={[timelineStyles.yAxisContainer, { height: CHART_HEIGHT + CHART_DIMENSIONS.BLOOD_OXYGEN_BOTTOM_PADDING }]}>
         <Text style={timelineStyles.yAxisLabel}>{SPO2_DISPLAY.LABEL_100}</Text>
         <Text style={timelineStyles.yAxisLabel}>{SPO2_DISPLAY.LABEL_95}</Text>
@@ -486,11 +487,11 @@ const BloodOxygenTimeline: React.FC<BloodOxygenTimelineProps> = ({
           
           {/* Time labels */}
           <View style={timelineStyles.timeLabelsContainer}>
-            <View style={[timelineStyles.timeLabelWrapper, { left: '0%' }, timelineStyles.timeLabelFirst]}>
+            <View style={[timelineStyles.timeLabelWrapper, timelineStyles.timeLabelLeft, timelineStyles.timeLabelFirst]}>
               <Text style={timelineStyles.timeLabel}>{startLabel.time}</Text>
               <Text style={timelineStyles.timeLabelAmpm}>{startLabel.ampm}</Text>
             </View>
-            <View style={[timelineStyles.timeLabelWrapper, { left: '100%' }, timelineStyles.timeLabelLast]}>
+            <View style={[timelineStyles.timeLabelWrapper, timelineStyles.timeLabelRight, timelineStyles.timeLabelLast]}>
               <Text style={timelineStyles.timeLabel}>{endLabel.time}</Text>
               <Text style={timelineStyles.timeLabelAmpm}>{endLabel.ampm}</Text>
             </View>
@@ -899,6 +900,18 @@ const SleepScoreDetailsScreen: React.FC<SleepScoreDetailsScreenProps> = ({
     return SLEEP_SCORE_COLORS.POOR;
   };
 
+  // Helper function to get calculation value style with dynamic color
+  const getCalculationValueStyle = (value: number) => [
+    styles.calculationValue,
+    { color: getComponentColor(value) },
+  ];
+
+  // Helper function to get final value style with dynamic color
+  const getFinalValueStyle = (score: number) => [
+    styles.finalValue,
+    { color: getSleepQualityColor(score) },
+  ];
+
   // Render Sleep Score History Chart
   const renderSleepScoreChart = () => {
     if (aggregatedHistory.length === 0) {
@@ -1137,7 +1150,7 @@ const SleepScoreDetailsScreen: React.FC<SleepScoreDetailsScreenProps> = ({
           {/* Score + Status */}
           <View style={styles.scoreSection}>
             <Text style={styles.scoreValue}>{Math.round(sleepScore)}</Text>
-            <Text style={[styles.scoreStatusLarge, { color: SLEEP_SCORE_COLORS.PRIMARY }]}>
+            <Text style={[styles.scoreStatusLarge, styles.scoreStatusPrimary]}>
               {getSleepQualityStatus(sleepScore)}
             </Text>
           </View>
@@ -1385,10 +1398,7 @@ const SleepScoreDetailsScreen: React.FC<SleepScoreDetailsScreenProps> = ({
                   Target: {Math.floor(SLEEP_DURATION.TARGET_MINUTES / TIME_FORMAT.MINUTES_PER_HOUR)}h {SLEEP_DURATION.TARGET_MINUTES % TIME_FORMAT.MINUTES_PER_HOUR}m, Current: {formatTime(sleepStageData.timeAsleep)}
                 </Text>
               </View>
-              <Text style={[
-                styles.calculationValue,
-                { color: getComponentColor((sleepScoreComponents as any).duration || 0) }
-              ]}>
+              <Text style={getCalculationValueStyle((sleepScoreComponents as any).duration || 0)}>
                 {Math.round((sleepScoreComponents as any).duration || 0)}
               </Text>
             </View>
@@ -1404,10 +1414,7 @@ const SleepScoreDetailsScreen: React.FC<SleepScoreDetailsScreenProps> = ({
                   Sleep efficiency: {sleepEfficiencyPercent}%
                 </Text>
               </View>
-              <Text style={[
-                styles.calculationValue,
-                { color: getComponentColor((sleepScoreComponents as any).efficiency || 0) }
-              ]}>
+              <Text style={getCalculationValueStyle((sleepScoreComponents as any).efficiency || 0)}>
                 {Math.round((sleepScoreComponents as any).efficiency || 0)}
               </Text>
             </View>
@@ -1423,10 +1430,7 @@ const SleepScoreDetailsScreen: React.FC<SleepScoreDetailsScreenProps> = ({
                   {sleepDetailData.awakenings} awakenings, {formatTime(sleepDetailData.awakeMinutes)} wake time
                 </Text>
               </View>
-              <Text style={[
-                styles.calculationValue,
-                { color: getComponentColor((sleepScoreComponents as any).restfulness || 0) }
-              ]}>
+              <Text style={getCalculationValueStyle((sleepScoreComponents as any).restfulness || 0)}>
                 {Math.round((sleepScoreComponents as any).restfulness || 0)}
               </Text>
             </View>
@@ -1442,10 +1446,7 @@ const SleepScoreDetailsScreen: React.FC<SleepScoreDetailsScreenProps> = ({
                   REM: {sleepStagePercentages.rem}%, Deep: {sleepStagePercentages.deep}%
                 </Text>
               </View>
-              <Text style={[
-                styles.calculationValue,
-                { color: getComponentColor((sleepScoreComponents as any).stageBalance || 0) }
-              ]}>
+              <Text style={getCalculationValueStyle((sleepScoreComponents as any).stageBalance || 0)}>
                 {Math.round((sleepScoreComponents as any).stageBalance || 0)}
               </Text>
             </View>
@@ -1461,10 +1462,7 @@ const SleepScoreDetailsScreen: React.FC<SleepScoreDetailsScreenProps> = ({
                   Bedtime: {sleepDetailData.bedtime}, Chronotype: {sleepDetailData.chronotype}
                 </Text>
               </View>
-              <Text style={[
-                styles.calculationValue,
-                { color: getComponentColor(sleepScoreComponents.timing) }
-              ]}>
+              <Text style={getCalculationValueStyle(sleepScoreComponents.timing)}>
                 {Math.round(sleepScoreComponents.timing)}
               </Text>
             </View>
@@ -1480,10 +1478,7 @@ const SleepScoreDetailsScreen: React.FC<SleepScoreDetailsScreenProps> = ({
                   RHR: {sleepDetailData.rhrMin ? formatValue(sleepDetailData.rhrMin) : 'N/A'} bpm (baseline: {sleepDetailData.rhrBaseline ? formatValue(sleepDetailData.rhrBaseline) : 'N/A'}), SDNN: {sleepDetailData.sdnn ? formatValue(sleepDetailData.sdnn) : 'N/A'} ms (baseline: {sleepDetailData.sdnnBaseline ? formatValue(sleepDetailData.sdnnBaseline) : 'N/A'})
                 </Text>
               </View>
-              <Text style={[
-                styles.calculationValue,
-                { color: getComponentColor(sleepScoreComponents.restoration) }
-              ]}>
+              <Text style={getCalculationValueStyle(sleepScoreComponents.restoration)}>
                 {Math.round(sleepScoreComponents.restoration)}
               </Text>
             </View>
@@ -1499,10 +1494,7 @@ const SleepScoreDetailsScreen: React.FC<SleepScoreDetailsScreenProps> = ({
                   SpO₂: {sleepDetailData.modifiers.spo2 ? formatValue(sleepDetailData.modifiers.spo2) : 'N/A'}%, Respiration: {sleepDetailData.modifiers.respiration ? formatValue(sleepDetailData.modifiers.respiration) : 'N/A'} bpm, Temp: {sleepDetailData.modifiers.wristTemp ? formatValue(sleepDetailData.modifiers.wristTemp, 1) : 'N/A'}°C
                 </Text>
               </View>
-              <Text style={[
-                styles.calculationValue,
-                { color: getComponentColor(Math.abs((sleepScoreComponents as any).modifiers || 0)) }
-              ]}>
+              <Text style={getCalculationValueStyle(Math.abs((sleepScoreComponents as any).modifiers || 0))}>
                 {((sleepScoreComponents as any).modifiers || 0) > 0 ? '+' : ''}{Math.round((sleepScoreComponents as any).modifiers || 0)}
               </Text>
             </View>
@@ -1516,10 +1508,7 @@ const SleepScoreDetailsScreen: React.FC<SleepScoreDetailsScreenProps> = ({
                   {SLEEP_SCORE_WEIGHTS.STAGE_BALANCE} × {Math.round((sleepScoreComponents as any).stageBalance || 0)} + {SLEEP_SCORE_WEIGHTS.TIMING} × {Math.round(sleepScoreComponents.timing)} + {SLEEP_SCORE_WEIGHTS.RESTORATION} × {Math.round(sleepScoreComponents.restoration)} + {Math.round((sleepScoreComponents as any).modifiers || 0)}
                 </Text>
               </View>
-              <Text style={[
-                styles.finalValue,
-                { color: getSleepQualityColor(sleepScore) }
-              ]}>
+              <Text style={getFinalValueStyle(sleepScore)}>
                 {sleepScore}
               </Text>
             </View>
@@ -1928,6 +1917,7 @@ const SleepStagesTimeline: React.FC<SleepStagesTimelineProps> = ({
                 key={index}
                 style={[
                   timelineStyles.timeLabelWrapper,
+                  // Dynamic position based on label.position (runtime data)
                   { left: `${label.position}%` },
                   index === 0 && timelineStyles.timeLabelFirst,
                   index === timeLabels.length - 1 && timelineStyles.timeLabelLast,
@@ -1981,6 +1971,7 @@ const SleepStageBreakdown: React.FC<SleepStageBreakdownProps> = ({
     <View style={breakdownStyles.container}>
       {stages.map((stage, index) => (
         <View key={index} style={breakdownStyles.stageItem}>
+          {/* Dynamic backgroundColor based on stage.color (runtime data) */}
           <View style={[breakdownStyles.colorSquare, { backgroundColor: stage.color }]} />
           <Text style={breakdownStyles.stageName}>{stage.name}</Text>
           <Text style={breakdownStyles.stageTime}>
@@ -2050,6 +2041,12 @@ const timelineStyles = StyleSheet.create({
   timeLabelLast: {
     transform: [{ translateX: -40 }], // Align end label to right
     alignItems: 'flex-end',
+  },
+  timeLabelLeft: {
+    left: '0%',
+  },
+  timeLabelRight: {
+    left: '100%',
   },
   timeLabel: {
     fontSize: 9,
@@ -2231,6 +2228,9 @@ const styles = StyleSheet.create({
     fontSize: 20,
     fontWeight: '600',
     marginTop: 4,
+  },
+  scoreStatusPrimary: {
+    color: SLEEP_SCORE_COLORS.PRIMARY,
   },
   sessionLine: {
     fontSize: 14,
