@@ -9,6 +9,7 @@
 import HealthKitService from './HealthKitBridge';
 import { SymptomRadarHistoryService } from './SymptomRadarHistoryService';
 import { StabilityDataFetcher } from './StabilityDataFetcher';
+import { StabilityData } from '../types/health';
 import {
   SymptomRadarData,
   SymptomRadarHistory,
@@ -323,8 +324,9 @@ export class SymptomRadarService {
 
   /**
    * Calculate Symptom Radar for today
+   * @param prefetchedStabilityData Optional pre-fetched stability data to avoid duplicate fetching
    */
-  static async calculate(): Promise<SymptomRadarData> {
+  static async calculate(prefetchedStabilityData?: StabilityData | null): Promise<SymptomRadarData> {
     try {
       const startTime = new Date().toISOString();
       console.log(`  📦 [SymptomRadar] Step 1: Loading history... (${startTime})`);
@@ -334,7 +336,7 @@ export class SymptomRadarService {
 
       console.log('  📡 [SymptomRadar] Step 2: Fetching signals (this may take time)...');
       // 2. Fetch today's signals and historical baselines
-      const { signals, hrvSampleCount, stabilityNightCount } = await this.fetchAndProcessSignals();
+      const { signals, hrvSampleCount, stabilityNightCount } = await this.fetchAndProcessSignals(prefetchedStabilityData);
 
       // 3. Count valid nights - use MAX of app history OR HealthKit data availability
       // This allows new users with existing HealthKit data to skip "collecting" phase
@@ -423,19 +425,19 @@ export class SymptomRadarService {
 
   /**
    * Fetch today's signals and calculate baselines
+   * @param prefetchedStabilityData Optional pre-fetched stability data to avoid duplicate fetching
    */
-  private static async fetchAndProcessSignals(): Promise<{
+  private static async fetchAndProcessSignals(prefetchedStabilityData?: StabilityData | null): Promise<{
     signals: SignalData[];
     hrvSampleCount: number;
     stabilityNightCount: number;
   }> {
     try {
-      console.log('    🔍 [SymptomRadar] Fetching stability data...');
-      // Fetch stability data (contains historical baselines)
-      const stabilityData = await StabilityDataFetcher.fetchStabilityData();
+      // Use pre-fetched stability data if available, otherwise fetch
+      const stabilityData = prefetchedStabilityData ?? await StabilityDataFetcher.fetchStabilityData();
       const nights = stabilityData.nights30d || [];
       const stabilityNightCount = nights.length;
-      console.log(`    🔍 [SymptomRadar] Stability data: ${stabilityNightCount} nights`);
+      console.log(`    🔍 [SymptomRadar] Stability data: ${stabilityNightCount} nights${prefetchedStabilityData ? ' (reused)' : ' (fetched)'}`);
 
       console.log('    🔍 [SymptomRadar] Fetching today signals from HealthKit...');
       // Get today's data from HealthKit

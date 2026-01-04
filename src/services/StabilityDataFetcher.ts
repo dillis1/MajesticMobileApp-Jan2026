@@ -438,14 +438,16 @@ export class StabilityDataFetcher {
   private static async fetchSleepData(startDate: Date, endDate: Date, targetDays: number = 35): Promise<any[]> {
     const TARGET_UNIQUE_DAYS = targetDays;
     const BATCH_SIZE = 1000; // Increased batch size
-    const MAX_BATCHES = Math.max(15, Math.ceil(targetDays / 20)); // More batches for larger windows
+    // Cap batches to prevent excessive HealthKit calls (5 batches × 1000 = 5000 samples is plenty)
+    const MAX_BATCHES = Math.min(5, Math.max(3, Math.ceil(targetDays / 20)));
     
-    // Calculate effective start date based on target days (with buffer)
-    // Go back further to ensure we capture all historical data
+    // Calculate effective start date based on target days (with small buffer)
+    // Only look back what's actually needed - targetDays + 14 day buffer, capped at 150 days
+    const lookbackDays = Math.min(targetDays + 14, 150);
     const effectiveStartDate = new Date();
-    effectiveStartDate.setDate(effectiveStartDate.getDate() - Math.max(365, targetDays * 2)); // Go back up to 1 year
+    effectiveStartDate.setDate(effectiveStartDate.getDate() - lookbackDays);
     
-    console.log(`[StabilityDataFetcher] 🛏️ Fetching sleep data: target=${targetDays} days, maxBatches=${MAX_BATCHES}, lookback=${Math.max(365, targetDays * 2)} days`);
+    console.log(`[StabilityDataFetcher] 🛏️ Fetching sleep data: target=${targetDays} days, maxBatches=${MAX_BATCHES}, lookback=${lookbackDays} days`);
     
     let allSamples: any[] = [];
     let uniqueDays = new Set<string>();

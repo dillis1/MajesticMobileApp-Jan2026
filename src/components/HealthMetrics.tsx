@@ -363,20 +363,24 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
     }
   }, [stressData, stressV1_4State]);
 
-  // Calculate Symptom Radar on mount
+  // Calculate Symptom Radar when stability data is available
+  // Reuses pre-fetched stability data to avoid duplicate HealthKit calls
   useEffect(() => {
+    const stabilityDataSnapshot = stabilityState.data;
+    if (!stabilityDataSnapshot) return; // Wait for stability data to be available
+    
     const calculateSymptomRadar = async () => {
-      console.log('🔵 [SymptomRadar] Starting calculation...');
+      console.log('🔵 [SymptomRadar] Starting calculation (using pre-fetched stability data)...');
       const startTime = Date.now();
       
       try {
-        // Add 10-second timeout to prevent infinite hanging
+        // Add timeout to prevent infinite hanging
         const timeoutPromise = new Promise<never>((_, reject) => 
           setTimeout(() => reject(new Error('Symptom Radar calculation timed out after 15s')), 15000)
         );
         
         const data = await Promise.race([
-          SymptomRadarService.calculate(),
+          SymptomRadarService.calculate(stabilityDataSnapshot),
           timeoutPromise
         ]);
         
@@ -400,7 +404,7 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
       }
     };
     calculateSymptomRadar();
-  }, []);
+  }, [stabilityState.data]);
 
   // Derived booleans to avoid accidentally rendering raw numbers as children
   // Always show fitness card (even if there's an error or no data, so user can see the state)
