@@ -378,13 +378,25 @@ export const useHealthDataConsolidated = (): UseHealthDataReturn => {
       if (hasAnyData || calories.status === 'fulfilled') {
         const { calculateReadinessV1_3 } = require('../services/ReadinessService');
         
+        // Calculate Time to Nadir (TTN) from sleep HR data
+        let ttnValue = 3.0; // Default fallback
+        if (detailedSleepData.sleepStartDate && detailedSleepData.sleepEndDate && 
+            detailedSleepData.sleepStartDate !== 'N/A' && detailedSleepData.sleepEndDate !== 'N/A') {
+          const calculatedTTN = await HealthKitService.calculateTTN(
+            detailedSleepData.sleepStartDate,
+            detailedSleepData.sleepEndDate
+          );
+          if (calculatedTTN !== null) {
+            ttnValue = calculatedTTN;
+          }
+        }
         
         // Create readiness data from fetched metrics
         readinessData = {
           RHR_min: rhrValue > 0 ? rhrValue : 60,
           RHR_min_base: rhrValue > 0 ? rhrValue : 60, // Use current as baseline if no history
-          TTN: 3.0, // Default time to nadir (requires sleep HR analysis)
-          TTN_base: 3.0,
+          TTN: ttnValue,
+          TTN_base: ttnValue, // Use current as baseline if no history
           RMSSD: hrvValue > 0 ? hrvValue : 40,
           RMSSD_base: hrvValue > 0 ? hrvValue : 40, // Use current as baseline if no history
           sleep14: totalSleepHours > 0 ? totalSleepHours : 7.5, // Use current sleep if available

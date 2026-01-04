@@ -740,6 +740,72 @@ class HealthKitService {
   }
 
   /**
+   * Calculate Time to Nadir (TTN) - hours from sleep start to lowest heart rate
+   * Used in Readiness v1.3 calculation
+   * @param sleepStartDate ISO string of sleep start time
+   * @param sleepEndDate ISO string of sleep end time
+   * @returns TTN in hours, or null if insufficient data
+   */
+  async calculateTTN(sleepStartDate: string, sleepEndDate: string): Promise<number | null> {
+    if (!this.healthKit) {
+      return null;
+    }
+
+    const sleepStart = new Date(sleepStartDate).getTime();
+    const sleepEnd = new Date(sleepEndDate).getTime();
+
+    // Validate sleep window
+    if (isNaN(sleepStart) || isNaN(sleepEnd) || sleepEnd <= sleepStart) {
+      return null;
+    }
+
+    // Fetch last 2 days of HR data to cover sleep window
+    const hrSamples = await this.getHistoricalHeartRateData(2);
+
+    if (!hrSamples || hrSamples.length === 0) {
+      return null;
+    }
+
+    // Filter HR samples within sleep window
+    const sleepHrSamples = hrSamples.filter(sample => {
+      const sampleTime = new Date(sample.startDate).getTime();
+      return sampleTime >= sleepStart && sampleTime <= sleepEnd;
+    });
+
+    if (sleepHrSamples.length === 0) {
+      return null;
+    }
+
+    // Find minimum HR and its timestamp
+    let minHr = Infinity;
+    let minHrTimestamp = sleepStart;
+
+    for (const sample of sleepHrSamples) {
+      const value = typeof sample.value === 'number' ? sample.value : parseFloat(sample.value as string);
+      if (!isNaN(value) && value > 0 && value < minHr) {
+        minHr = value;
+        minHrTimestamp = new Date(sample.startDate).getTime();
+      }
+    }
+
+    // If no valid HR found, return null
+    if (minHr === Infinity) {
+      return null;
+    }
+
+    // Calculate TTN in hours
+    const ttnMs = minHrTimestamp - sleepStart;
+    const ttnHours = ttnMs / (1000 * 60 * 60);
+
+    // Sanity check: TTN should be positive and reasonable (0-12 hours)
+    if (ttnHours < 0 || ttnHours > 12) {
+      return null;
+    }
+
+    return ttnHours;
+  }
+
+  /**
    * Get historical Oxygen Saturation samples for sleep charts
    * Values are 0-1 fractional (not percentage)
    */
