@@ -14,8 +14,6 @@ import { HEALTH_COLORS } from '../constants/healthConstants';
 import Button from './ui/Button';
 import { ListSection, ListItem } from './ui/List';
 import { StressData } from '../services/StressService';
-import StressScoreChart from './StressScoreChart';
-import { StressScoreHistoryService, StressScoreHistoryEntry } from '../services/StressScoreHistoryService';
 import { StressServiceV1_4, StressV1_4State, StressV1_4Window } from '../services/StressServiceV1_4';
 import { StressTimeSeriesHistoryService, getLocalDateString, getTodayDateString } from '../services/StressTimeSeriesHistoryService';
 import HealthKitService, { HealthKitSample } from '../services/HealthKitBridge';
@@ -41,7 +39,6 @@ const StressScoreDetailsScreenV1_4: React.FC<StressScoreDetailsScreenV1_4Props> 
   onStateUpdate,
 }) => {
   const { stressScore, heartRate, hrv, temperature, steps, isRealData } = stressData;
-  const [history, setHistory] = useState<StressScoreHistoryEntry[]>([]);
   const [localV1_4State, setLocalV1_4State] = useState<StressV1_4State | null>(null);
   const lastUpdateRef = useRef<string>('');
   const [interpretation, setInterpretation] = useState<SignalInterpretation | null>(null);
@@ -62,17 +59,6 @@ const StressScoreDetailsScreenV1_4: React.FC<StressScoreDetailsScreenV1_4Props> 
   // Use prop state if provided, otherwise use local state
   const v1_4State = propV1_4State ?? localV1_4State;
   const setV1_4State = onStateUpdate ?? setLocalV1_4State;
-
-  // Load history when screen becomes visible
-  useEffect(() => {
-    if (visible) {
-      const loadHistory = async () => {
-        const historyData = await StressScoreHistoryService.getHistoryForRange(30);
-        setHistory(historyData);
-      };
-      loadHistory();
-    }
-  }, [visible]);
 
   // Initialize v1.4 state on mount (only if not provided as prop)
   useEffect(() => {
@@ -636,12 +622,6 @@ const StressScoreDetailsScreenV1_4: React.FC<StressScoreDetailsScreenV1_4Props> 
                 {dayWindows.length} readings{sleepPeriods.length > 0 ? ' (waking hours only)' : ''}
               </Text>
             )}
-          </View>
-
-          {/* Stress Score Trend */}
-          <View style={styles.section}>
-            <Text style={styles.sectionTitle}>Trend Over Time</Text>
-            <StressScoreChart history={history} showTrendline={true} />
           </View>
 
           {/* Input Data */}
