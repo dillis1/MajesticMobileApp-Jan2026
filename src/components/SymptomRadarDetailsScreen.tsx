@@ -18,7 +18,16 @@ import {
   ScrollView,
   Modal,
   Dimensions,
+  TouchableOpacity,
+  LayoutAnimation,
+  Platform,
+  UIManager,
 } from 'react-native';
+
+// Enable LayoutAnimation on Android
+if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
+  UIManager.setLayoutAnimationEnabledExperimental(true);
+}
 import Svg, { Circle } from 'react-native-svg';
 import { HEALTH_COLORS } from '../constants/healthConstants';
 import Button from './ui/Button';
@@ -108,6 +117,7 @@ const SymptomRadarDetailsScreen: React.FC<SymptomRadarDetailsScreenProps> = ({
 }) => {
   // State for new interpretation
   const [signalInterpretation, setSignalInterpretation] = useState<SignalInterpretation | null>(null);
+  const [showBreakdown, setShowBreakdown] = useState(false);
 
   // Load interpretation when radarData changes
   useEffect(() => {
@@ -270,11 +280,26 @@ const SymptomRadarDetailsScreen: React.FC<SymptomRadarDetailsScreenProps> = ({
             </ListSection>
           </View>
 
-          {/* Section 2C: Input Data */}
-          <View style={styles.section}>
-            <Text style={styles.sectionTitle}>Input Data</Text>
-            <ListSection>
-              {radarData.signals.map(signal => (
+          {/* Breakdown Toggle */}
+          <TouchableOpacity 
+            style={styles.breakdownToggle}
+            onPress={() => {
+              LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+              setShowBreakdown(!showBreakdown);
+            }}
+            activeOpacity={0.6}
+          >
+            <View style={[styles.breakdownChevron, showBreakdown && styles.breakdownChevronExpanded]} />
+          </TouchableOpacity>
+
+          {/* Collapsible Breakdown Section */}
+          {showBreakdown && (
+            <>
+              {/* Section 2C: Input Data */}
+              <View style={styles.section}>
+                <Text style={styles.sectionTitle}>Input Data</Text>
+                <ListSection>
+                  {radarData.signals.map(signal => (
                 <ListItem
                   key={`input-${signal.code}`}
                   label={signal.name}
@@ -605,6 +630,8 @@ const SymptomRadarDetailsScreen: React.FC<SymptomRadarDetailsScreenProps> = ({
               />
             </ListSection>
           </View>
+            </>
+          )}
 
           {/* Bottom padding */}
           <View style={{ height: 40 }} />
@@ -818,6 +845,22 @@ const styles = StyleSheet.create({
     fontStyle: 'italic',
     marginTop: 16,
     lineHeight: 16,
+  },
+  breakdownToggle: {
+    alignSelf: 'center',
+    paddingVertical: 16,
+    paddingHorizontal: 44,
+  },
+  breakdownChevron: {
+    width: 6,
+    height: 6,
+    borderRightWidth: 1.5,
+    borderBottomWidth: 1.5,
+    borderColor: '#2C2C2E',
+    transform: [{ rotate: '-45deg' }],
+  },
+  breakdownChevronExpanded: {
+    transform: [{ rotate: '45deg' }],
   },
 });
 
