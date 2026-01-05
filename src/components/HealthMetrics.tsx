@@ -784,11 +784,11 @@ const styles = StyleSheet.create({
     paddingHorizontal: 44,
   },
   advancedChevron: {
-    width: 10,
-    height: 10,
-    borderRightWidth: 2,
-    borderBottomWidth: 2,
-    borderColor: '#4A4A4A',
+    width: 6,
+    height: 6,
+    borderRightWidth: 1.5,
+    borderBottomWidth: 1.5,
+    borderColor: '#2C2C2E',
     transform: [{ rotate: '-45deg' }],
   },
   advancedChevronExpanded: {
