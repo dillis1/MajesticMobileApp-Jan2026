@@ -62,12 +62,14 @@ export function PaceSummaryCard({ result }: PaceSummaryCardProps) {
       <Text style={styles.title}>Pace of Aging</Text>
 
       <View style={styles.row}>
-        <Text style={[styles.value, { color: getPaceColor() }]}>
+        <Text style={[styles.value, { color: '#FFFFFF' }]}>
           {multiplier.toFixed(2)}×
         </Text>
-        <Text style={styles.sub}>
-          {getSubtitle()}
-        </Text>
+        <View style={styles.subtitleChip}>
+          <Text style={styles.subtitleChipText}>
+            {getSubtitle()}
+          </Text>
+        </View>
       </View>
 
       <Text style={styles.meta}>
@@ -86,22 +88,20 @@ export function PaceSummaryCard({ result }: PaceSummaryCardProps) {
 
 const styles = StyleSheet.create({
   card: {
-    backgroundColor: HealthspanColors.cardBg,
-    borderRadius: 18,
     padding: 16,
     marginBottom: 16,
   },
   title: {
     fontSize: 13,
     fontWeight: '600',
-    color: HealthspanColors.textSecondary,
+    color: '#FFFFFF',
     letterSpacing: 0.8,
     textTransform: 'uppercase',
     marginBottom: 12,
   },
   row: {
     flexDirection: 'row',
-    alignItems: 'baseline',
+    alignItems: 'center',
     gap: 8,
     marginBottom: 8,
   },
@@ -116,6 +116,18 @@ const styles = StyleSheet.create({
     color: HealthspanColors.textSecondary,
     flex: 1,
   },
+  subtitleChip: {
+    backgroundColor: '#0A84FF',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 16,
+    alignSelf: 'flex-start',
+  },
+  subtitleChipText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#FFFFFF',
+  },
   meta: {
     fontSize: 12,
     color: HealthspanColors.textTertiary,
@@ -124,4 +136,5 @@ const styles = StyleSheet.create({
 });
 
 export default PaceSummaryCard;
+
 

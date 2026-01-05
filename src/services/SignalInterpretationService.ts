@@ -203,9 +203,10 @@ export async function getReadinessInterpretation(
     // Get driver with weighted contributions
     const { driver, driverKey, isMinor } = getReadinessDriver(components, data, score);
     
-    // Apply contradiction softening for balanced range (60-69) with negative driver
+    // Apply contradiction softening for balanced range (60-69) or high range (70+) with negative driver
     let finalDriver = driver;
     const isBalancedRange = score >= 60 && score < 70;
+    const isHighRange = score >= 70;
     const driverIsNegative = !isMinor && (
       driverKey === 'tempPenalty' || 
       driverKey === 'acuteActivity' ||
@@ -221,6 +222,13 @@ export async function getReadinessInterpretation(
                          driverKey === 'activityBalance' ? 'Activity balance' :
                          driverKey === 'tempPenalty' ? 'Temperature' : 'Recent activity';
       finalDriver = `${driverName} is slightly off, but overall you're balanced.`;
+    } else if (isHighRange && driverIsNegative) {
+      // Soften the driver for high scores - acknowledge but contextualize
+      const driverName = driverKey === 'recovery' ? 'Recovery' :
+                         driverKey === 'sleepBalance' ? 'Sleep balance' :
+                         driverKey === 'activityBalance' ? 'Activity balance' :
+                         driverKey === 'tempPenalty' ? 'Temperature' : 'Recent activity';
+      finalDriver = `${driverName} was slightly lower, but your overall readiness remains strong.`;
     }
     
     // Build body text

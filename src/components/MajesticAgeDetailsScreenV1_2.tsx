@@ -137,7 +137,7 @@ export function MajesticAgeDetailsScreenV1_2({
 
         {/* Header */}
         <View style={styles.header}>
-          <Text style={styles.headerTitle}>Majestic Age v1.2</Text>
+          <Text style={styles.headerTitle}>Majestic Age</Text>
           <TouchableOpacity onPress={onClose} style={styles.closeButton}>
             <Text style={styles.closeButtonText}>Done</Text>
           </TouchableOpacity>
@@ -148,15 +148,6 @@ export function MajesticAgeDetailsScreenV1_2({
           contentContainerStyle={styles.scrollContent}
           showsVerticalScrollIndicator={false}
         >
-          {/* Provisional banner */}
-          {isProvisional && (
-            <View style={styles.provisionalBanner}>
-              <Text style={styles.provisionalText}>
-                Provisional results based on limited data. Score will stabilize with more days of health data.
-              </Text>
-            </View>
-          )}
-
           {/* Pace Summary */}
           <PaceSummaryCard result={paceResult} />
 
@@ -225,6 +216,15 @@ export function MajesticAgeDetailsScreenV1_2({
               Model v1.2
             </Text>
           </View>
+
+          {/* Provisional banner - at bottom */}
+          {isProvisional && (
+            <View style={styles.provisionalBanner}>
+              <Text style={styles.provisionalText}>
+                Provisional results based on limited data. Score will stabilize with more days of health data.
+              </Text>
+            </View>
+          )}
         </ScrollView>
       </SafeAreaView>
     </Modal>

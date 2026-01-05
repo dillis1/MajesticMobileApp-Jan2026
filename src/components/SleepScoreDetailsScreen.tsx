@@ -1204,7 +1204,7 @@ if (chartRange === 'all' && filteredHistory.length > CHART_DATA_RANGES.MONTHLY_A
       <View style={styles.container}>
         {/* Header */}
         <View style={styles.header}>
-          <Text style={styles.title}>Sleep Score Details</Text>
+          <Text style={styles.title}>Sleep</Text>
           <Button title="Done" variant="secondary" onPress={onClose} />
         </View>
 
@@ -1373,7 +1373,7 @@ if (chartRange === 'all' && filteredHistory.length > CHART_DATA_RANGES.MONTHLY_A
 
           {/* Blood Oxygen Timeline */}
           {sleepDetailData.sleepStartDate && sleepDetailData.sleepEndDate && (
-            <View style={styles.section}>
+            <View style={[styles.section, { marginTop: 12 }]}>
               <Text style={styles.sectionTitle}>Blood Oxygen</Text>
               <Text style={styles.spo2Subtext}>
                 Measures how much oxygen your blood carries during sleep.

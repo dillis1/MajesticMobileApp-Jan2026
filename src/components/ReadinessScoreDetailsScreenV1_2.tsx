@@ -845,11 +845,16 @@ const ReadinessScoreDetailsScreenV1_2: React.FC<ReadinessScoreDetailsScreenV1_2P
             <Text style={styles.sectionTitle}>Data Quality</Text>
             <View style={styles.qualityContent}>
               <Text style={styles.qualityText}>
-                ⚠️ This score uses sample data as real historical measurements are not currently available.
+                {isRealData 
+                  ? "✅ This score is based on real physiological data from your device."
+                  : "⚠️ This score uses sample data as real historical measurements are not currently available."
+                }
               </Text>
-              <Text style={styles.qualityNote}>
-                Readiness calculation requires 60-day historical data (sleep patterns, activity loads, heart rate baselines) which needs to be collected over time from HealthKit. Currently using sample data for demonstration purposes.
-              </Text>
+              {!isRealData && (
+                <Text style={styles.qualityNote}>
+                  Readiness calculation requires 60-day historical data (sleep patterns, activity loads, heart rate baselines) which needs to be collected over time from HealthKit.
+                </Text>
+              )}
             </View>
           </View>
 

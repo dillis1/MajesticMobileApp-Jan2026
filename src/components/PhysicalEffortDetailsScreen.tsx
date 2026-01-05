@@ -429,6 +429,7 @@ const PhysicalEffortDetailsScreen: React.FC<PhysicalEffortDetailsScreenProps> = 
             <InterpretationBlock
               interpretation={interpretation}
               accentColor={bandConfig.color}
+              containerStyle={{ marginTop: 24 }}
             />
           )}
 
