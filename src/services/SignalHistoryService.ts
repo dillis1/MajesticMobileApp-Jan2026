@@ -287,22 +287,37 @@ export function getTrendVsRecentWeek(
   todayScore: number | null,
   history: SignalScoreHistory
 ): string | null {
+  console.log(`[Trend] getTrendVsRecentWeek: signal=${history.signalId}, todayScore=${todayScore}, historyCount=${history.entries.length}`);
+  
   // Guard: null score
-  if (todayScore === null) return null;
+  if (todayScore === null) {
+    console.log('[Trend] Skipping: todayScore is null');
+    return null;
+  }
   
   // Guard: need at least 4 days (today + 3 previous)
-  if (history.entries.length < 4) return null;
+  if (history.entries.length < 4) {
+    console.log(`[Trend] Skipping: need 4+ days, have ${history.entries.length}`);
+    return null;
+  }
   
   // Previous 7 days (EXCLUDING today) - entries[1] through entries[7]
   const prevWeekEntries = history.entries.slice(1, 8);
-  if (prevWeekEntries.length < 3) return null;
+  if (prevWeekEntries.length < 3) {
+    console.log(`[Trend] Skipping: need 3+ prev entries, have ${prevWeekEntries.length}`);
+    return null;
+  }
   
   const avg = prevWeekEntries.reduce((sum, e) => sum + e.score, 0) / prevWeekEntries.length;
   
   // Guard: division by zero
-  if (avg === 0) return null;
+  if (avg === 0) {
+    console.log('[Trend] Skipping: average is 0');
+    return null;
+  }
   
   const pctChange = ((todayScore - avg) / avg) * 100;
+  console.log(`[Trend] todayScore=${todayScore}, avg=${avg.toFixed(1)}, pctChange=${pctChange.toFixed(1)}%`);
   
   if (pctChange >= 5) return `Up ${Math.round(pctChange)}% from your recent week`;
   if (pctChange <= -5) return `Down ${Math.abs(Math.round(pctChange))}% from your recent week`;
@@ -318,21 +333,33 @@ export function getTrendWeekOverWeek(
   history: SignalScoreHistory,
   showPercent: boolean = true
 ): string | null {
+  console.log(`[Trend] getTrendWeekOverWeek: signal=${history.signalId}, historyCount=${history.entries.length}, showPercent=${showPercent}`);
+  
   // Guard: need at least 10 days (7 this week + 3 minimum for last week)
-  if (history.entries.length < 10) return null;
+  if (history.entries.length < 10) {
+    console.log(`[Trend] Skipping: need 10+ days, have ${history.entries.length}`);
+    return null;
+  }
   
   const thisWeek = history.entries.slice(0, 7);
   const lastWeek = history.entries.slice(7, 14);
   
-  if (lastWeek.length < 3) return null;
+  if (lastWeek.length < 3) {
+    console.log(`[Trend] Skipping: need 3+ last week entries, have ${lastWeek.length}`);
+    return null;
+  }
   
   const thisAvg = thisWeek.reduce((sum, e) => sum + e.score, 0) / thisWeek.length;
   const lastAvg = lastWeek.reduce((sum, e) => sum + e.score, 0) / lastWeek.length;
   
   // Guard: division by zero
-  if (lastAvg === 0) return null;
+  if (lastAvg === 0) {
+    console.log('[Trend] Skipping: lastAvg is 0');
+    return null;
+  }
   
   const pctChange = ((thisAvg - lastAvg) / lastAvg) * 100;
+  console.log(`[Trend] thisAvg=${thisAvg.toFixed(1)}, lastAvg=${lastAvg.toFixed(1)}, pctChange=${pctChange.toFixed(1)}%`);
   
   if (showPercent) {
     // Physical Effort: show percentage
@@ -353,8 +380,13 @@ export function getTrendWeekOverWeek(
 export function getTrendWeekVsMonth(
   history: SignalScoreHistory
 ): string | null {
+  console.log(`[Trend] getTrendWeekVsMonth: signal=${history.signalId}, historyCount=${history.entries.length}`);
+  
   // Guard: need at least 14 days
-  if (history.entries.length < 14) return null;
+  if (history.entries.length < 14) {
+    console.log(`[Trend] Skipping: need 14+ days, have ${history.entries.length}`);
+    return null;
+  }
   
   const weekEntries = history.entries.slice(0, 7);
   const monthEntries = history.entries.slice(0, Math.min(30, history.entries.length));
@@ -362,9 +394,13 @@ export function getTrendWeekVsMonth(
   const weekAvg = weekEntries.reduce((sum, e) => sum + e.score, 0) / weekEntries.length;
   const monthAvg = monthEntries.reduce((sum, e) => sum + e.score, 0) / monthEntries.length;
   
-  if (monthAvg === 0) return null;
+  if (monthAvg === 0) {
+    console.log('[Trend] Skipping: monthAvg is 0');
+    return null;
+  }
   
   const pctChange = ((weekAvg - monthAvg) / monthAvg) * 100;
+  console.log(`[Trend] weekAvg=${weekAvg.toFixed(1)}, monthAvg=${monthAvg.toFixed(1)}, pctChange=${pctChange.toFixed(1)}%`);
   
   if (pctChange >= 3) return 'Up from your monthly average';
   if (pctChange <= -3) return 'Down from your monthly average';
@@ -379,13 +415,21 @@ export function getTrendWeekVsMonth(
 export function getTrendPaceMonthOverMonth(
   history: SignalScoreHistory
 ): string | null {
+  console.log(`[Trend] getTrendPaceMonthOverMonth: signal=${history.signalId}, historyCount=${history.entries.length}`);
+  
   // Guard: need at least 45 days of pace history
-  if (history.entries.length < 45) return null;
+  if (history.entries.length < 45) {
+    console.log(`[Trend] Skipping: need 45+ days, have ${history.entries.length}`);
+    return null;
+  }
   
   const thisMonth = history.entries.slice(0, 30);
   const lastMonth = history.entries.slice(30, 60);
   
-  if (lastMonth.length < 15) return null;
+  if (lastMonth.length < 15) {
+    console.log(`[Trend] Skipping: need 15+ last month entries, have ${lastMonth.length}`);
+    return null;
+  }
   
   // Average pace this month vs last month
   const thisPaceAvg = thisMonth.reduce((sum, e) => sum + e.score, 0) / thisMonth.length;
@@ -396,6 +440,7 @@ export function getTrendPaceMonthOverMonth(
   // - Positive pace = accelerating aging (BAD)
   // - Lower this month than last month = IMPROVING
   const paceChange = thisPaceAvg - lastPaceAvg;
+  console.log(`[Trend] thisPaceAvg=${thisPaceAvg.toFixed(3)}, lastPaceAvg=${lastPaceAvg.toFixed(3)}, paceChange=${paceChange.toFixed(3)}`);
   
   // Use threshold of 0.02 (pace values typically range -0.1 to +0.1)
   if (paceChange < -0.02) return 'Improving from last month';
