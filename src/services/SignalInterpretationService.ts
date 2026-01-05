@@ -187,15 +187,17 @@ export async function getReadinessInterpretation(
     const bucket = getReadinessBucket(score);
     const template = READINESS_TEMPLATES[bucket];
     
+    // Load history for baseline comparison and trend
+    const history = await loadHistory('readiness');
+    
     // Get baseline comparison (with fallback)
     let relative: RelativePosition = 'typical';
     let relativeText = '';
     try {
-      const history = await loadHistory('readiness');
       relative = getScoreRelativeToBaseline('readiness', score, history);
       relativeText = getRelativeText(relative);
     } catch (e) {
-      console.warn('[Interpretation] Failed to load readiness history:', e);
+      console.warn('[Interpretation] Failed to get readiness baseline:', e);
     }
     
     // Get driver with weighted contributions
