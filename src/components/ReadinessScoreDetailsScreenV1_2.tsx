@@ -8,7 +8,15 @@ import {
   Modal,
   Dimensions,
   Pressable,
+  LayoutAnimation,
+  Platform,
+  UIManager,
 } from 'react-native';
+
+// Enable LayoutAnimation on Android
+if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
+  UIManager.setLayoutAnimationEnabledExperimental(true);
+}
 import Svg, { Circle, Line, Path, Text as SvgText } from 'react-native-svg';
 import { HEALTH_COLORS } from '../constants/healthConstants';
 import Button from './ui/Button';
@@ -78,6 +86,7 @@ const ReadinessScoreDetailsScreenV1_2: React.FC<ReadinessScoreDetailsScreenV1_2P
   const [readinessHistory, setReadinessHistory] = useState<ReadinessScoreHistoryEntry[]>([]);
   const [chartRange, setChartRange] = useState<ChartRange>('30d');
   const [selectedPoint, setSelectedPoint] = useState<SelectedPoint | null>(null);
+  const [showBreakdown, setShowBreakdown] = useState(false);
 
   // Load history when modal becomes visible
   useEffect(() => {
@@ -845,10 +854,38 @@ const ReadinessScoreDetailsScreenV1_2: React.FC<ReadinessScoreDetailsScreenV1_2P
             </View>
           </View>
 
-          {/* Input Data - Only show when detailed data is available */}
-          {readinessData && (
-            <View style={styles.section}>
-              <Text style={styles.sectionTitle}>Input Data</Text>
+          {/* Data Quality */}
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>Data Quality</Text>
+            <View style={styles.qualityContent}>
+              <Text style={styles.qualityText}>
+                ⚠️ This score uses sample data as real historical measurements are not currently available.
+              </Text>
+              <Text style={styles.qualityNote}>
+                Readiness calculation requires 60-day historical data (sleep patterns, activity loads, heart rate baselines) which needs to be collected over time from HealthKit. Currently using sample data for demonstration purposes.
+              </Text>
+            </View>
+          </View>
+
+          {/* Breakdown Toggle */}
+          <TouchableOpacity 
+            style={styles.breakdownToggle}
+            onPress={() => {
+              LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+              setShowBreakdown(!showBreakdown);
+            }}
+            activeOpacity={0.6}
+          >
+            <View style={[styles.breakdownChevron, showBreakdown && styles.breakdownChevronExpanded]} />
+          </TouchableOpacity>
+
+          {/* Collapsible Breakdown Section */}
+          {showBreakdown && (
+            <>
+              {/* Input Data - Only show when detailed data is available */}
+              {readinessData && (
+                <View style={styles.section}>
+                  <Text style={styles.sectionTitle}>Input Data</Text>
               <ListSection>
                 <ListItem label="RHR (Today)" value={`${formatValue(readinessData.RHR_min)} bpm`} />
                 <ListItem label="Baseline RHR" value={`${formatValue(readinessData.RHR_min_base)} bpm`} />
@@ -1252,19 +1289,8 @@ const ReadinessScoreDetailsScreenV1_2: React.FC<ReadinessScoreDetailsScreenV1_2P
               </Text>
             </View>
           </View>
-
-          {/* Data Quality Note */}
-          <View style={styles.section}>
-            <Text style={styles.sectionTitle}>Data Quality</Text>
-            <View style={styles.qualityContent}>
-              <Text style={styles.qualityText}>
-                ⚠️ This score uses sample data as real historical measurements are not currently available.
-              </Text>
-              <Text style={styles.qualityNote}>
-                Readiness calculation requires 60-day historical data (sleep patterns, activity loads, heart rate baselines) which needs to be collected over time from HealthKit. Currently using sample data for demonstration purposes.
-              </Text>
-            </View>
-          </View>
+            </>
+          )}
         </ScrollView>
       </View>
     </Modal>
@@ -1601,6 +1627,22 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: HEALTH_COLORS.text.secondary,
     textAlign: 'center',
+  },
+  breakdownToggle: {
+    alignSelf: 'center',
+    paddingVertical: 16,
+    paddingHorizontal: 44,
+  },
+  breakdownChevron: {
+    width: 6,
+    height: 6,
+    borderRightWidth: 1.5,
+    borderBottomWidth: 1.5,
+    borderColor: '#2C2C2E',
+    transform: [{ rotate: '-45deg' }],
+  },
+  breakdownChevronExpanded: {
+    transform: [{ rotate: '45deg' }],
   },
 });
 
