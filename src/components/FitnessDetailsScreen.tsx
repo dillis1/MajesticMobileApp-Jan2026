@@ -7,7 +7,15 @@ import {
   TouchableOpacity,
   Modal,
   ActivityIndicator,
+  LayoutAnimation,
+  Platform,
+  UIManager,
 } from 'react-native';
+
+// Enable LayoutAnimation on Android
+if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
+  UIManager.setLayoutAnimationEnabledExperimental(true);
+}
 import { HEALTH_COLORS, FITNESS_STATUS_INFO, FITNESS_BANDS } from '../constants/healthConstants';
 import { ListSection, ListItem } from './ui/List';
 import { FitnessData, FitnessBand } from '../types/health';
@@ -127,6 +135,7 @@ const FitnessDetailsScreen: React.FC<FitnessDetailsScreenProps> = ({
   loading = false,
 }) => {
   const [interpretation, setInterpretation] = useState<SignalInterpretation | null>(null);
+  const [showBreakdown, setShowBreakdown] = useState(false);
 
   // Load interpretation when fitnessData changes
   useEffect(() => {
@@ -231,12 +240,57 @@ const FitnessDetailsScreen: React.FC<FitnessDetailsScreenProps> = ({
             />
           )}
 
-          {/* Input Data */}
+          {/* Key Metrics - Always Visible */}
           <View style={styles.section}>
-            <Text style={styles.sectionTitle}>Input Data</Text>
+            <Text style={styles.sectionTitle}>Key Metrics</Text>
             <ListSection>
               <ListItem label="VO₂ max" value={`${formatValue(vo2MaxSmoothed)} ml/kg/min`} />
-              <ListItem label="ACSM Percentile" value={`${Math.round(acsmPercentile)}th`} />
+              <ListItem label="Percentile for Your Age/Sex" value={`${Math.round(acsmPercentile)}th`} />
+            </ListSection>
+          </View>
+
+          {/* Data Quality - Always Visible */}
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>Data Quality</Text>
+            <View style={styles.qualityContent}>
+              <Text style={styles.qualityText}>
+                {isRealData 
+                  ? "✅ This score is based on real VO₂ max data from your Apple Watch."
+                  : "⚠️ This score uses sample data as real VO₂ max measurements were not available."
+                }
+              </Text>
+              {!isRealData && (
+                <Text style={styles.qualityNote}>
+                  To get accurate fitness scores, ensure your Apple Watch has permission to access VO₂ max data and perform regular walking workouts.
+                </Text>
+              )}
+              <Text style={styles.qualityNote}>
+                Status: {statusInfo.message} ({validSamples30d} samples in 30d, {validSamples90d} samples in 90d)
+              </Text>
+            </View>
+          </View>
+
+          {/* Breakdown Toggle */}
+          <TouchableOpacity 
+            style={styles.breakdownToggle}
+            onPress={() => {
+              LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+              setShowBreakdown(!showBreakdown);
+            }}
+            activeOpacity={0.6}
+          >
+            <View style={[styles.breakdownChevron, showBreakdown && styles.breakdownChevronExpanded]} />
+          </TouchableOpacity>
+
+          {/* Collapsible Breakdown Section */}
+          {showBreakdown && (
+            <>
+              {/* Input Data */}
+              <View style={styles.section}>
+                <Text style={styles.sectionTitle}>Input Data</Text>
+                <ListSection>
+                  <ListItem label="VO₂ max" value={`${formatValue(vo2MaxSmoothed)} ml/kg/min`} />
+                  <ListItem label="ACSM Percentile" value={`${Math.round(acsmPercentile)}th`} />
               <ListItem label="30-day Samples" value={`${validSamples30d}`} />
               <ListItem label="90-day Samples" value={`${validSamples90d}`} />
               <ListItem label="Data Source" value={isRealData ? "✅ HealthKit" : "⚠️ Unknown"} />
@@ -350,27 +404,8 @@ const FitnessDetailsScreen: React.FC<FitnessDetailsScreenProps> = ({
               </Text>
             </View>
           </View>
-
-          {/* Data Quality Note */}
-          <View style={styles.section}>
-            <Text style={styles.sectionTitle}>Data Quality</Text>
-            <View style={styles.qualityContent}>
-              <Text style={styles.qualityText}>
-                {isRealData 
-                  ? "✅ This score is based on real VO₂ max data from your Apple Watch."
-                  : "⚠️ This score uses sample data as real VO₂ max measurements were not available."
-                }
-              </Text>
-              {!isRealData && (
-                <Text style={styles.qualityNote}>
-                  To get accurate fitness scores, ensure your Apple Watch has permission to access VO₂ max data and perform regular walking workouts.
-                </Text>
-              )}
-              <Text style={styles.qualityNote}>
-                Status: {statusInfo.message} ({validSamples30d} samples in 30d, {validSamples90d} samples in 90d)
-              </Text>
-            </View>
-          </View>
+            </>
+          )}
         </ScrollView>
       </View>
     </Modal>
@@ -629,6 +664,22 @@ const styles = StyleSheet.create({
     color: HEALTH_COLORS.text.secondary,
     textAlign: 'center',
     lineHeight: 20,
+  },
+  breakdownToggle: {
+    alignSelf: 'center',
+    paddingVertical: 16,
+    paddingHorizontal: 44,
+  },
+  breakdownChevron: {
+    width: 6,
+    height: 6,
+    borderRightWidth: 1.5,
+    borderBottomWidth: 1.5,
+    borderColor: '#2C2C2E',
+    transform: [{ rotate: '-45deg' }],
+  },
+  breakdownChevronExpanded: {
+    transform: [{ rotate: '45deg' }],
   },
 });
 
