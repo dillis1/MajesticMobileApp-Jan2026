@@ -4,6 +4,8 @@
  * dual baselines, wake-up handling, and explicit null windows (no forward-filling)
  */
 
+import { StressTimeSeriesHistoryService } from './StressTimeSeriesHistoryService';
+
 export type ActivityState = 'RESTING' | 'ACTIVE' | 'COOLDOWN';
 export type TimeOfDayBin = 'MORNING' | 'MIDDAY' | 'AFTERNOON' | 'EVENING' | 'NIGHT';
 export type StressBand = 'Restored' | 'Relaxed' | 'Engaged' | 'Stressed';
@@ -35,6 +37,10 @@ export interface StressV1_4Window {
     tC: number;
   };
   gatedReason?: GateReason;
+  // Accumulator for window averaging
+  scaledScores: number[];   // All S_scaled values (0-100) in this window
+  sampleCount: number;      // Number of samples
+  isComplete: boolean;      // True when window period has ended
 }
 
 export interface StressV1_4HistoricalDataPoint {
@@ -436,9 +442,13 @@ export class StressServiceV1_4 {
       isProvisional: false,
       stressScore: null,
       stressBand: null,
+      // Initialize accumulator fields
+      scaledScores: [],
+      sampleCount: 0,
+      isComplete: false,
     };
 
-    // If not eligible, return null window
+    // If not eligible, return null window (gated)
     if (!isEligible) {
       let gateReason: GateReason | undefined;
       if (!inputs.isAwake) {
@@ -456,7 +466,73 @@ export class StressServiceV1_4 {
         }
       }
 
-      window.gatedReason = gateReason;
+      // Check if window for this period already exists
+      const existingIndex = state.timeSeries.findIndex(
+        w => w.windowStart === window.windowStart
+      );
+      
+      if (existingIndex >= 0) {
+        // Already have a window for this period - don't duplicate
+        return {
+          result: { window: state.timeSeries[existingIndex] },
+          newState: state,
+        };
+      }
+      
+      // Find incomplete windows to complete
+      const incompleteWindows = state.timeSeries.filter(w => !w.isComplete && !w.gatedReason);
+      
+      // Mark any incomplete windows as complete and save them
+      const completedTimeSeries = state.timeSeries.map(w => {
+        if (w.isComplete || w.gatedReason) return w;
+        
+        const finalAvg = w.scaledScores?.length > 0
+          ? w.scaledScores.reduce((a, b) => a + b, 0) / w.scaledScores.length
+          : w.stressScore || 0;
+        
+        const completedWindow: StressV1_4Window = {
+          ...w,
+          isComplete: true,
+          stressScore: Math.round(finalAvg),
+          stressBand: this.getStressBand(Math.round(finalAvg)),
+        };
+        
+        // Save completed window to storage (fire-and-forget)
+        StressTimeSeriesHistoryService.saveWindow(completedWindow).catch(console.error);
+        
+        return completedWindow;
+      });
+      
+      // Update dailyStats for completed windows
+      let newDailyStats = state.dailyStats;
+      if (incompleteWindows.length > 0) {
+        let updatedRawValues = [...state.dailyStats.rawValues];
+        let updatedValidCount = state.dailyStats.validWindowCount;
+        
+        for (const w of incompleteWindows) {
+          if (w.scaledScores && w.scaledScores.length > 0 && w.raw?.S_raw) {
+            updatedRawValues.push(w.raw.S_raw);
+            updatedValidCount++;
+          }
+        }
+        
+        newDailyStats = {
+          rawValues: updatedRawValues,
+          validWindowCount: updatedValidCount,
+        };
+      }
+
+      // Add gated window (no accumulation, score stays null)
+      const gatedWindow: StressV1_4Window = {
+        ...window,
+        gatedReason,
+        scaledScores: [],
+        sampleCount: 0,
+        isComplete: true,  // Gated windows are immediately "complete"
+      };
+      
+      // Save gated window to storage
+      StressTimeSeriesHistoryService.saveWindow(gatedWindow).catch(console.error);
 
       // Update state without calculating stress
       const newState: StressV1_4State = {
@@ -465,11 +541,12 @@ export class StressServiceV1_4 {
         activityStateTimestamp: activityUpdate.newStateTimestamp,
         cooldownStartTime: activityUpdate.newCooldownStartTime,
         lastWakeTime,
-        timeSeries: [...state.timeSeries, window],
+        timeSeries: [...completedTimeSeries, gatedWindow],
+        dailyStats: newDailyStats,
       };
 
       return {
-        result: { window },
+        result: { window: gatedWindow },
         newState,
       };
     }
@@ -519,20 +596,92 @@ export class StressServiceV1_4 {
 
     // Check if baselines are ready
     if (combinedHR === null || combinedRMSSD === null) {
-      // Baselines not ready - return null window
-      window.gatedReason = 'insufficient_hr';
+      // Baselines not ready - treat as gated window
+      
+      // Check if window for this period already exists
+      const existingIndex = state.timeSeries.findIndex(
+        w => w.windowStart === window.windowStart
+      );
+      
+      if (existingIndex >= 0) {
+        // Already have a window for this period - don't duplicate
+        return {
+          result: { window: state.timeSeries[existingIndex] },
+          newState: {
+            ...state,
+            historicalData: updatedHistoricalData,
+          },
+        };
+      }
+      
+      // Find incomplete windows to complete
+      const incompleteWindows = state.timeSeries.filter(w => !w.isComplete && !w.gatedReason);
+      
+      // Mark any incomplete windows as complete and save them
+      const completedTimeSeries = state.timeSeries.map(w => {
+        if (w.isComplete || w.gatedReason) return w;
+        
+        const finalAvg = w.scaledScores?.length > 0
+          ? w.scaledScores.reduce((a, b) => a + b, 0) / w.scaledScores.length
+          : w.stressScore || 0;
+        
+        const completedWindow: StressV1_4Window = {
+          ...w,
+          isComplete: true,
+          stressScore: Math.round(finalAvg),
+          stressBand: this.getStressBand(Math.round(finalAvg)),
+        };
+        
+        // Save completed window to storage (fire-and-forget)
+        StressTimeSeriesHistoryService.saveWindow(completedWindow).catch(console.error);
+        
+        return completedWindow;
+      });
+      
+      // Update dailyStats for completed windows
+      let newDailyStats = state.dailyStats;
+      if (incompleteWindows.length > 0) {
+        let updatedRawValues = [...state.dailyStats.rawValues];
+        let updatedValidCount = state.dailyStats.validWindowCount;
+        
+        for (const w of incompleteWindows) {
+          if (w.scaledScores && w.scaledScores.length > 0 && w.raw?.S_raw) {
+            updatedRawValues.push(w.raw.S_raw);
+            updatedValidCount++;
+          }
+        }
+        
+        newDailyStats = {
+          rawValues: updatedRawValues,
+          validWindowCount: updatedValidCount,
+        };
+      }
+
+      // Add gated window for insufficient baseline
+      const gatedWindow: StressV1_4Window = {
+        ...window,
+        gatedReason: 'insufficient_hr',
+        scaledScores: [],
+        sampleCount: 0,
+        isComplete: true,
+      };
+      
+      // Save gated window to storage
+      StressTimeSeriesHistoryService.saveWindow(gatedWindow).catch(console.error);
+
       const newState: StressV1_4State = {
         ...state,
         activityState: activityUpdate.newState,
         activityStateTimestamp: activityUpdate.newStateTimestamp,
         cooldownStartTime: activityUpdate.newCooldownStartTime,
         lastWakeTime,
-        timeSeries: [...state.timeSeries, window],
+        timeSeries: [...completedTimeSeries, gatedWindow],
+        dailyStats: newDailyStats,
         // Still update historical data even if baselines aren't ready
         historicalData: updatedHistoricalData,
       };
       return {
-        result: { window },
+        result: { window: gatedWindow },
         newState,
       };
     }
@@ -642,30 +791,135 @@ export class StressServiceV1_4 {
       ),
     };
 
-    // Update daily stats
-    const newDailyStats = {
-      rawValues: [...state.dailyStats.rawValues, S_raw],
-      validWindowCount: state.dailyStats.validWindowCount + 1,
-    };
+    // Find existing window for this period (only valid windows, not gated)
+    const existingWindowIndex = state.timeSeries.findIndex(
+      w => w.windowStart === window.windowStart && !w.gatedReason
+    );
+
+    let newTimeSeries: StressV1_4Window[];
+    let newDailyStats = state.dailyStats;
+    let returnWindow: StressV1_4Window;
+
+    if (existingWindowIndex >= 0) {
+      // UPDATE existing window with new reading
+      const existingWindow = state.timeSeries[existingWindowIndex];
+      const newScaledScores = [...(existingWindow.scaledScores || []), S_scaled];
+      
+      // Calculate running average
+      const avgScore = newScaledScores.reduce((a, b) => a + b, 0) / newScaledScores.length;
+      
+      const updatedWindow: StressV1_4Window = {
+        ...existingWindow,
+        scaledScores: newScaledScores,
+        sampleCount: (existingWindow.sampleCount || 1) + 1,
+        stressScore: Math.round(avgScore),
+        stressBand: this.getStressBand(Math.round(avgScore)),
+        raw: { S_raw, h, v, tC },  // Keep latest raw values for debugging
+        isProvisional,
+      };
+      
+      newTimeSeries = state.timeSeries.map((w, i) => 
+        i === existingWindowIndex ? updatedWindow : w
+      );
+      
+      returnWindow = updatedWindow;
+      // DON'T update dailyStats during accumulation
+      
+    } else {
+      // First check if ANY window (including gated) exists for this period
+      const anyExistingIndex = state.timeSeries.findIndex(
+        w => w.windowStart === window.windowStart
+      );
+      
+      if (anyExistingIndex >= 0) {
+        // Window already exists (gated) - can't create valid window for same period
+        return {
+          result: { window: state.timeSeries[anyExistingIndex] },
+          newState: {
+            ...state,
+            historicalData: updatedHistoricalData,
+            baselines: updatedBaselines,
+          },
+        };
+      }
+      
+      // NEW window - first find and complete any incomplete windows
+      const incompleteWindows = state.timeSeries.filter(w => !w.isComplete && !w.gatedReason);
+      
+      newTimeSeries = state.timeSeries.map(w => {
+        if (w.isComplete || w.gatedReason) return w;
+        
+        // Finalize the previous window
+        const finalScores = w.scaledScores || [];
+        const finalAvg = finalScores.length > 0
+          ? finalScores.reduce((a, b) => a + b, 0) / finalScores.length
+          : w.stressScore || 0;
+        
+        const completedWindow: StressV1_4Window = {
+          ...w,
+          isComplete: true,
+          stressScore: Math.round(finalAvg),
+          stressBand: this.getStressBand(Math.round(finalAvg)),
+        };
+        
+        // Save completed window to storage (fire-and-forget)
+        StressTimeSeriesHistoryService.saveWindow(completedWindow).catch(console.error);
+        
+        return completedWindow;
+      });
+      
+      // Update dailyStats for each window that was just completed
+      if (incompleteWindows.length > 0) {
+        let updatedRawValues = [...state.dailyStats.rawValues];
+        let updatedValidCount = state.dailyStats.validWindowCount;
+        
+        for (const w of incompleteWindows) {
+          if (w.scaledScores && w.scaledScores.length > 0 && w.raw?.S_raw) {
+            updatedRawValues.push(w.raw.S_raw);
+            updatedValidCount++;
+          }
+        }
+        
+        newDailyStats = {
+          rawValues: updatedRawValues,
+          validWindowCount: updatedValidCount,
+        };
+      }
+      
+      // Create new window with first reading
+      const newWindow: StressV1_4Window = {
+        ...window,
+        scaledScores: [S_scaled],
+        sampleCount: 1,
+        isComplete: false,
+        stressScore: Math.round(S_scaled),
+        stressBand: this.getStressBand(Math.round(S_scaled)),
+        raw: { S_raw, h, v, tC },
+        isProvisional,
+      };
+      
+      newTimeSeries.push(newWindow);
+      returnWindow = newWindow;
+    }
 
     // Update state
     const newState: StressV1_4State = {
       ...state,
       baselines: updatedBaselines,
-      historicalData: updatedHistoricalData, // Already filtered and includes new point
+      historicalData: updatedHistoricalData,
       activityState: activityUpdate.newState,
       activityStateTimestamp: activityUpdate.newStateTimestamp,
       cooldownStartTime: activityUpdate.newCooldownStartTime,
       dailyStats: newDailyStats,
-      prevScore: S_smoothed,
+      prevScore: S_scaled,  // Track for other purposes
       lastWakeTime,
-      timeSeries: [...state.timeSeries, window],
+      timeSeries: newTimeSeries,
       status: newDailyStats.validWindowCount >= this.MIN_VALID_WINDOWS_FOR_FINAL ? 'active' : 'collecting',
     };
 
     return {
       result: {
-        window,
+        window: returnWindow,
         breakdown: {
           HR_ratio,
           h,

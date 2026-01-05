@@ -45,7 +45,7 @@ import { SymptomRadarService } from '../services/SymptomRadarService';
 import { SymptomRadarData } from '../types/symptomRadar';
 import { StressServiceV1_3, StressV1_3State } from '../services/StressServiceV1_3';
 import { StressServiceV1_4, StressV1_4State } from '../services/StressServiceV1_4';
-import { StressTimeSeriesHistoryService, getTodayDateString } from '../services/StressTimeSeriesHistoryService';
+import { getTodayDateString } from '../services/StressTimeSeriesHistoryService';
 import { usePhysicalEffort } from '../hooks/usePhysicalEffort';
 import PhysicalEffortDetailsScreen from './PhysicalEffortDetailsScreen';
 import PhysicalEffortCard from './PhysicalEffortCard';
@@ -356,11 +356,7 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
 
     const { result, newState } = StressServiceV1_4.calculateStressV1_4(inputs, stressV1_4State);
     setStressV1_4State(newState);
-
-    // Persist the new window to history (fire and forget)
-    if (result.window) {
-      StressTimeSeriesHistoryService.saveWindow(result.window).catch(console.error);
-    }
+    // Note: saveWindow is now handled inside StressServiceV1_4 when windows complete
   }, [stressData, stressV1_4State]);
 
   // Calculate Symptom Radar when stability data is available

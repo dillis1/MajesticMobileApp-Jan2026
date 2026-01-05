@@ -270,12 +270,14 @@ const StressScoreDetailsScreenV1_4: React.FC<StressScoreDetailsScreenV1_4Props> 
 
       if (isToday && v1_4State) {
         // For today, use in-memory timeSeries filtered by LOCAL date
+        // Only show complete windows (not currently accumulating)
         windows = v1_4State.timeSeries.filter(w => 
           getLocalDateString(w.windowStart) === todayStr &&
-          w.stressScore !== null
+          w.stressScore !== null &&
+          w.isComplete === true
         );
       } else {
-        // For past days, load from storage
+        // For past days, load from storage (all stored windows are complete)
         const storedWindows = await StressTimeSeriesHistoryService.getWindowsForDate(selectedDate);
         windows = storedWindows.filter(w => w.stressScore !== null);
       }
