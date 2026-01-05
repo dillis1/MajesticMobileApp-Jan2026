@@ -1,5 +1,10 @@
 import React, { useState, useEffect, useCallback, useRef, ReactNode } from 'react';
-import { ScrollView, StyleSheet, Modal, TouchableOpacity, Text, View, Animated, Alert } from 'react-native';
+import { ScrollView, StyleSheet, Modal, TouchableOpacity, Text, View, Animated, Alert, LayoutAnimation, Platform, UIManager } from 'react-native';
+
+// Enable LayoutAnimation on Android
+if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
+  UIManager.setLayoutAnimationEnabledExperimental(true);
+}
 import { useHealthDataConsolidated } from '../hooks/useHealthDataConsolidated';
 import { useTrainingLoad } from '../hooks/useTrainingLoad';
 import { useHealthStability } from '../hooks/useHealthStability';
@@ -197,6 +202,7 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
   const [symptomRadarData, setSymptomRadarData] = useState<SymptomRadarData | null>(null);
   const [showPhysicalEffortDetails, setShowPhysicalEffortDetails] = useState(false);
   const [showMajesticAgeDetailsV1_2, setShowMajesticAgeDetailsV1_2] = useState(false);
+  const [showAdvanced, setShowAdvanced] = useState(false);
   const scrollY = useRef(new Animated.Value(0)).current;
   const stressV1_3LastUpdateRef = useRef<number>(0);
   const stressV1_4LastUpdateRef = useRef<number>(0);
@@ -548,74 +554,93 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
               </View>
             ) : null}
           
-          {/* 9. Health Stability Monitor */}
-            {enhancedMetrics && (
-              <View style={styles.cardContainer}>
-                <StabilityScoreCard 
-                  stabilityScore={enhancedMetrics.stabilityScore || 0}
-                  stabilityBand={stabilityBand || 'Unknown'}
-                  isRealData={true}
-                  onPress={() => setShowStabilityDetails(true)}
-                />
-              </View>
-            )}
-          
-          {/* Strain */}
-            {shouldShowStrainCard ? (
-              <View style={styles.cardContainer}>
-                <StrainScoreCard 
-                  strainScore={metrics?.strain ?? 0}
-                />
-              </View>
-            ) : null}
-          
-          {/* Readiness (Original) - moved to bottom */}
-            {readinessComponents && (
-              <View style={styles.cardContainer}>
-                <ReadinessScoreCard 
-                  readinessComponents={readinessComponents}
-                  isRealData={isReadinessRealData}
-                  onPress={() => setShowReadinessDetails(true)}
-                />
-              </View>
-            )}
-          
-          {/* Stress (Original) - moved to bottom */}
-            {stressData && stressData.stressScore !== undefined && (
-              <View style={styles.cardContainer}>
-                <StressScoreCard 
-                  stressScore={stressData.stressScore}
-                  isRealData={stressData.isRealData}
-                  onPress={() => setShowStressDetails(true)}
-                />
-              </View>
-            )}
-          
-          {/* Stress v1.2 - moved to bottom */}
-            {stressData && stressData.stressScore !== undefined && (
-              <View style={styles.cardContainer}>
-                <StressCardV1_2 
-                  stressScore={stressV1_2Score}
-                  isRealData={stressData.isRealData}
-                  onPress={() => setShowStressDetailsV1_2(true)}
-                />
-              </View>
-            )}
-          
-          {/* Stress v1.3 - moved to bottom */}
-            {stressData && stressData.stressScore !== undefined && (
-              <View style={styles.cardContainer}>
-                <StressCardV1_3 
-                  stressScore={stressV1_3Score}
-                  isRealData={stressData.isRealData}
-                  onPress={() => setShowStressDetailsV1_3(true)}
-                />
-              </View>
-            )}
-          
-            <RefreshButton onPress={handleRefresh} />
+          {/* Advanced Section Toggle */}
+            <TouchableOpacity 
+              style={styles.advancedToggle}
+              onPress={() => {
+                LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+                setShowAdvanced(!showAdvanced);
+              }}
+              activeOpacity={0.6}
+            >
+              <Text style={[styles.advancedArrow, showAdvanced && styles.advancedArrowExpanded]}>
+                ▸
+              </Text>
+            </TouchableOpacity>
+
+          {/* Advanced Section (collapsed by default) */}
+          {showAdvanced && (
+            <>
+              {/* 9. Health Stability Monitor */}
+              {enhancedMetrics && (
+                <View style={styles.cardContainer}>
+                  <StabilityScoreCard 
+                    stabilityScore={enhancedMetrics.stabilityScore || 0}
+                    stabilityBand={stabilityBand || 'Unknown'}
+                    isRealData={true}
+                    onPress={() => setShowStabilityDetails(true)}
+                  />
+                </View>
+              )}
             
-            <HealthFooter onUploadPress={onUploadPress} />
+              {/* Strain */}
+              {shouldShowStrainCard ? (
+                <View style={styles.cardContainer}>
+                  <StrainScoreCard 
+                    strainScore={metrics?.strain ?? 0}
+                  />
+                </View>
+              ) : null}
+            
+              {/* Readiness (Original) - moved to bottom */}
+              {readinessComponents && (
+                <View style={styles.cardContainer}>
+                  <ReadinessScoreCard 
+                    readinessComponents={readinessComponents}
+                    isRealData={isReadinessRealData}
+                    onPress={() => setShowReadinessDetails(true)}
+                  />
+                </View>
+              )}
+            
+              {/* Stress (Original) - moved to bottom */}
+              {stressData && stressData.stressScore !== undefined && (
+                <View style={styles.cardContainer}>
+                  <StressScoreCard 
+                    stressScore={stressData.stressScore}
+                    isRealData={stressData.isRealData}
+                    onPress={() => setShowStressDetails(true)}
+                  />
+                </View>
+              )}
+            
+              {/* Stress v1.2 - moved to bottom */}
+              {stressData && stressData.stressScore !== undefined && (
+                <View style={styles.cardContainer}>
+                  <StressCardV1_2 
+                    stressScore={stressV1_2Score}
+                    isRealData={stressData.isRealData}
+                    onPress={() => setShowStressDetailsV1_2(true)}
+                  />
+                </View>
+              )}
+            
+              {/* Stress v1.3 - moved to bottom */}
+              {stressData && stressData.stressScore !== undefined && (
+                <View style={styles.cardContainer}>
+                  <StressCardV1_3 
+                    stressScore={stressV1_3Score}
+                    isRealData={stressData.isRealData}
+                    onPress={() => setShowStressDetailsV1_3(true)}
+                  />
+                </View>
+              )}
+            
+              <RefreshButton onPress={handleRefresh} />
+              
+              <HealthFooter onUploadPress={onUploadPress} />
+            </>
+          )}
           </View>
         </DebugRawTextGuard>
       </ScrollView>
@@ -754,6 +779,18 @@ const styles = StyleSheet.create({
   cardContainer: {
     paddingHorizontal: 20,
     paddingVertical: 8,
+  },
+  advancedToggle: {
+    alignSelf: 'center',
+    paddingVertical: 12,
+    paddingHorizontal: 44,
+  },
+  advancedArrow: {
+    fontSize: 16,
+    color: '#4A4A4A',
+  },
+  advancedArrowExpanded: {
+    transform: [{ rotate: '90deg' }],
   },
 });
 
