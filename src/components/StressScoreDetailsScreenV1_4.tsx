@@ -559,19 +559,16 @@ const StressScoreDetailsScreenV1_4: React.FC<StressScoreDetailsScreenV1_4Props> 
       <View style={styles.container}>
         {/* Header */}
         <View style={styles.header}>
-          <Text style={styles.title}>Stress Score Details v1.4</Text>
+          <Text style={styles.title}>Stress</Text>
           <Button title="Done" variant="secondary" onPress={onClose} />
         </View>
 
         <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
           {/* Current Score Display */}
           <View style={styles.scoreSection}>
-            <View style={styles.scoreContainer}>
-              <Text style={styles.scoreValue}>
-                {currentStressScore !== null ? Math.round(currentStressScore) : '--'}
-              </Text>
-              <Text style={styles.scoreUnit}>/100</Text>
-            </View>
+            <Text style={[styles.scoreValue, { marginBottom: 8 }]}>
+              {currentStressScore !== null ? Math.round(currentStressScore) : '--'}
+            </Text>
             {currentStressScore !== null && (
               <Text style={[styles.scoreStatus, { color: '#0A84FF' }]}>
                 {getStressStatus(currentStressScore)}
@@ -582,7 +579,6 @@ const StressScoreDetailsScreenV1_4: React.FC<StressScoreDetailsScreenV1_4Props> 
                 Provisional (within 2h of wake)
               </Text>
             )}
-            {getDataQualityBadge()}
           </View>
 
           {/* Interpretation Block */}
@@ -1075,7 +1071,7 @@ const styles = StyleSheet.create({
   scoreSection: {
     alignItems: 'center',
     paddingVertical: 32,
-    paddingHorizontal: 20,
+    paddingHorizontal: 16,
   },
   scoreContainer: {
     flexDirection: 'row',

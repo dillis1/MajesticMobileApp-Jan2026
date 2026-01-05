@@ -488,7 +488,7 @@ const BloodOxygenTimeline: React.FC<BloodOxygenTimelineProps> = ({
                 cx={point.x}
                 cy={point.y}
                 r={SPO2_DISPLAY.POINT_RADIUS}
-                fill={SLEEP_STAGE_COLORS.REM}
+                fill="#FFFFFF"
               />
             ))}
           </Svg>
@@ -510,6 +510,27 @@ const BloodOxygenTimeline: React.FC<BloodOxygenTimelineProps> = ({
   );
 };
 
+// Get SpO2 interpretation based on lowest reading
+const getSpo2Interpretation = (lowestPercent: number | null) => {
+  if (lowestPercent === null) return null;
+  if (lowestPercent >= 95) return {
+    label: '95-100% - Optimal',
+    body: 'Your blood oxygen stayed in a healthy range. Breathing during sleep appears well supported.',
+  };
+  if (lowestPercent >= 90) return {
+    label: '90-95% - Slightly reduced',
+    body: "Oxygen levels dipped mildly at times, which is common during sleep and usually isn't a concern on its own.",
+  };
+  if (lowestPercent >= 85) return {
+    label: '85-90% - Low',
+    body: "Oxygen levels dropped more than expected at points during the night. This can sometimes reflect temporary factors like sleep position or brief breathing disruptions. It's worth keeping an eye on this over time.",
+  };
+  return {
+    label: 'Below 85% - Very low',
+    body: 'Oxygen levels fell significantly during sleep. If this pattern shows up across multiple nights, it may be worth discussing with a healthcare professional.',
+  };
+};
+
 const SleepScoreDetailsScreen: React.FC<SleepScoreDetailsScreenProps> = ({
   sleepScoreComponents,
   visible,
@@ -521,6 +542,14 @@ const SleepScoreDetailsScreen: React.FC<SleepScoreDetailsScreenProps> = ({
   const [hrSamples, setHrSamples] = useState<Array<{timestamp: number; value: number}>>([]);
   const [spo2Samples, setSpo2Samples] = useState<Array<{timestamp: number; value: number}>>([]);
   const [chartsLoading, setChartsLoading] = useState(false);
+
+  // Calculate lowest SpO2 from samples (with format detection)
+  const lowestSpo2 = useMemo(() => {
+    if (spo2Samples.length === 0) return null;
+    const minValue = Math.min(...spo2Samples.map(s => s.value));
+    // Handle both decimal (0-1) and percentage (0-100) formats
+    return minValue > 1 ? Math.round(minValue) : Math.round(minValue * 100);
+  }, [spo2Samples]);
   const [sleepRhrMin, setSleepRhrMin] = useState<number | null>(null);
   const [sleepSdnn, setSleepSdnn] = useState<number | null>(null);
   const [interpretation, setInterpretation] = useState<SignalInterpretation | null>(null);
@@ -1344,8 +1373,24 @@ if (chartRange === 'all' && filteredHistory.length > CHART_DATA_RANGES.MONTHLY_A
 
           {/* Blood Oxygen Timeline */}
           {sleepDetailData.sleepStartDate && sleepDetailData.sleepEndDate && (
-            <View style={styles.stagesTimelineSection}>
-              <Text style={styles.timeAsleepTitle}>Blood Oxygen Saturation</Text>
+            <View style={styles.section}>
+              <Text style={styles.sectionTitle}>Blood Oxygen</Text>
+              <Text style={styles.spo2Subtext}>
+                Measures how much oxygen your blood carries during sleep.
+              </Text>
+              
+              {/* Show interpretation based on LOWEST reading */}
+              {(() => {
+                const interp = getSpo2Interpretation(lowestSpo2);
+                if (!interp) return null;
+                return (
+                  <View style={styles.spo2InterpretationBlock}>
+                    <Text style={styles.spo2InterpretationLabel}>{interp.label}</Text>
+                    <Text style={styles.spo2InterpretationBody}>{interp.body}</Text>
+                  </View>
+                );
+              })()}
+              
               <BloodOxygenTimeline
                 sleepStartMs={new Date(sleepDetailData.sleepStartDate).getTime()}
                 sleepEndMs={new Date(sleepDetailData.sleepEndDate).getTime()}
@@ -2441,9 +2486,7 @@ const styles = StyleSheet.create({
     textAlign: 'right',
   },
   methodologyContent: {
-    backgroundColor: HEALTH_COLORS.cardBackground,
-    padding: 16,
-    borderRadius: 12,
+    paddingVertical: 16,
   },
   methodologyText: {
     fontSize: 16,
@@ -2473,9 +2516,7 @@ const styles = StyleSheet.create({
     fontStyle: 'italic',
   },
   qualityContent: {
-    backgroundColor: HEALTH_COLORS.cardBackground,
-    padding: 16,
-    borderRadius: 12,
+    paddingVertical: 16,
   },
   qualityText: {
     fontSize: 16,
@@ -2608,6 +2649,26 @@ const styles = StyleSheet.create({
     color: SLEEP_SCORE_COLORS.WHITE,
     lineHeight: 20,
     opacity: 0.95,
+  },
+  spo2Subtext: {
+    fontSize: 14,
+    color: '#A1A1A1',
+    marginTop: 4,
+    marginBottom: 16,
+  },
+  spo2InterpretationBlock: {
+    marginBottom: 20,
+  },
+  spo2InterpretationLabel: {
+    fontSize: 15,
+    fontWeight: '600',
+    color: '#0A84FF',  // Accent blue - saturated element
+    marginBottom: 8,
+  },
+  spo2InterpretationBody: {
+    fontSize: 14,
+    color: '#A1A1A1',
+    lineHeight: 22,
   },
   breakdownToggle: {
     alignSelf: 'center',

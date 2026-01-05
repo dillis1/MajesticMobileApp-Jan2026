@@ -50,7 +50,7 @@ export const ListItemWithBar: React.FC<ListItemWithBarProps> = ({
   label,
   value,
   barFillPercent,
-  barColor = '#0A84FF',
+  barColor = '#FFFFFF',
 }) => {
   const clampedFill = Math.max(0, Math.min(100, barFillPercent));
   
@@ -126,7 +126,7 @@ const styles = StyleSheet.create({
   },
   barBackground: {
     height: 4,
-    backgroundColor: HEALTH_COLORS.circular.background,
+    backgroundColor: '#1A1A1C',
     borderRadius: 2,
     overflow: 'hidden',
   },

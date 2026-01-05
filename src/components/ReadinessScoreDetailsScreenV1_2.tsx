@@ -316,7 +316,7 @@ const ReadinessScoreDetailsScreenV1_2: React.FC<ReadinessScoreDetailsScreenV1_2P
             {/* Data line */}
             <Path
               d={pathD}
-              stroke="#30D158"
+              stroke="#0A84FF"
               strokeWidth={2}
               fill="none"
             />
@@ -328,7 +328,7 @@ const ReadinessScoreDetailsScreenV1_2: React.FC<ReadinessScoreDetailsScreenV1_2P
                 cx={p.x}
                 cy={p.y}
                 r={selectedPoint?.index === i ? 5 : 3}
-                fill="#30D158"
+                fill="#0A84FF"
               />
             ))}
 
@@ -339,7 +339,7 @@ const ReadinessScoreDetailsScreenV1_2: React.FC<ReadinessScoreDetailsScreenV1_2P
                 cy={selectedPoint.y}
                 r={8}
                 fill="transparent"
-                stroke="#30D158"
+                stroke="#0A84FF"
                 strokeWidth={2}
                 opacity={0.5}
               />
@@ -771,34 +771,20 @@ const ReadinessScoreDetailsScreenV1_2: React.FC<ReadinessScoreDetailsScreenV1_2P
       <View style={styles.container}>
         {/* Header */}
         <View style={styles.header}>
-          <Text style={styles.title}>Readiness Score Details V1.3</Text>
+          <Text style={styles.title}>Readiness</Text>
           <Button title="Done" variant="secondary" onPress={onClose} />
         </View>
 
         <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
           {/* Current Score Display */}
           <View style={styles.scoreSection}>
-            <View style={styles.scoreContainer}>
-              <Text style={styles.scoreValue}>{calculation.final}</Text>
-              <Text style={styles.scoreUnit}>/100</Text>
-            </View>
+            <Text style={[styles.scoreValue, { marginBottom: 8 }]}>{calculation.final}</Text>
             <Text style={[styles.scoreStatus, { color: '#0A84FF' }]}>
               {getReadinessStatus(calculation.final)}
             </Text>
-            <Text style={[styles.scoreDescription, { color: '#0A84FF' }]}>
+            <Text style={[styles.scoreDescription, { color: '#A1A1A1' }]}>
               {getReadinessDescription(calculation.final)}
             </Text>
-            {readinessData && (
-              isRealData ? (
-                <View style={styles.realDataBadge}>
-                  <Text style={styles.realDataText}>REAL DATA</Text>
-                </View>
-              ) : (
-                <View style={styles.sampleDataBadge}>
-                  <Text style={styles.sampleDataText}>SAMPLE DATA</Text>
-                </View>
-              )
-            )}
           </View>
 
           {/* Interpretation Block */}
@@ -1570,7 +1556,7 @@ const styles = StyleSheet.create({
     backgroundColor: HEALTH_COLORS.cardBorder,
   },
   rangeButtonActive: {
-    backgroundColor: '#30D158',
+    backgroundColor: '#0A84FF',
   },
   rangeButtonText: {
     fontSize: 12,
@@ -1578,7 +1564,7 @@ const styles = StyleSheet.create({
     color: HEALTH_COLORS.text.secondary,
   },
   rangeButtonTextActive: {
-    color: '#000000',
+    color: '#FFFFFF',
   },
   rangeMicrocopy: {
     fontSize: 11,

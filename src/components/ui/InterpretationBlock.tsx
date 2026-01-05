@@ -54,11 +54,11 @@ const InterpretationBlock: React.FC<InterpretationBlockProps> = memo(({
 
 const styles = StyleSheet.create({
   container: {
-    backgroundColor: '#2C2C2E', // --bg-surface
-    borderRadius: 12,
-    marginHorizontal: 16,
-    marginVertical: 12,
-    padding: 16,
+    // Full-width, no frame - typography-driven hierarchy
+    // Tighter to score above, more space before next section
+    paddingTop: 8,
+    paddingBottom: 24,
+    paddingHorizontal: 16,
   },
   containerMuted: {
     backgroundColor: '#1C1C1E', // --bg-primary (slightly darker)
