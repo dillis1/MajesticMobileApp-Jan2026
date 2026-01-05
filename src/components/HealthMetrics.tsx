@@ -563,9 +563,7 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
               }}
               activeOpacity={0.6}
             >
-              <Text style={[styles.advancedArrow, showAdvanced && styles.advancedArrowExpanded]}>
-                ▸
-              </Text>
+              <View style={[styles.advancedChevron, showAdvanced && styles.advancedChevronExpanded]} />
             </TouchableOpacity>
 
           {/* Advanced Section (collapsed by default) */}
@@ -782,15 +780,19 @@ const styles = StyleSheet.create({
   },
   advancedToggle: {
     alignSelf: 'center',
-    paddingVertical: 12,
+    paddingVertical: 16,
     paddingHorizontal: 44,
   },
-  advancedArrow: {
-    fontSize: 16,
-    color: '#4A4A4A',
+  advancedChevron: {
+    width: 10,
+    height: 10,
+    borderRightWidth: 2,
+    borderBottomWidth: 2,
+    borderColor: '#4A4A4A',
+    transform: [{ rotate: '-45deg' }],
   },
-  advancedArrowExpanded: {
-    transform: [{ rotate: '90deg' }],
+  advancedChevronExpanded: {
+    transform: [{ rotate: '45deg' }],
   },
 });
 
