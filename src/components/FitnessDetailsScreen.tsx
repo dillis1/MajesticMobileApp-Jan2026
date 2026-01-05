@@ -70,21 +70,15 @@ const ScoreHeader: React.FC<ScoreHeaderProps> = ({
 
   return (
     <View style={styles.scoreSection}>
-      <View style={styles.scoreContainer}>
-        <Text style={styles.scoreValue}>{fitnessScore.toFixed(1)}</Text>
-        <Text style={styles.scoreUnit}>/100</Text>
-      </View>
+      <Text style={[styles.scoreValue, { marginBottom: 8 }]}>
+        {Math.round(fitnessScore)}
+      </Text>
       <Text style={[styles.scoreStatus, { color: '#0A84FF' }]}>
         {fitnessBand}
       </Text>
-      <Text style={[styles.statusMessage, { color: statusInfo.color }]}>
+      <Text style={[styles.statusMessage, { color: '#A1A1A1' }]}>
         {statusInfo.message}
       </Text>
-      <View style={isRealData ? styles.realDataBadge : styles.sampleDataBadge}>
-        <Text style={isRealData ? styles.realDataText : styles.sampleDataText}>
-          {isRealData ? 'REAL DATA' : 'SAMPLE DATA'}
-        </Text>
-      </View>
     </View>
   );
 };
@@ -169,7 +163,7 @@ const FitnessDetailsScreen: React.FC<FitnessDetailsScreenProps> = ({
             <TouchableOpacity onPress={onClose} style={styles.closeButton}>
               <Text style={styles.closeButtonText}>✕</Text>
             </TouchableOpacity>
-            <Text style={styles.title}>Fitness Score Details</Text>
+            <Text style={styles.title}>Fitness</Text>
             <View style={styles.placeholder} />
           </View>
 
@@ -220,7 +214,7 @@ const FitnessDetailsScreen: React.FC<FitnessDetailsScreenProps> = ({
           <TouchableOpacity onPress={onClose} style={styles.closeButton}>
             <Text style={styles.closeButtonText}>✕</Text>
           </TouchableOpacity>
-          <Text style={styles.title}>Fitness Score Details</Text>
+          <Text style={styles.title}>Fitness</Text>
           <View style={styles.placeholder} />
         </View>
 
@@ -453,7 +447,7 @@ const styles = StyleSheet.create({
   scoreSection: {
     alignItems: 'center',
     paddingVertical: 32,
-    paddingHorizontal: 20,
+    paddingHorizontal: 16,
   },
   scoreContainer: {
     flexDirection: 'row',
