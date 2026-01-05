@@ -167,13 +167,13 @@ const styles = StyleSheet.create({
   },
   header: {
     marginBottom: 16,
+    width: '100%',
   },
   title: {
     fontSize: 13,
     fontWeight: '600',
     color: HEALTH_COLORS.text.secondary,
     letterSpacing: 1,
-    textAlign: 'center',
   },
   scoreRingContainer: {
     width: 180,
@@ -198,7 +198,7 @@ const styles = StyleSheet.create({
     lineHeight: 56,
   },
   statusChip: {
-    backgroundColor: 'rgba(10, 132, 255, 0.18)',
+    backgroundColor: '#0A84FF',
     borderRadius: 100,
     paddingHorizontal: 16,
     paddingVertical: 6,

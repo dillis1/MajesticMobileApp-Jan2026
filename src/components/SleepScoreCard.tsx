@@ -466,7 +466,7 @@ const styles = StyleSheet.create({
     marginBottom: 4,
   },
   statusChip: {
-    backgroundColor: 'rgba(10, 132, 255, 0.18)',
+    backgroundColor: '#0A84FF',
     borderRadius: 100,
     paddingHorizontal: 12,
     paddingVertical: 4,
