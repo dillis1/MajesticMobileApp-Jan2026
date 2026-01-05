@@ -8,7 +8,15 @@ import {
   Modal,
   Dimensions,
   Pressable,
+  LayoutAnimation,
+  Platform,
+  UIManager,
 } from 'react-native';
+
+// Enable LayoutAnimation on Android
+if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
+  UIManager.setLayoutAnimationEnabledExperimental(true);
+}
 import Svg, { Circle, Line, Path, Text as SvgText, Rect } from 'react-native-svg';
 import { HEALTH_COLORS } from '../constants/healthConstants';
 import Button from './ui/Button';
@@ -55,6 +63,7 @@ const StressScoreDetailsScreenV1_4: React.FC<StressScoreDetailsScreenV1_4Props> 
     score: number;
     time: string;
   } | null>(null);
+  const [showBreakdown, setShowBreakdown] = useState(false);
   
   // Use prop state if provided, otherwise use local state
   const v1_4State = propV1_4State ?? localV1_4State;
@@ -626,11 +635,44 @@ const StressScoreDetailsScreenV1_4: React.FC<StressScoreDetailsScreenV1_4Props> 
             )}
           </View>
 
-          {/* Input Data */}
+          {/* Data Quality */}
           <View style={styles.section}>
-            <Text style={styles.sectionTitle}>Input Data</Text>
-            <ListSection>
-              <ListItem label="Heart Rate" value={`${heartRate} bpm`} />
+            <Text style={styles.sectionTitle}>Data Quality</Text>
+            <View style={styles.qualityContent}>
+              <Text style={styles.qualityText}>
+                {isRealData 
+                  ? "✅ This score is based on real physiological data from your device."
+                  : "⚠️ This score uses sample data as real measurements were not available."
+                }
+              </Text>
+              {!isRealData && (
+                <Text style={styles.qualityNote}>
+                  To get accurate stress scores, ensure your device has permission to access heart rate, HRV, and other health metrics.
+                </Text>
+              )}
+            </View>
+          </View>
+
+          {/* Breakdown Toggle */}
+          <TouchableOpacity 
+            style={styles.breakdownToggle}
+            onPress={() => {
+              LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+              setShowBreakdown(!showBreakdown);
+            }}
+            activeOpacity={0.6}
+          >
+            <View style={[styles.breakdownChevron, showBreakdown && styles.breakdownChevronExpanded]} />
+          </TouchableOpacity>
+
+          {/* Collapsible Breakdown Section */}
+          {showBreakdown && (
+            <>
+              {/* Input Data */}
+              <View style={styles.section}>
+                <Text style={styles.sectionTitle}>Input Data</Text>
+                <ListSection>
+                  <ListItem label="Heart Rate" value={`${heartRate} bpm`} />
               <ListItem label="HRV" value={`${formatValue(hrv)} ms`} />
               <ListItem label="Temperature" value={`${formatValue(temperature, 1)}°C`} />
               <ListItem label="Steps" value={`${steps.toLocaleString()}`} />
@@ -984,24 +1026,8 @@ const StressScoreDetailsScreenV1_4: React.FC<StressScoreDetailsScreenV1_4Props> 
               </Text>
             </View>
           </View>
-
-          {/* Data Quality Note */}
-          <View style={styles.section}>
-            <Text style={styles.sectionTitle}>Data Quality</Text>
-            <View style={styles.qualityContent}>
-              <Text style={styles.qualityText}>
-                {isRealData 
-                  ? "✅ This score is based on real physiological data from your device."
-                  : "⚠️ This score uses sample data as real measurements were not available."
-                }
-              </Text>
-              {!isRealData && (
-                <Text style={styles.qualityNote}>
-                  To get accurate stress scores, ensure your device has permission to access heart rate, HRV, and other health metrics.
-                </Text>
-              )}
-            </View>
-          </View>
+            </>
+          )}
         </ScrollView>
       </View>
     </Modal>
@@ -1346,6 +1372,22 @@ const styles = StyleSheet.create({
     color: HEALTH_COLORS.text.muted,
     textAlign: 'center',
     marginTop: 8,
+  },
+  breakdownToggle: {
+    alignSelf: 'center',
+    paddingVertical: 16,
+    paddingHorizontal: 44,
+  },
+  breakdownChevron: {
+    width: 6,
+    height: 6,
+    borderRightWidth: 1.5,
+    borderBottomWidth: 1.5,
+    borderColor: '#2C2C2E',
+    transform: [{ rotate: '-45deg' }],
+  },
+  breakdownChevronExpanded: {
+    transform: [{ rotate: '45deg' }],
   },
 });
 
