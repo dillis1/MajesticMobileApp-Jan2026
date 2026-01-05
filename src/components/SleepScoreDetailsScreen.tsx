@@ -8,7 +8,15 @@ import {
   Modal,
   Dimensions,
   Pressable,
+  LayoutAnimation,
+  Platform,
+  UIManager,
 } from 'react-native';
+
+// Enable LayoutAnimation on Android
+if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
+  UIManager.setLayoutAnimationEnabledExperimental(true);
+}
 import Svg, { Rect, Line, Circle, Path, Text as SvgText } from 'react-native-svg';
 import { SleepScoreHistoryService, SleepScoreHistoryEntry } from '../services/SleepScoreHistoryService';
 import { HEALTH_COLORS } from '../constants/healthConstants';
@@ -521,6 +529,7 @@ const SleepScoreDetailsScreen: React.FC<SleepScoreDetailsScreenProps> = ({
   const [sleepHistory, setSleepHistory] = useState<SleepScoreHistoryEntry[]>([]);
   const [chartRange, setChartRange] = useState<ChartRange>('all');
   const [selectedPoint, setSelectedPoint] = useState<SelectedPoint | null>(null);
+  const [showBreakdown, setShowBreakdown] = useState(false);
 
   const { final: sleepScore } = sleepScoreComponents;
   console.log('Sleep Metrics >>>', sleepMetrics);
@@ -1407,9 +1416,57 @@ if (chartRange === 'all' && filteredHistory.length > CHART_DATA_RANGES.MONTHLY_A
             )}
           </View>
 
-          {/* Calculation Breakdown */}
+          {/* Data Quality */}
           <View style={styles.section}>
-            <Text style={styles.sectionTitle}>Calculation Breakdown</Text>
+            <Text style={styles.sectionTitle}>Data Quality</Text>
+            <View style={styles.qualityContent}>
+              {sourceInfo.hasHealthKitEntries ? (
+                <>
+                  {sourceInfo.detectionMessage && (
+                    <Text style={styles.qualityText}>
+                      ✅ {sourceInfo.detectionMessage}
+                    </Text>
+                  )}
+                  <Text style={styles.qualityNote}>
+                    We ingest the nightly sleep session (duration, stages, awakenings, timing) directly from HealthKit.
+                    {sourceInfo.hasDetailedStages ? (
+                      ' Your device provides detailed sleep stage data.'
+                    ) : (
+                      ' Some advanced metrics such as RHR baselines or SpO₂ penalties may still fall back to defaults if your device does not provide them.'
+                    )}
+                  </Text>
+                </>
+              ) : (
+                <>
+                  <Text style={styles.qualityText}>
+                    ⚠️ No recent Health app sleep session was found.
+                  </Text>
+                  <Text style={styles.qualityNote}>
+                    We ingest the nightly sleep session (duration, stages, awakenings, timing) directly from HealthKit.
+                  </Text>
+                </>
+              )}
+            </View>
+          </View>
+
+          {/* Breakdown Toggle */}
+          <TouchableOpacity 
+            style={styles.breakdownToggle}
+            onPress={() => {
+              LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+              setShowBreakdown(!showBreakdown);
+            }}
+            activeOpacity={0.6}
+          >
+            <View style={[styles.breakdownChevron, showBreakdown && styles.breakdownChevronExpanded]} />
+          </TouchableOpacity>
+
+          {/* Collapsible Breakdown Section */}
+          {showBreakdown && (
+            <>
+              {/* Calculation Breakdown */}
+              <View style={styles.section}>
+                <Text style={styles.sectionTitle}>Calculation Breakdown</Text>
             
             {/* Duration Component */}
             <View style={styles.calculationItem}>
@@ -1570,39 +1627,8 @@ if (chartRange === 'all' && filteredHistory.length > CHART_DATA_RANGES.MONTHLY_A
               </Text>
             </View>
           </View>
-
-          {/* Data Quality Note */}
-          <View style={styles.section}>
-            <Text style={styles.sectionTitle}>Data Quality</Text>
-            <View style={styles.qualityContent}>
-              {sourceInfo.hasHealthKitEntries ? (
-                <>
-                  {sourceInfo.detectionMessage && (
-                    <Text style={styles.qualityText}>
-                      ✅ {sourceInfo.detectionMessage}
-                    </Text>
-                  )}
-                  <Text style={styles.qualityNote}>
-                    We ingest the nightly sleep session (duration, stages, awakenings, timing) directly from HealthKit.
-                    {sourceInfo.hasDetailedStages ? (
-                      ' Your device provides detailed sleep stage data.'
-                    ) : (
-                      ' Some advanced metrics such as RHR baselines or SpO₂ penalties may still fall back to defaults if your device does not provide them.'
-                    )}
-                  </Text>
-                </>
-              ) : (
-                <>
-                  <Text style={styles.qualityText}>
-                    ⚠️ No recent Health app sleep session was found.
-                  </Text>
-                  <Text style={styles.qualityNote}>
-                    We ingest the nightly sleep session (duration, stages, awakenings, timing) directly from HealthKit.
-                  </Text>
-                </>
-              )}
-            </View>
-          </View>
+            </>
+          )}
         </ScrollView>
       </View>
     </Modal>
@@ -2582,6 +2608,22 @@ const styles = StyleSheet.create({
     color: SLEEP_SCORE_COLORS.WHITE,
     lineHeight: 20,
     opacity: 0.95,
+  },
+  breakdownToggle: {
+    alignSelf: 'center',
+    paddingVertical: 16,
+    paddingHorizontal: 44,
+  },
+  breakdownChevron: {
+    width: 6,
+    height: 6,
+    borderRightWidth: 1.5,
+    borderBottomWidth: 1.5,
+    borderColor: '#2C2C2E',
+    transform: [{ rotate: '-45deg' }],
+  },
+  breakdownChevronExpanded: {
+    transform: [{ rotate: '45deg' }],
   },
 });
 
