@@ -71,15 +71,15 @@ function getReadinessBucket(score: number): number {
 }
 
 const READINESS_TEMPLATES: Record<number, { headline: string; guidance: string }> = {
-  1: { headline: 'Full recovery needed', guidance: 'Rest and hydrate — your body needs a break.' },
-  2: { headline: 'Take it very easy', guidance: 'Skip intense training today.' },
-  3: { headline: 'Go easy today', guidance: 'Focus on light movement only.' },
-  4: { headline: 'Pace yourself', guidance: 'Listen to your body and recover.' },
-  5: { headline: 'Building back up', guidance: 'Moderate effort OK — stay mindful.' },
-  6: { headline: "You're balanced", guidance: 'Listen to your body.' },
-  7: { headline: 'Good to go', guidance: 'Maintain your routine.' },
-  8: { headline: 'Prime condition', guidance: 'Push a bit today if you want.' },
-  9: { headline: 'Peak zone', guidance: 'Go crush your goals.' },
+  1: { headline: 'Full recovery needed', guidance: 'Rest and hydrate. Your body needs a break. Gentle care goes a long way.' },
+  2: { headline: 'Take it very easy', guidance: 'Give yourself permission to take it easy. Recovery is part of getting stronger.' },
+  3: { headline: 'Go easy today', guidance: 'Light movement is perfect today. Your body will thank you for being kind to it.' },
+  4: { headline: 'Pace yourself', guidance: 'Trust what your body is telling you. A gentle day now sets you up for better days ahead.' },
+  5: { headline: 'Building back up', guidance: "You're building back — that's progress. Stay tuned in to how you feel." },
+  6: { headline: "You're balanced", guidance: "You're in a good place. Follow your instincts and enjoy your day." },
+  7: { headline: 'Good to go', guidance: "You're doing great — keep up the good work!" },
+  8: { headline: 'Prime condition', guidance: "Your body is ready for a challenge if you're feeling it. Go for it!" },
+  9: { headline: 'Peak zone', guidance: "You're at your best — make it count and enjoy the feeling!" },
 };
 
 function clamp(x: number, min: number, max: number): number {
@@ -245,7 +245,7 @@ export async function getReadinessInterpretation(
       primaryDriver: DRIVER_FALLBACKS.readiness,
       headline: 'Readiness',
       body: 'Unable to generate interpretation.',
-      guidance: 'Please try again later.',
+      guidance: "We're working on this. Please check back soon.",
     };
   }
 }
@@ -275,10 +275,10 @@ function getSleepBucket(score: number): SleepBucketKey {
 }
 
 const SLEEP_TEMPLATES: Record<SleepBucketKey, { headline: string; guidance: string }> = {
-  poor: { headline: 'Sleep needs attention', guidance: 'Prioritize rest tonight.' },
-  fair: { headline: 'Room for improvement', guidance: 'Small adjustments can help.' },
-  good: { headline: 'Solid sleep', guidance: 'Keep up your sleep habits.' },
-  excellent: { headline: 'Excellent sleep', guidance: 'Great recovery — well done.' },
+  poor: { headline: 'Sleep needs attention', guidance: 'Tonight, give yourself the gift of early rest. You deserve it.' },
+  fair: { headline: 'Room for improvement', guidance: "Small tweaks can make a big difference. You're on the right track." },
+  good: { headline: 'Solid sleep', guidance: 'Your sleep routine is working — keep it up!' },
+  excellent: { headline: 'Excellent sleep', guidance: 'Beautifully done. Your body recovered wonderfully.' },
 };
 
 // Sleep component weights from formula (sum to 1.125, but approximation works for driver ranking)
@@ -460,10 +460,10 @@ interface StressInterpretationInput {
 }
 
 const STRESS_TEMPLATES: Record<string, { headline: string; guidance: string }> = {
-  Restored: { headline: 'Fully restored', guidance: 'Your nervous system is well-recovered.' },
-  Relaxed: { headline: 'Relaxed state', guidance: 'Stress levels are manageable.' },
-  Engaged: { headline: 'Engaged / Active', guidance: 'Some stress detected — normal for active periods.' },
-  Stressed: { headline: 'Elevated stress', guidance: 'Stress is high. Consider recovery breaks.' },
+  Restored: { headline: 'Fully restored', guidance: 'Your nervous system is thriving. Enjoy this calm.' },
+  Relaxed: { headline: 'Relaxed state', guidance: "You're handling things well. Keep doing what you're doing." },
+  Engaged: { headline: 'Engaged / Active', guidance: "A little stress is natural when you're engaged in life. You're doing fine." },
+  Stressed: { headline: 'Elevated stress', guidance: 'Your body could use some extra care right now. Even small breaks can help.' },
 };
 
 function getStressDriver(rawBreakdown?: { h: number; v: number; tC: number }): { driver: string; driverType: 'hrv' | 'hr' | 'temp' | 'unknown' } {
@@ -518,7 +518,7 @@ export async function getStressInterpretation(
       primaryDriver: DRIVER_FALLBACKS.stress,
       headline: 'Collecting data',
       body: 'We need more data to calculate your stress levels.',
-      guidance: 'Wear your device consistently for accurate readings.',
+      guidance: "Keep wearing your device — we're learning your patterns to support you better.",
     };
   }
   
@@ -588,11 +588,11 @@ interface PhysicalEffortInterpretationInput {
 }
 
 const EFFORT_TEMPLATES: Record<string, { headline: string; guidance: string }> = {
-  low: { headline: 'Light day', guidance: 'Your body is getting a rest day.' },
-  light: { headline: 'Below your usual effort', guidance: 'Lighter than your usual output.' },
-  moderate: { headline: 'Right on track', guidance: 'Consistent with your baseline.' },
-  high: { headline: 'High effort day', guidance: 'You pushed harder than usual today.' },
-  very_high: { headline: 'Very high effort', guidance: 'Big effort — ensure adequate recovery.' },
+  low: { headline: 'Light day', guidance: 'Rest days are essential. Your body is recharging.' },
+  light: { headline: 'Below your usual effort', guidance: 'A lighter day is perfectly fine. Balance is key.' },
+  moderate: { headline: 'Right on track', guidance: "You're right in your sweet spot. Nice work!" },
+  high: { headline: 'High effort day', guidance: 'You challenged yourself today — that takes effort. Well done.' },
+  very_high: { headline: 'Very high effort', guidance: 'Impressive effort! Make sure to give your body the recovery it deserves.' },
 };
 
 function getPhysicalEffortDriver(pct: number): string {
@@ -618,7 +618,7 @@ export async function getPhysicalEffortInterpretation(
       primaryDriver: DRIVER_FALLBACKS.physicalEffort,
       headline: 'Building baseline',
       body: 'We need more data to establish your activity baseline.',
-      guidance: 'Keep moving — your baseline will be ready soon.',
+      guidance: "Keep moving and exploring — we're building your personalized baseline.",
     };
   }
   
@@ -688,10 +688,10 @@ function getTrainingLoadBucket(ratio: number): TrainingLoadBucketKey {
 }
 
 const TRAINING_LOAD_TEMPLATES: Record<TrainingLoadBucketKey, { headline: string; guidance: string }> = {
-  under: { headline: 'Training load is low', guidance: 'Consider increasing activity to maintain fitness.' },
-  optimal: { headline: 'Training load is balanced', guidance: 'Maintain current approach.' },
-  overreaching: { headline: 'Training load is elevated', guidance: 'Monitor recovery closely.' },
-  extreme: { headline: 'Training load is very high', guidance: 'Reduce intensity and focus on recovery.' },
+  under: { headline: 'Training load is low', guidance: "When you're ready, a bit more activity can help maintain your progress." },
+  optimal: { headline: 'Training load is balanced', guidance: "You've found a great rhythm. Keep it up!" },
+  overreaching: { headline: 'Training load is elevated', guidance: "You're pushing hard — just keep an eye on how you're recovering." },
+  extreme: { headline: 'Training load is very high', guidance: 'Your body has been working hard. Give it some extra rest and care.' },
 };
 
 function getTrainingLoadDriver(loadRatio: number, acuteLoad: number, chronicLoad: number): string {
@@ -754,9 +754,9 @@ interface StabilityInterpretationInput {
 }
 
 const STABILITY_TEMPLATES: Record<string, { headline: string; guidance: string }> = {
-  Stable: { headline: 'Your signals are steady', guidance: 'Keep routines consistent.' },
-  Watchlist: { headline: 'Some variability detected', guidance: 'Focus on sleep timing and recovery.' },
-  Variable: { headline: 'Signals are more variable', guidance: 'Your patterns have been inconsistent. Prioritize routine.' },
+  Stable: { headline: 'Your signals are steady', guidance: 'Your consistency is paying off. Keep doing what works for you.' },
+  Watchlist: { headline: 'Some variability detected', guidance: "A little extra attention to sleep timing can help. You've got this." },
+  Variable: { headline: 'Signals are more variable', guidance: 'Life gets unpredictable sometimes. When you can, gentle routines help.' },
 };
 
 const STABILITY_DRIVER_TEXT: Record<string, string> = {
@@ -804,7 +804,7 @@ export async function getStabilityInterpretation(
       primaryDriver: DRIVER_FALLBACKS.stability,
       headline: 'Collecting data',
       body: 'We need at least 21 nights of data to calculate your stability.',
-      guidance: 'Keep wearing your device consistently.',
+      guidance: "Keep wearing your device — we're learning what's normal for you.",
     };
   }
   
@@ -860,9 +860,9 @@ interface SymptomRadarInterpretationInput {
 }
 
 const RADAR_TEMPLATES: Record<string, { headline: string; guidance: string }> = {
-  no_signs: { headline: 'No unusual signs', guidance: 'Your vital signs look normal.' },
-  minor_signs: { headline: 'Some strain detected', guidance: 'Monitor how you feel over the next few days.' },
-  major_signs: { headline: 'Significant strain', guidance: 'Consider taking it easy and monitoring symptoms.' },
+  no_signs: { headline: 'No unusual signs', guidance: 'Everything looks good. Keep taking care of yourself!' },
+  minor_signs: { headline: 'Some strain detected', guidance: "Keep an eye on how you're feeling over the next few days, and be gentle with yourself in the meantime." },
+  major_signs: { headline: 'Significant strain', guidance: 'Be extra gentle with yourself right now. Rest and care go a long way.' },
 };
 
 const RADAR_DRIVER_TEXT: Record<string, string> = {
@@ -902,7 +902,7 @@ export async function getSymptomRadarInterpretation(
       primaryDriver: DRIVER_FALLBACKS.symptomRadar,
       headline: 'Collecting data',
       body: 'We need at least 8 nights of data for your symptom radar.',
-      guidance: 'Keep wearing your device consistently.',
+      guidance: "Keep wearing your device — we're building your health picture.",
     };
   }
   
@@ -963,10 +963,10 @@ interface FitnessInterpretationInput {
 }
 
 const FITNESS_TEMPLATES: Record<string, { headline: string; guidance: string }> = {
-  Low: { headline: 'Fitness needs attention', guidance: 'Building aerobic base will help.' },
-  Fair: { headline: 'Building fitness', guidance: 'Keep consistent — progress takes time.' },
-  Good: { headline: 'Good fitness level', guidance: "You're doing well — stay active." },
-  Excellent: { headline: 'Excellent fitness', guidance: 'Great work — maintain your routine.' },
+  Low: { headline: 'Fitness needs attention', guidance: 'Every step forward counts. Building fitness is a journey, not a race.' },
+  Fair: { headline: 'Building fitness', guidance: "You're making progress. Consistency is the secret — keep going!" },
+  Good: { headline: 'Good fitness level', guidance: "You're doing wonderfully. Keep enjoying movement!" },
+  Excellent: { headline: 'Excellent fitness', guidance: 'Amazing work! Your dedication shows. Keep it up!' },
 };
 
 export async function getFitnessInterpretation(
@@ -984,7 +984,7 @@ export async function getFitnessInterpretation(
       primaryDriver: DRIVER_FALLBACKS.fitness,
       headline: 'Collecting data',
       body: 'We need more workout data to estimate your VO2max.',
-      guidance: 'Complete some outdoor walks or runs with GPS.',
+      guidance: "Try some outdoor walks or runs — we'll use that to understand your fitness better.",
     };
   }
   
@@ -1045,23 +1045,23 @@ interface MajesticAgeInterpretationInput {
 const MAJESTIC_AGE_TEMPLATES: Record<string, { headline: string; guidance: string }> = {
   Reversing: { 
     headline: 'Reversing Aging', 
-    guidance: 'Excellent trajectory — your recent behaviors are actively reducing biological age.' 
+    guidance: 'Excellent trajectory — your recent behaviors are supporting long-term health and resilience.' 
   },
   Slowing: { 
     headline: 'Slowing Aging', 
-    guidance: 'Good progress — your habits are slowing the aging process.' 
+    guidance: "You're doing something right — your habits are making a real difference." 
   },
   Normal: { 
     headline: 'Balanced Pace', 
-    guidance: 'Stable and healthy rhythm — consistent recovery keeps this steady.' 
+    guidance: "You're in a healthy rhythm. Consistency is serving you well." 
   },
   Elevated: { 
     headline: 'Elevated Pace', 
-    guidance: 'Consider focusing on recovery and sleep consistency.' 
+    guidance: "A little more focus on rest and recovery can make a big difference. You've got this." 
   },
   Accelerated: { 
     headline: 'Accelerated Pace', 
-    guidance: 'Your recent patterns may be adding strain — prioritize recovery.' 
+    guidance: 'Your body could use some extra care. Small changes in rest and recovery can help a lot.' 
   },
 };
 
