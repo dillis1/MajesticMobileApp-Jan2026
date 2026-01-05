@@ -9,6 +9,7 @@ import { StressService } from '../services/StressService';
 import { StressScoreHistoryService } from '../services/StressScoreHistoryService';
 import { SleepScoreHistoryService } from '../services/SleepScoreHistoryService';
 import { ReadinessScoreHistoryService } from '../services/ReadinessScoreHistoryService';
+import { ReadinessBaselineService } from '../services/ReadinessBaselineService';
 import { HEALTH_PERMISSIONS } from '../constants/healthConstants';
 import HealthKitDataMapper from '../utils/HealthKitDataMapper';
 
@@ -380,6 +381,7 @@ export const useHealthDataConsolidated = (): UseHealthDataReturn => {
         
         // Calculate Time to Nadir (TTN) from sleep HR data
         let ttnValue = 3.0; // Default fallback
+        let ttnIsReal = false; // Track if TTN was calculated from real data
         if (detailedSleepData.sleepStartDate && detailedSleepData.sleepEndDate && 
             detailedSleepData.sleepStartDate !== 'N/A' && detailedSleepData.sleepEndDate !== 'N/A') {
           const calculatedTTN = await HealthKitService.calculateTTN(
@@ -388,17 +390,34 @@ export const useHealthDataConsolidated = (): UseHealthDataReturn => {
           );
           if (calculatedTTN !== null) {
             ttnValue = calculatedTTN;
+            ttnIsReal = true; // Set flag when we have real data
           }
         }
+        
+        // Save tonight's metrics to baseline history (fire-and-forget)
+        ReadinessBaselineService.saveNightlyMetrics({
+          date: ReadinessScoreHistoryService.getTodayDateString(),
+          rhr: rhrValue > 0 ? rhrValue : null,
+          rmssd: hrvValue > 0 ? hrvValue : null,
+          ttn: ttnIsReal ? ttnValue : null,
+        }).catch(err => console.error('Failed to save nightly metrics:', err));
+        
+        // Get 14-day median baselines
+        const baselines = await ReadinessBaselineService.getBaselines();
+        
+        // Use baselines if available, otherwise fall back to today's value
+        const rhrBase = baselines.rhr ?? (rhrValue > 0 ? rhrValue : 60);
+        const rmssdBase = baselines.rmssd ?? (hrvValue > 0 ? hrvValue : 40);
+        const ttnBase = baselines.ttn ?? ttnValue;
         
         // Create readiness data from fetched metrics
         readinessData = {
           RHR_min: rhrValue > 0 ? rhrValue : 60,
-          RHR_min_base: rhrValue > 0 ? rhrValue : 60, // Use current as baseline if no history
+          RHR_min_base: rhrBase,
           TTN: ttnValue,
-          TTN_base: ttnValue, // Use current as baseline if no history
+          TTN_base: ttnBase,
           RMSSD: hrvValue > 0 ? hrvValue : 40,
-          RMSSD_base: hrvValue > 0 ? hrvValue : 40, // Use current as baseline if no history
+          RMSSD_base: rmssdBase,
           sleep14: totalSleepHours > 0 ? totalSleepHours : 7.5, // Use current sleep if available
           sleep60_median: totalSleepHours > 0 ? totalSleepHours : 7.5,
           debt7: 0, // Requires historical sleep data
