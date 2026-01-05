@@ -274,3 +274,132 @@ export async function saveTrainingLoadScore(
   });
 }
 
+// ============================================================================
+// Trend Comparisons
+// ============================================================================
+
+/**
+ * Today vs previous 7 days average (Sleep, Readiness, Stress)
+ * NOTE: Compares today to PREVIOUS 7 days (excludes today from average)
+ * entries[0] = today, entries[1..7] = previous 7 days
+ */
+export function getTrendVsRecentWeek(
+  todayScore: number | null,
+  history: SignalScoreHistory
+): string | null {
+  // Guard: null score
+  if (todayScore === null) return null;
+  
+  // Guard: need at least 4 days (today + 3 previous)
+  if (history.entries.length < 4) return null;
+  
+  // Previous 7 days (EXCLUDING today) - entries[1] through entries[7]
+  const prevWeekEntries = history.entries.slice(1, 8);
+  if (prevWeekEntries.length < 3) return null;
+  
+  const avg = prevWeekEntries.reduce((sum, e) => sum + e.score, 0) / prevWeekEntries.length;
+  
+  // Guard: division by zero
+  if (avg === 0) return null;
+  
+  const pctChange = ((todayScore - avg) / avg) * 100;
+  
+  if (pctChange >= 5) return `Up ${Math.round(pctChange)}% from your recent week`;
+  if (pctChange <= -5) return `Down ${Math.abs(Math.round(pctChange))}% from your recent week`;
+  return 'Similar to your recent week';
+}
+
+/**
+ * 7-day avg vs previous 7-day avg (Physical Effort, Training Load)
+ * entries[0..6] = this week, entries[7..13] = last week
+ * @param showPercent - true for Physical Effort (%), false for Training Load (ratio)
+ */
+export function getTrendWeekOverWeek(
+  history: SignalScoreHistory,
+  showPercent: boolean = true
+): string | null {
+  // Guard: need at least 10 days (7 this week + 3 minimum for last week)
+  if (history.entries.length < 10) return null;
+  
+  const thisWeek = history.entries.slice(0, 7);
+  const lastWeek = history.entries.slice(7, 14);
+  
+  if (lastWeek.length < 3) return null;
+  
+  const thisAvg = thisWeek.reduce((sum, e) => sum + e.score, 0) / thisWeek.length;
+  const lastAvg = lastWeek.reduce((sum, e) => sum + e.score, 0) / lastWeek.length;
+  
+  // Guard: division by zero
+  if (lastAvg === 0) return null;
+  
+  const pctChange = ((thisAvg - lastAvg) / lastAvg) * 100;
+  
+  if (showPercent) {
+    // Physical Effort: show percentage
+    if (pctChange >= 5) return `Up ${Math.round(pctChange)}% from last week`;
+    if (pctChange <= -5) return `Down ${Math.abs(Math.round(pctChange))}% from last week`;
+    return 'Similar to last week';
+  } else {
+    // Training Load: no percentage (ratio scale)
+    if (pctChange >= 10) return 'Higher than last week';
+    if (pctChange <= -10) return 'Lower than last week';
+    return 'Similar to last week';
+  }
+}
+
+/**
+ * 7-day avg vs 30-day avg (Fitness)
+ */
+export function getTrendWeekVsMonth(
+  history: SignalScoreHistory
+): string | null {
+  // Guard: need at least 14 days
+  if (history.entries.length < 14) return null;
+  
+  const weekEntries = history.entries.slice(0, 7);
+  const monthEntries = history.entries.slice(0, Math.min(30, history.entries.length));
+  
+  const weekAvg = weekEntries.reduce((sum, e) => sum + e.score, 0) / weekEntries.length;
+  const monthAvg = monthEntries.reduce((sum, e) => sum + e.score, 0) / monthEntries.length;
+  
+  if (monthAvg === 0) return null;
+  
+  const pctChange = ((weekAvg - monthAvg) / monthAvg) * 100;
+  
+  if (pctChange >= 3) return 'Up from your monthly average';
+  if (pctChange <= -3) return 'Down from your monthly average';
+  return 'Consistent with your monthly average';
+}
+
+/**
+ * 30-day avg PACE vs previous 30-day avg PACE (Majestic Age)
+ * NOTE: Compares PACE of aging (not the age itself)
+ * Pace: negative = slowing aging (good), positive = accelerating (bad)
+ */
+export function getTrendPaceMonthOverMonth(
+  history: SignalScoreHistory
+): string | null {
+  // Guard: need at least 45 days of pace history
+  if (history.entries.length < 45) return null;
+  
+  const thisMonth = history.entries.slice(0, 30);
+  const lastMonth = history.entries.slice(30, 60);
+  
+  if (lastMonth.length < 15) return null;
+  
+  // Average pace this month vs last month
+  const thisPaceAvg = thisMonth.reduce((sum, e) => sum + e.score, 0) / thisMonth.length;
+  const lastPaceAvg = lastMonth.reduce((sum, e) => sum + e.score, 0) / lastMonth.length;
+  
+  // Pace interpretation:
+  // - Negative pace = slowing aging (GOOD)
+  // - Positive pace = accelerating aging (BAD)
+  // - Lower this month than last month = IMPROVING
+  const paceChange = thisPaceAvg - lastPaceAvg;
+  
+  // Use threshold of 0.02 (pace values typically range -0.1 to +0.1)
+  if (paceChange < -0.02) return 'Improving from last month';
+  if (paceChange > 0.02) return 'Elevated compared to last month';
+  return 'Stable from last month';
+}
+

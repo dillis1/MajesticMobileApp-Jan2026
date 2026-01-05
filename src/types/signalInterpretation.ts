@@ -58,6 +58,7 @@ export interface SignalInterpretation {
   primaryDriver: string;        // REQUIRED - always has a value (use fallback if needed)
   headline: string;
   body: string;
+  trend?: string;               // NEW: e.g., "Up 8% from your recent week"
   guidance: string;
 }
 

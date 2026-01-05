@@ -31,6 +31,10 @@ import {
   loadHistory,
   saveTodayScore,
   saveTrainingLoadScore,
+  getTrendVsRecentWeek,
+  getTrendWeekOverWeek,
+  getTrendWeekVsMonth,
+  getTrendPaceMonthOverMonth,
 } from './SignalHistoryService';
 
 // ============================================================================
@@ -221,6 +225,9 @@ export async function getReadinessInterpretation(
     const levelText = bucket <= 4 ? 'low' : bucket <= 6 ? 'moderate' : 'high';
     const body = `Your readiness is ${levelText} today${relativeText}.`;
     
+    // Calculate trend (today vs previous 7 days)
+    const trend = getTrendVsRecentWeek(score, history) ?? undefined;
+    
     // Save to history (fire-and-forget)
     saveTodayScore('readiness', score, String(bucket), 'active').catch(() => {});
     
@@ -233,6 +240,7 @@ export async function getReadinessInterpretation(
       primaryDriver: finalDriver,
       headline: template.headline,
       body,
+      trend,
       guidance: template.guidance,
     };
   } catch (error) {
@@ -432,6 +440,9 @@ export async function getSleepInterpretation(
     body = `Your sleep was ${bucket}${relativeText}.`;
   }
   
+  // Calculate trend (today vs previous 7 days)
+  const trend = getTrendVsRecentWeek(score, history) ?? undefined;
+  
   // Save to history (fire-and-forget)
   saveTodayScore('sleep', score, bucket, 'active').catch(() => {});
   
@@ -444,6 +455,7 @@ export async function getSleepInterpretation(
     primaryDriver: finalDriver,
     headline: template.headline,
     body,
+    trend,
     guidance: template.guidance,
   };
 }
@@ -554,6 +566,9 @@ export async function getStressInterpretation(
     }
   }
   
+  // Calculate trend (today vs previous 7 days)
+  const trend = getTrendVsRecentWeek(score, history) ?? undefined;
+  
   // Save to history if active with valid score (fire-and-forget)
   if (dataStatus === 'active' && score !== null && band) {
     saveTodayScore('stress', score, band, dataStatus).catch(() => {});
@@ -568,6 +583,7 @@ export async function getStressInterpretation(
     primaryDriver: finalDriver,
     headline: template.headline,
     body: `Your stress level is ${band?.toLowerCase() || 'moderate'}${relativeText}.`,
+    trend,
     guidance: template.guidance,
   };
 }
@@ -650,6 +666,9 @@ export async function getPhysicalEffortInterpretation(
     body += ` ${PROVISIONAL_DISCLAIMER}`;
   }
   
+  // Calculate trend (this week vs last week, show percentage)
+  const trend = getTrendWeekOverWeek(history, true) ?? undefined;
+  
   // Save to history if active (fire-and-forget)
   if (dataStatus === 'active') {
     saveTodayScore('physicalEffort', todayPctOfBaseline, band, dataStatus).catch(() => {});
@@ -664,6 +683,7 @@ export async function getPhysicalEffortInterpretation(
     primaryDriver: driver,
     headline: template.headline,
     body,
+    trend,
     guidance: template.guidance,
   };
 }
@@ -729,6 +749,9 @@ export async function getTrainingLoadInterpretation(
   
   const driver = getTrainingLoadDriver(loadRatio, acuteLoad, chronicLoad);
   
+  // Calculate trend (this week vs last week, no percentage for ratio scale)
+  const trend = getTrendWeekOverWeek(history, false) ?? undefined;
+  
   // Save to history using Training Load-specific gating (fire-and-forget)
   saveTrainingLoadScore(loadRatio, bucket).catch(() => {});
   
@@ -741,6 +764,7 @@ export async function getTrainingLoadInterpretation(
     primaryDriver: driver,
     headline: template.headline,
     body: `Your 7-day load is ${loadRatio.toFixed(2)}x your 28-day average${relativeText}.`,
+    trend,
     guidance: template.guidance,
   };
 }
@@ -1007,6 +1031,9 @@ export async function getFitnessInterpretation(
     body += ` ${PROVISIONAL_DISCLAIMER}`;
   }
   
+  // Calculate trend (this week vs monthly average)
+  const trend = getTrendWeekVsMonth(history) ?? undefined;
+  
   // Save to history if active (fire-and-forget)
   if (dataStatus === 'active') {
     saveTodayScore('fitness', fitnessScore, fitnessBand, dataStatus).catch(() => {});
@@ -1021,6 +1048,7 @@ export async function getFitnessInterpretation(
     primaryDriver: driver,
     headline: template.headline,
     body,
+    trend,
     guidance: template.guidance,
   };
 }
@@ -1076,6 +1104,12 @@ export async function getMajesticAgeInterpretation(
   const dataStatus: DataStatus = isProvisional ? 'provisional' : 'active';
   const template = MAJESTIC_AGE_TEMPLATES[paceLabel] || MAJESTIC_AGE_TEMPLATES.Normal;
   
+  // Load history for trend calculation (stores PACE, not age)
+  const history = await loadHistory('majesticAge');
+  
+  // Calculate trend (this month's pace vs last month's pace)
+  const trend = getTrendPaceMonthOverMonth(history) ?? undefined;
+  
   // Build primary driver from best contributor
   let primaryDriver = 'Your health behaviors are shaping your biological age.';
   if (bestContributor && bestContributor.ageImpactYears < 0) {
@@ -1104,6 +1138,11 @@ export async function getMajesticAgeInterpretation(
     guidance = `Consider improving ${worstContributor.label} (+${worstContributor.ageImpactYears.toFixed(1)}y impact).`;
   }
   
+  // Save PACE to history (not age!) for future trend comparisons
+  if (dataStatus === 'active') {
+    saveTodayScore('majesticAge', pace, paceLabel.toLowerCase(), dataStatus).catch(() => {});
+  }
+  
   return {
     signalId: 'majesticAge',
     score: majesticAge,
@@ -1112,6 +1151,7 @@ export async function getMajesticAgeInterpretation(
     primaryDriver,
     headline: template.headline,
     body,
+    trend,
     guidance,
   };
 }
