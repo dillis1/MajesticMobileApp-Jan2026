@@ -203,6 +203,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 6,
     alignSelf: 'center',
+    marginTop: 16,
     marginBottom: 8,
   },
   statusChipText: {

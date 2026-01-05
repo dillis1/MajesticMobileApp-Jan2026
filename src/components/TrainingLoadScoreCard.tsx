@@ -156,7 +156,7 @@ const TrainingLoadScoreCard: React.FC<TrainingLoadScoreCardProps> = memo(({
           {/* Score content in center */}
           <View style={styles.scoreContent}>
             <Text style={[styles.scoreValue, { color: HEALTH_COLORS.text.primary }]}>
-              {isEmpty ? '--' : trainingLoadScore.toFixed(0)}
+              {isEmpty ? '-' : trainingLoadScore.toFixed(0)}
             </Text>
             {/* Hide /100 when empty */}
             {!isEmpty && <Text style={styles.scoreUnit}>/100</Text>}
@@ -185,17 +185,17 @@ const TrainingLoadScoreCard: React.FC<TrainingLoadScoreCardProps> = memo(({
         {/* Bottom Metrics: EPOC total, Load ratio, Trend */}
         <View style={styles.bottomMetrics}>
           <View style={styles.metricItem}>
-            <Text style={styles.metricValue}>{isEmpty ? '--' : epocTotal}</Text>
+            <Text style={styles.metricValue}>{isEmpty ? '-' : epocTotal}</Text>
             <Text style={styles.metricLabel}>EPOC Total</Text>
           </View>
           <View style={styles.metricDivider} />
           <View style={styles.metricItem}>
-            <Text style={styles.metricValue}>{isEmpty ? '--' : loadRatio.toFixed(2)}</Text>
+            <Text style={styles.metricValue}>{isEmpty ? '-' : loadRatio.toFixed(2)}</Text>
             <Text style={styles.metricLabel}>Load Ratio</Text>
           </View>
           <View style={styles.metricDivider} />
           <View style={styles.metricItem}>
-            <Text style={styles.metricValue}>{trend}</Text>
+            <Text style={styles.metricValue}>{isEmpty ? '-' : trend}</Text>
             <Text style={styles.metricLabel}>Trend</Text>
           </View>
         </View>

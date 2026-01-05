@@ -300,10 +300,12 @@ const SleepScoreCard: React.FC<SleepScoreCardProps> = memo(({
             <Text style={[styles.scoreValue, { color: HEALTH_COLORS.text.primary }]}>
               {final.toFixed(0)}
             </Text>
-            <View style={styles.statusChip}>
-              <Text style={styles.statusChipText}>{scoreStatus}</Text>
-            </View>
           </View>
+        </View>
+
+        {/* Status chip below ring */}
+        <View style={styles.statusChip}>
+          <Text style={styles.statusChipText}>{scoreStatus}</Text>
         </View>
 
         {/* Time Range Bar */}
@@ -468,10 +470,10 @@ const styles = StyleSheet.create({
   statusChip: {
     backgroundColor: '#0A84FF',
     borderRadius: 100,
-    paddingHorizontal: 12,
-    paddingVertical: 4,
+    paddingHorizontal: 16,
+    paddingVertical: 6,
     alignSelf: 'center',
-    marginTop: 4,
+    marginBottom: 16,
   },
   statusChipText: {
     color: '#FFFFFF',
