@@ -72,7 +72,7 @@ const StressCardV1_4: React.FC<StressCardV1_4Props> = memo(({
       <View style={styles.content}>
         {/* Header with title and arrow */}
         <View style={styles.header}>
-          <Text style={styles.title}>STRESS V1.4</Text>
+          <Text style={styles.title}>STRESS</Text>
           {onPress && (
             <TouchableOpacity onPress={onPress} style={styles.arrowButton}>
               <Text style={styles.arrow}>→</Text>
@@ -118,18 +118,16 @@ const StressCardV1_4: React.FC<StressCardV1_4Props> = memo(({
           </View>
         </View>
 
-        {/* Primary Label (band name) */}
-        <Text style={styles.primaryLabel}>{stressLevel.band}</Text>
+        {/* Primary Label in Chip */}
+        <View style={styles.statusChip}>
+          <Text style={styles.statusChipText}>{stressLevel.band}</Text>
+        </View>
 
         {/* Secondary Label (short cue) */}
         <Text style={styles.secondaryLabel}>{stressLevel.label}</Text>
 
         {/* Short Advice */}
         <Text style={styles.shortAdvice}>{stressLevel.shortAdvice}</Text>
-
-        {!isRealData && (
-          <Text style={styles.sampleDataText}>Sample Data</Text>
-        )}
       </View>
     </View>
   );
@@ -197,15 +195,21 @@ const styles = StyleSheet.create({
   },
   scoreValue: {
     fontSize: 48,
-    fontWeight: '700',
+    fontWeight: '400',
     color: HEALTH_COLORS.text.primary,
   },
-  primaryLabel: {
-    fontSize: 18,
-    fontWeight: '600',
-    color: HEALTH_COLORS.text.primary,
+  statusChip: {
+    backgroundColor: 'rgba(10, 132, 255, 0.18)',
+    borderRadius: 100,
+    paddingHorizontal: 16,
+    paddingVertical: 6,
+    alignSelf: 'center',
     marginBottom: 8,
-    textAlign: 'center',
+  },
+  statusChipText: {
+    color: '#FFFFFF',
+    fontSize: 14,
+    fontWeight: '500',
   },
   secondaryLabel: {
     fontSize: 14,
@@ -222,12 +226,6 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     marginBottom: 8,
     paddingHorizontal: 10,
-  },
-  sampleDataText: {
-    fontSize: 12,
-    color: HEALTH_COLORS.text.muted,
-    textAlign: 'center',
-    marginTop: 8,
   },
 });
 

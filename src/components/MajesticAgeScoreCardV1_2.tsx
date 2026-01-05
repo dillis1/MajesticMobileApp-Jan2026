@@ -124,10 +124,12 @@ export function MajesticAgeScoreCardV1_2({
         <Text style={styles.ageUnit}>years</Text>
       </View>
 
-      {/* Status Label */}
-      <Text style={[styles.statusLabel, { color: getDeltaColor() }]}>
-        {Math.abs(delta).toFixed(1)} years {delta < 0 ? 'younger' : 'older'} than chronological age
-      </Text>
+      {/* Status Label in Chip */}
+      <View style={styles.statusChip}>
+        <Text style={styles.statusChipText}>
+          {Math.abs(delta).toFixed(1)} years {delta < 0 ? 'younger' : 'older'}
+        </Text>
+      </View>
 
       {/* Pace Row */}
       <Text style={styles.paceRow}>
@@ -187,7 +189,7 @@ const styles = StyleSheet.create({
   },
   ageValue: {
     fontSize: 52,
-    fontWeight: '600',
+    fontWeight: '400',
     color: Colors.textPrimary,
     fontVariant: ['tabular-nums'],
     letterSpacing: -1,
@@ -198,12 +200,19 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
 
-  // Status label
-  statusLabel: {
-    fontSize: 16,
-    fontWeight: '500',
-    textAlign: 'center',
+  // Status chip
+  statusChip: {
+    backgroundColor: 'rgba(10, 132, 255, 0.18)',
+    borderRadius: 100,
+    paddingHorizontal: 16,
+    paddingVertical: 6,
+    alignSelf: 'center',
     marginBottom: 20,
+  },
+  statusChipText: {
+    color: '#FFFFFF',
+    fontSize: 14,
+    fontWeight: '500',
   },
 
   // Pace row

@@ -71,24 +71,6 @@ const FitnessScoreCard: React.FC<FitnessScoreCardProps> = memo(({
   const strokeDashoffset = useMemo(() => {
     return circumference - (progressPercentage / 100) * circumference;
   }, [progressPercentage, circumference]);
-  const scoreColor = useMemo(() => {
-    switch (fitnessBand) {
-      case 'Excellent':
-        return HEALTH_COLORS.fitness.excellent;
-      case 'Good':
-        return HEALTH_COLORS.fitness.good;
-      case 'Fair':
-        return HEALTH_COLORS.fitness.fair;
-      case 'Low':
-        return HEALTH_COLORS.fitness.low;
-      default:
-        return HEALTH_COLORS.fitness.low;
-    }
-  }, [fitnessBand]);
-
-  const scoreStatus = useMemo(() => {
-    return fitnessBand;
-  }, [fitnessBand]);
 
   // Get VO2 max level info based on fitness band
   const vo2MaxLevel = useMemo(() => {
@@ -168,18 +150,20 @@ const FitnessScoreCard: React.FC<FitnessScoreCardProps> = memo(({
         {/* VO2 Max Level Info or Error Message */}
         {error ? (
           <View style={styles.levelInfo}>
-            <Text style={styles.primaryLabel}>No Fitness Data</Text>
+            <Text style={styles.errorLabel}>No Fitness Data</Text>
             <Text style={styles.secondaryLabel}>Unable to calculate score</Text>
             <Text style={styles.shortAdvice}>{error}</Text>
           </View>
         ) : loading ? (
           <View style={styles.levelInfo}>
-            <Text style={styles.primaryLabel}>Loading...</Text>
+            <Text style={styles.loadingLabel}>Loading...</Text>
             <Text style={styles.secondaryLabel}>Fetching fitness data</Text>
           </View>
         ) : (
           <View style={styles.levelInfo}>
-            <Text style={styles.primaryLabel}>{vo2MaxLevel.label}</Text>
+            <View style={styles.statusChip}>
+              <Text style={styles.statusChipText}>{vo2MaxLevel.label}</Text>
+            </View>
             <Text style={styles.secondaryLabel}>{vo2MaxLevel.cue}</Text>
             <Text style={styles.shortAdvice}>{vo2MaxLevel.advice}</Text>
           </View>
@@ -233,7 +217,7 @@ const styles = StyleSheet.create({
   },
   scoreValue: {
     fontSize: 48,
-    fontWeight: '700',
+    fontWeight: '400',
     color: HEALTH_COLORS.text.primary,
     marginBottom: 4,
   },
@@ -246,7 +230,26 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginTop: 8,
   },
-  primaryLabel: {
+  statusChip: {
+    backgroundColor: 'rgba(10, 132, 255, 0.18)',
+    borderRadius: 100,
+    paddingHorizontal: 16,
+    paddingVertical: 6,
+    alignSelf: 'center',
+    marginBottom: 8,
+  },
+  statusChipText: {
+    color: '#FFFFFF',
+    fontSize: 14,
+    fontWeight: '500',
+  },
+  loadingLabel: {
+    fontSize: 18,
+    fontWeight: '600',
+    color: HEALTH_COLORS.text.primary,
+    marginBottom: 4,
+  },
+  errorLabel: {
     fontSize: 18,
     fontWeight: '600',
     color: HEALTH_COLORS.text.primary,

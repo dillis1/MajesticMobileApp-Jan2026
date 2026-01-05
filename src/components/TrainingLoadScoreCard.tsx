@@ -163,10 +163,14 @@ const TrainingLoadScoreCard: React.FC<TrainingLoadScoreCardProps> = memo(({
           </View>
         </View>
 
-        {/* Load State Label - show empty state message when no data */}
-        <Text style={styles.primaryLabel}>
-          {isEmpty ? 'Ready when you are' : loadLevel.label}
-        </Text>
+        {/* Load State Label - show empty state message OR chip when data exists */}
+        {isEmpty ? (
+          <Text style={styles.emptyLabel}>Ready when you are</Text>
+        ) : (
+          <View style={styles.statusChip}>
+            <Text style={styles.statusChipText}>{loadLevel.label}</Text>
+          </View>
+        )}
         
         {/* Cue - show empty state subtitle when no data */}
         <Text style={styles.secondaryLabel}>
@@ -256,7 +260,7 @@ const styles = StyleSheet.create({
   },
   scoreValue: {
     fontSize: 48,
-    fontWeight: '700',
+    fontWeight: '400',
     color: HEALTH_COLORS.text.primary,
     marginBottom: 4,
   },
@@ -265,7 +269,20 @@ const styles = StyleSheet.create({
     fontWeight: '500',
     color: HEALTH_COLORS.text.secondary,
   },
-  primaryLabel: {
+  statusChip: {
+    backgroundColor: 'rgba(10, 132, 255, 0.18)',
+    borderRadius: 100,
+    paddingHorizontal: 16,
+    paddingVertical: 6,
+    alignSelf: 'center',
+    marginBottom: 8,
+  },
+  statusChipText: {
+    color: '#FFFFFF',
+    fontSize: 14,
+    fontWeight: '500',
+  },
+  emptyLabel: {
     fontSize: 18,
     fontWeight: '600',
     color: HEALTH_COLORS.text.primary,

@@ -99,13 +99,13 @@ const PhysicalEffortCard: React.FC<PhysicalEffortCardProps> = memo(({
               strokeWidth={STROKE_WIDTH}
               fill="none"
             />
-            {/* Progress arc */}
+            {/* Progress arc - white */}
             {progressValue > 0 && (
               <Circle
                 cx={centerX}
                 cy={centerY}
                 r={radius}
-                stroke={bandConfig.color}
+                stroke="#FFFFFF"
                 strokeWidth={STROKE_WIDTH}
                 fill="none"
                 strokeDasharray={circumference}
@@ -121,10 +121,12 @@ const PhysicalEffortCard: React.FC<PhysicalEffortCardProps> = memo(({
             <Text style={styles.valueText}>
               {data ? Math.round(data.todayValue) : '--'}
             </Text>
-            <Text style={[styles.bandLabel, { color: bandConfig.color }]}>
-              {bandConfig.label}
-            </Text>
           </View>
+        </View>
+
+        {/* Band label in Chip (below ring) */}
+        <View style={styles.statusChip}>
+          <Text style={styles.statusChipText}>{bandConfig.label}</Text>
         </View>
 
         {/* Status text */}
@@ -191,14 +193,22 @@ const styles = StyleSheet.create({
   },
   valueText: {
     fontSize: 48,
-    fontWeight: '300',
+    fontWeight: '400',
     color: HEALTH_COLORS.text.primary,
     lineHeight: 56,
   },
-  bandLabel: {
-    fontSize: 16,
-    fontWeight: '600',
-    marginTop: 4,
+  statusChip: {
+    backgroundColor: 'rgba(10, 132, 255, 0.18)',
+    borderRadius: 100,
+    paddingHorizontal: 16,
+    paddingVertical: 6,
+    alignSelf: 'center',
+    marginBottom: 8,
+  },
+  statusChipText: {
+    color: '#FFFFFF',
+    fontSize: 14,
+    fontWeight: '500',
   },
   statusText: {
     fontSize: 14,

@@ -109,18 +109,16 @@ const StabilityScoreCard: React.FC<StabilityScoreCardProps> = memo(({
           </View>
         </View>
 
-        {/* Label */}
-        <Text style={styles.label}>{label}</Text>
+        {/* Label in Chip */}
+        <View style={styles.statusChip}>
+          <Text style={styles.statusChipText}>{label}</Text>
+        </View>
 
         {/* Cue */}
         <Text style={styles.cue}>{cue}</Text>
 
         {/* Advice */}
         <Text style={styles.advice}>{advice}</Text>
-
-        {!isRealData && (
-          <Text style={styles.sampleDataText}>Sample Data</Text>
-        )}
       </View>
     </View>
   );
@@ -188,15 +186,21 @@ const styles = StyleSheet.create({
   },
   scoreValue: {
     fontSize: 48,
-    fontWeight: '700',
+    fontWeight: '400',
     color: HEALTH_COLORS.text.primary,
   },
-  label: {
-    fontSize: 18,
-    fontWeight: '600',
-    color: HEALTH_COLORS.text.primary,
+  statusChip: {
+    backgroundColor: 'rgba(10, 132, 255, 0.18)',
+    borderRadius: 100,
+    paddingHorizontal: 16,
+    paddingVertical: 6,
+    alignSelf: 'center',
     marginBottom: 8,
-    textAlign: 'center',
+  },
+  statusChipText: {
+    color: '#FFFFFF',
+    fontSize: 14,
+    fontWeight: '500',
   },
   cue: {
     fontSize: 14,
@@ -211,12 +215,6 @@ const styles = StyleSheet.create({
     color: HEALTH_COLORS.text.secondary,
     textAlign: 'center',
     marginBottom: 8,
-  },
-  sampleDataText: {
-    fontSize: 12,
-    color: HEALTH_COLORS.text.muted,
-    textAlign: 'center',
-    marginTop: 8,
   },
 });
 

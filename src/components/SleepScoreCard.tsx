@@ -264,16 +264,6 @@ const SleepScoreCard: React.FC<SleepScoreCardProps> = memo(({
             </TouchableOpacity>
           )}
         </View>
-        <View style={styles.dataBadgeWrapper}>
-          <Text
-            style={[
-              styles.dataBadge,
-              sleepData.source === 'real' ? styles.realBadge : styles.missingBadge,
-            ]}
-          >
-            {sleepData.source === 'real' ? 'REAL DATA' : 'NO DATA'}
-          </Text>
-        </View>
 
         {/* Circular Progress Ring with Score */}
         <View style={styles.scoreRingContainer}>
@@ -310,7 +300,9 @@ const SleepScoreCard: React.FC<SleepScoreCardProps> = memo(({
             <Text style={[styles.scoreValue, { color: HEALTH_COLORS.text.primary }]}>
               {final.toFixed(0)}
             </Text>
-            <Text style={styles.statusText}>{scoreStatus}</Text>
+            <View style={styles.statusChip}>
+              <Text style={styles.statusChipText}>{scoreStatus}</Text>
+            </View>
           </View>
         </View>
 
@@ -450,26 +442,6 @@ const styles = StyleSheet.create({
     fontSize: 20,
     color: HEALTH_COLORS.text.primary,
   },
-  dataBadgeWrapper: {
-    alignItems: 'flex-start',
-    marginBottom: 8,
-  },
-  dataBadge: {
-    fontSize: 11,
-    fontWeight: '600',
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 12,
-    overflow: 'hidden',
-  },
-  realBadge: {
-    color: '#0f172a',
-    backgroundColor: '#34d399',
-  },
-  missingBadge: {
-    color: HEALTH_COLORS.text.secondary,
-    backgroundColor: 'rgba(148, 163, 184, 0.2)',
-  },
   scoreRingContainer: {
     width: 180,
     height: 180,
@@ -489,14 +461,22 @@ const styles = StyleSheet.create({
   },
   scoreValue: {
     fontSize: 48,
-    fontWeight: '700',
+    fontWeight: '400',
     color: HEALTH_COLORS.text.primary,
     marginBottom: 4,
   },
-  statusText: {
-    fontSize: 16,
+  statusChip: {
+    backgroundColor: 'rgba(10, 132, 255, 0.18)',
+    borderRadius: 100,
+    paddingHorizontal: 12,
+    paddingVertical: 4,
+    alignSelf: 'center',
+    marginTop: 4,
+  },
+  statusChipText: {
+    color: '#FFFFFF',
+    fontSize: 13,
     fontWeight: '500',
-    color: HEALTH_COLORS.text.primary,
   },
   timeBarContainer: {
     marginBottom: 20,

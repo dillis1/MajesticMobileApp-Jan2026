@@ -240,7 +240,7 @@ const ReadinessScoreCardV1_2: React.FC<ReadinessScoreCardV1_2Props> = memo(({
       <View style={styles.content}>
         {/* Header with title and arrow */}
         <View style={styles.header}>
-          <Text style={styles.title}>READINESS V1.2</Text>
+          <Text style={styles.title}>READINESS</Text>
           {onPress && (
             <TouchableOpacity onPress={onPress} style={styles.arrowButton}>
               <Text style={styles.arrow}>→</Text>
@@ -286,18 +286,16 @@ const ReadinessScoreCardV1_2: React.FC<ReadinessScoreCardV1_2Props> = memo(({
           </View>
         </View>
 
-        {/* Primary Label */}
-        <Text style={styles.primaryLabel}>{readinessLevel.label}</Text>
+        {/* Primary Label in Chip */}
+        <View style={styles.statusChip}>
+          <Text style={styles.statusChipText}>{readinessLevel.label}</Text>
+        </View>
 
         {/* Secondary Label (Tone & Behavior Goal) */}
         <Text style={styles.secondaryLabel}>{readinessLevel.toneBehaviorGoal}</Text>
 
         {/* Short Advice */}
         <Text style={styles.shortAdvice}>{readinessLevel.shortAdvice}</Text>
-
-        {!isRealData && (
-          <Text style={styles.sampleDataText}>Sample Data</Text>
-        )}
       </View>
     </View>
   );
@@ -365,15 +363,21 @@ const styles = StyleSheet.create({
   },
   scoreValue: {
     fontSize: 48,
-    fontWeight: '700',
+    fontWeight: '400',
     color: HEALTH_COLORS.text.primary,
   },
-  primaryLabel: {
-    fontSize: 18,
-    fontWeight: '600',
-    color: HEALTH_COLORS.text.primary,
+  statusChip: {
+    backgroundColor: 'rgba(10, 132, 255, 0.18)',
+    borderRadius: 100,
+    paddingHorizontal: 16,
+    paddingVertical: 6,
+    alignSelf: 'center',
     marginBottom: 8,
-    textAlign: 'center',
+  },
+  statusChipText: {
+    color: '#FFFFFF',
+    fontSize: 14,
+    fontWeight: '500',
   },
   secondaryLabel: {
     fontSize: 14,
@@ -390,12 +394,6 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     marginBottom: 8,
     paddingHorizontal: 10,
-  },
-  sampleDataText: {
-    fontSize: 12,
-    color: HEALTH_COLORS.text.muted,
-    textAlign: 'center',
-    marginTop: 8,
   },
 });
 
