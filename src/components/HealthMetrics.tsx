@@ -36,7 +36,7 @@ import SleepScoreCard from './SleepScoreCard';
 import ReadinessScoreCard from './ReadinessScoreCard';
 import ReadinessScoreCardV1_2 from './ReadinessScoreCardV1_2';
 import FitnessScoreCard from './FitnessScoreCard';
-import TrainingLoadScoreCard from './TrainingLoadScoreCard';
+import TrainingLoadScoreCard, { calculateTrainingLoadRingFill } from './TrainingLoadScoreCard';
 import StressScoreCard from './StressScoreCard';
 import StressCardV1_2 from './StressCardV1_2';
 import StressCardV1_3 from './StressCardV1_3';
@@ -671,7 +671,7 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
               readiness={{ score: enhancedMetrics?.readiness || 0, onPress: () => setShowReadinessDetailsV1_2(true) }}
               stress={{ score: stressV1_4Score, onPress: () => setShowStressDetailsV1_4(true) }}
               physicalEffort={{ score: physicalEffortData?.todayPctOfBaseline ?? 0, onPress: () => setShowPhysicalEffortDetails(true) }}
-              trainingLoad={{ score: Math.round((trainingLoadMetrics?.loadRatio || 0) * 50), onPress: () => setShowTrainingLoadDetails(true) }}
+              trainingLoad={{ score: calculateTrainingLoadRingFill(trainingLoadMetrics?.loadRatio || 0), onPress: () => setShowTrainingLoadDetails(true) }}
               aging={{ score: Math.round(majesticAgeV1_2Result?.ageNow?.ageYears || 0), onPress: () => setShowMajesticAgeDetailsV1_2(true) }}
               symptomRadar={{ score: symptomRadarData?.radarScore || 0, onPress: () => setShowSymptomRadarDetails(true) }}
               fitness={{ score: enhancedMetrics?.fitnessScore || 0, onPress: () => setShowFitnessDetails(true) }}

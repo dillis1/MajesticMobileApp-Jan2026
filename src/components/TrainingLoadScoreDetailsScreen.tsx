@@ -7,6 +7,9 @@ import {
   TouchableOpacity,
   Modal,
   Dimensions,
+  LayoutAnimation,
+  Platform,
+  UIManager,
 } from 'react-native';
 import { HEALTH_COLORS } from '../constants/healthConstants';
 import { TrainingLoadMetrics } from '../types/trainingLoad';
@@ -14,6 +17,12 @@ import { ListSection, ListItemWithBar } from './ui/List';
 import InterpretationBlock from './ui/InterpretationBlock';
 import { getTrainingLoadInterpretation } from '../services/SignalInterpretationService';
 import { SignalInterpretation } from '../types/signalInterpretation';
+import Button from './ui/Button';
+
+// Enable LayoutAnimation on Android
+if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
+  UIManager.setLayoutAnimationEnabledExperimental(true);
+}
 
 interface TrainingLoadScoreDetailsScreenProps {
   trainingLoadMetrics: TrainingLoadMetrics;
@@ -30,6 +39,7 @@ const TrainingLoadScoreDetailsScreen: React.FC<TrainingLoadScoreDetailsScreenPro
 }) => {
   const { acuteLoad, chronicLoad, loadRatio, loadFocus, lastWorkoutEPOC, lastWorkoutDate, totalWorkouts7d, totalWorkouts28d } = trainingLoadMetrics;
   const [interpretation, setInterpretation] = useState<SignalInterpretation | null>(null);
+  const [showBreakdown, setShowBreakdown] = useState(false);
 
   // Check for empty state (no qualifying workouts)
   const isEmpty = acuteLoad === 0 && chronicLoad === 0;
@@ -76,15 +86,6 @@ const TrainingLoadScoreDetailsScreen: React.FC<TrainingLoadScoreDetailsScreenPro
     if (ratio <= 1.3) return 'Optimal';
     if (ratio <= 1.5) return 'Overreaching';
     return 'Overtraining';
-  };
-
-  const getDataQualityBadge = () => {
-    // Training load is always real data if metrics exist
-    return (
-      <View style={styles.realDataBadge}>
-        <Text style={styles.realDataText}>REAL DATA</Text>
-      </View>
-    );
   };
 
   const formatValue = (value: number, decimals: number = 1) => {
@@ -146,11 +147,8 @@ const TrainingLoadScoreDetailsScreen: React.FC<TrainingLoadScoreDetailsScreenPro
       <View style={styles.container}>
         {/* Header */}
         <View style={styles.header}>
-          <TouchableOpacity onPress={onClose} style={styles.closeButton}>
-            <Text style={styles.closeButtonText}>✕</Text>
-          </TouchableOpacity>
-          <Text style={styles.title}>Training Load Details</Text>
-          <View style={styles.placeholder} />
+          <Text style={styles.title}>Training Load</Text>
+          <Button title="Done" variant="secondary" onPress={onClose} />
         </View>
 
         <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
@@ -179,7 +177,6 @@ const TrainingLoadScoreDetailsScreen: React.FC<TrainingLoadScoreDetailsScreenPro
                 <Text style={[styles.scoreStatus, { color: '#0A84FF' }]}>
                   {getLoadRatioStatus(loadRatio)}
                 </Text>
-                {getDataQualityBadge()}
               </View>
 
               {/* Interpretation Block */}
@@ -262,93 +259,7 @@ const TrainingLoadScoreDetailsScreen: React.FC<TrainingLoadScoreDetailsScreenPro
             </View>
           </View>
 
-          {/* Calculation Breakdown */}
-          <View style={styles.section}>
-            <Text style={styles.sectionTitle}>Calculation Breakdown</Text>
-            
-            {/* Acute Load */}
-            <View style={styles.calculationItem}>
-              <View style={styles.calculationLeft}>
-                <Text style={styles.calculationLabel}>Acute Load (7 days)</Text>
-                <Text style={styles.calculationFormula}>
-                  Sum of EPOC from last 7 workouts
-                </Text>
-                <Text style={styles.calculationDetail}>
-                  Recent training intensity
-                </Text>
-              </View>
-              <Text style={[
-                styles.calculationValue,
-                { color: getComponentColor(acuteLoad, true) }
-              ]}>
-                {Math.round(acuteLoad)}
-              </Text>
-            </View>
-
-            {/* Chronic Load */}
-            <View style={styles.calculationItem}>
-              <View style={styles.calculationLeft}>
-                <Text style={styles.calculationLabel}>Chronic Load (28 days)</Text>
-                <Text style={styles.calculationFormula}>
-                  Exponentially weighted moving average
-                </Text>
-                <Text style={styles.calculationDetail}>
-                  Fitness baseline and capacity
-                </Text>
-              </View>
-              <Text style={[
-                styles.calculationValue,
-                { color: getComponentColor(chronicLoad, true) }
-              ]}>
-                {Math.round(chronicLoad)}
-              </Text>
-            </View>
-
-            {/* Load Ratio */}
-            <View style={[styles.calculationItem, styles.finalItem]}>
-              <View style={styles.calculationLeft}>
-                <Text style={styles.finalLabel}>Load Ratio</Text>
-                <Text style={styles.finalFormula}>
-                  Acute Load ÷ Chronic Load = {Math.round(acuteLoad)} ÷ {Math.round(chronicLoad)}
-                </Text>
-              </View>
-              <Text style={[
-                styles.finalValue,
-                { color: '#FFF' }
-              ]}>
-                {formatValue(loadRatio, 2)}
-              </Text>
-            </View>
-          </View>
-
-          {/* Methodology */}
-          <View style={styles.section}>
-            <Text style={styles.sectionTitle}>Methodology</Text>
-            <View style={styles.methodologyContent}>
-              <Text style={styles.methodologyText}>
-                Training Load uses EPOC (Excess Post-exercise Oxygen Consumption) to quantify workout strain:
-              </Text>
-              <View style={styles.methodologyList}>
-                <Text style={styles.methodologyItem}>
-                  • <Text style={styles.methodologyBold}>Acute Load:</Text> Sum of EPOC from last 7 days of training
-                </Text>
-                <Text style={styles.methodologyItem}>
-                  • <Text style={styles.methodologyBold}>Chronic Load:</Text> 28-day exponentially weighted moving average
-                </Text>
-                <Text style={styles.methodologyItem}>
-                  • <Text style={styles.methodologyBold}>Load Ratio:</Text> Acute ÷ Chronic ratio indicates training balance
-                </Text>
-                <Text style={styles.methodologyItem}>
-                  • <Text style={styles.methodologyBold}>EPOC:</Text> Calculated using Banister TRIMP methodology with Apple Watch optimization
-                </Text>
-              </View>
-              <Text style={styles.methodologyNote}>
-                The Load Ratio helps balance training intensity to avoid overtraining while maintaining fitness gains.
-              </Text>
-            </View>
-          </View>
-
-          {/* Load Ratio Guidelines */}
+          {/* Load Ratio Guidelines - moved above Calculation Breakdown */}
           <View style={styles.section}>
             <Text style={styles.sectionTitle}>Load Ratio Guidelines</Text>
             <View style={styles.qualityContent}>
@@ -371,6 +282,109 @@ const TrainingLoadScoreDetailsScreen: React.FC<TrainingLoadScoreDetailsScreenPro
               </View>
             </View>
           </View>
+
+          {/* Breakdown Toggle */}
+          <TouchableOpacity 
+            style={styles.breakdownToggle}
+            onPress={() => {
+              LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+              setShowBreakdown(!showBreakdown);
+            }}
+            activeOpacity={0.6}
+          >
+            <View style={[styles.breakdownChevron, showBreakdown && styles.breakdownChevronExpanded]} />
+          </TouchableOpacity>
+
+          {/* Collapsible Breakdown Section */}
+          {showBreakdown && (
+            <>
+              {/* Calculation Breakdown */}
+              <View style={styles.section}>
+                <Text style={styles.sectionTitle}>Calculation Breakdown</Text>
+                
+                {/* Acute Load */}
+                <View style={styles.calculationItem}>
+                  <View style={styles.calculationLeft}>
+                    <Text style={styles.calculationLabel}>Acute Load (7 days)</Text>
+                    <Text style={styles.calculationFormula}>
+                      Sum of EPOC from last 7 workouts
+                    </Text>
+                    <Text style={styles.calculationDetail}>
+                      Recent training intensity
+                    </Text>
+                  </View>
+                  <Text style={[
+                    styles.calculationValue,
+                    { color: getComponentColor(acuteLoad, true) }
+                  ]}>
+                    {Math.round(acuteLoad)}
+                  </Text>
+                </View>
+
+                {/* Chronic Load */}
+                <View style={styles.calculationItem}>
+                  <View style={styles.calculationLeft}>
+                    <Text style={styles.calculationLabel}>Chronic Load (28 days)</Text>
+                    <Text style={styles.calculationFormula}>
+                      Exponentially weighted moving average
+                    </Text>
+                    <Text style={styles.calculationDetail}>
+                      Fitness baseline and capacity
+                    </Text>
+                  </View>
+                  <Text style={[
+                    styles.calculationValue,
+                    { color: getComponentColor(chronicLoad, true) }
+                  ]}>
+                    {Math.round(chronicLoad)}
+                  </Text>
+                </View>
+
+                {/* Load Ratio */}
+                <View style={[styles.calculationItem, styles.finalItem]}>
+                  <View style={styles.calculationLeft}>
+                    <Text style={styles.finalLabel}>Load Ratio</Text>
+                    <Text style={styles.finalFormula}>
+                      Acute Load ÷ Chronic Load = {Math.round(acuteLoad)} ÷ {Math.round(chronicLoad)}
+                    </Text>
+                  </View>
+                  <Text style={[
+                    styles.finalValue,
+                    { color: '#FFF' }
+                  ]}>
+                    {formatValue(loadRatio, 2)}
+                  </Text>
+                </View>
+              </View>
+
+              {/* Methodology */}
+              <View style={styles.section}>
+                <Text style={styles.sectionTitle}>Methodology</Text>
+                <View style={styles.methodologyContent}>
+                  <Text style={styles.methodologyText}>
+                    Training Load uses EPOC (Excess Post-exercise Oxygen Consumption) to quantify workout strain:
+                  </Text>
+                  <View style={styles.methodologyList}>
+                    <Text style={styles.methodologyItem}>
+                      • <Text style={styles.methodologyBold}>Acute Load:</Text> Sum of EPOC from last 7 days of training
+                    </Text>
+                    <Text style={styles.methodologyItem}>
+                      • <Text style={styles.methodologyBold}>Chronic Load:</Text> 28-day exponentially weighted moving average
+                    </Text>
+                    <Text style={styles.methodologyItem}>
+                      • <Text style={styles.methodologyBold}>Load Ratio:</Text> Acute ÷ Chronic ratio indicates training balance
+                    </Text>
+                    <Text style={styles.methodologyItem}>
+                      • <Text style={styles.methodologyBold}>EPOC:</Text> Calculated using Banister TRIMP methodology with Apple Watch optimization
+                    </Text>
+                  </View>
+                  <Text style={styles.methodologyNote}>
+                    The Load Ratio helps balance training intensity to avoid overtraining while maintaining fitness gains.
+                  </Text>
+                </View>
+              </View>
+            </>
+          )}
             </>
           )}
         </ScrollView>
@@ -393,26 +407,10 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: HEALTH_COLORS.cardBorder,
   },
-  closeButton: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: HEALTH_COLORS.cardBackground,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  closeButtonText: {
-    fontSize: 18,
-    color: HEALTH_COLORS.text.primary,
-    fontWeight: '600',
-  },
   title: {
     fontSize: 18,
     fontWeight: '700',
     color: HEALTH_COLORS.text.primary,
-  },
-  placeholder: {
-    width: 32,
   },
   content: {
     flex: 1,
@@ -442,17 +440,6 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: '600',
     marginBottom: 16,
-  },
-  realDataBadge: {
-    backgroundColor: '#00FF88',
-    paddingHorizontal: 12,
-    paddingVertical: 4,
-    borderRadius: 12,
-  },
-  realDataText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: '#000',
   },
   section: {
     paddingHorizontal: 20,
@@ -655,6 +642,22 @@ const styles = StyleSheet.create({
     lineHeight: 20,
     marginTop: 8,
     fontStyle: 'italic',
+  },
+  breakdownToggle: {
+    alignSelf: 'center',
+    paddingVertical: 16,
+    paddingHorizontal: 44,
+  },
+  breakdownChevron: {
+    width: 6,
+    height: 6,
+    borderRightWidth: 1.5,
+    borderBottomWidth: 1.5,
+    borderColor: '#2C2C2E',
+    transform: [{ rotate: '-45deg' }],
+  },
+  breakdownChevronExpanded: {
+    transform: [{ rotate: '45deg' }],
   },
 });
 

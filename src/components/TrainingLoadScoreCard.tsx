@@ -44,7 +44,7 @@ const getTrainingLoadLevel = (loadRatio: number): TrainingLoadLevelInfo => {
   }
 };
 
-// Calculate Training Load Score (0-100) from loadRatio
+// Calculate Training Load Score (0-100) from loadRatio - used for display
 const calculateTrainingLoadScore = (loadRatio: number): number => {
   if (loadRatio < 0.70) {
     // Under-training: score decreases as ratio decreases
@@ -67,6 +67,18 @@ const calculateTrainingLoadScore = (loadRatio: number): number => {
   }
 };
 
+// Calculate Training Load Ring Fill (0-100) from loadRatio - used for ring visualization
+// Piecewise linear function peaking at 1.3 (optimal ratio)
+export const calculateTrainingLoadRingFill = (ratio: number): number => {
+  if (ratio <= 0.5) return 40;
+  if (ratio <= 0.7) return 40 + (ratio - 0.5) * 125;      // 40→65
+  if (ratio <= 1.0) return 65 + (ratio - 0.7) * 66.67;    // 65→85
+  if (ratio <= 1.3) return 85 + (ratio - 1.0) * 50;       // 85→100
+  if (ratio <= 1.6) return 100 - (ratio - 1.3) * 50;      // 100→85
+  if (ratio <= 2.0) return 85 - (ratio - 1.6) * 37.5;     // 85→70
+  return Math.max(50, 70 - (ratio - 2.0) * 10);           // 70→50 floor
+};
+
 const TrainingLoadScoreCard: React.FC<TrainingLoadScoreCardProps> = memo(({
   trainingLoadMetrics,
   onPress,
@@ -76,10 +88,16 @@ const TrainingLoadScoreCard: React.FC<TrainingLoadScoreCardProps> = memo(({
   // Check for empty state (no qualifying workouts)
   const isEmpty = acuteLoad === 0 && chronicLoad === 0;
 
-  // Calculate training load score (0-100)
+  // Calculate training load score (0-100) for display
   const trainingLoadScore = useMemo(() => {
     if (isEmpty) return 0;
     return calculateTrainingLoadScore(loadRatio);
+  }, [loadRatio, isEmpty]);
+
+  // Calculate ring fill percentage (0-100) for visualization
+  const ringFillPercent = useMemo(() => {
+    if (isEmpty) return 0;
+    return calculateTrainingLoadRingFill(loadRatio);
   }, [loadRatio, isEmpty]);
 
   // Get level info
@@ -109,8 +127,8 @@ const TrainingLoadScoreCard: React.FC<TrainingLoadScoreCardProps> = memo(({
   
   // Calculate stroke dash offset for progress (starts from top, goes clockwise)
   const strokeDashoffset = useMemo(() => {
-    return circumference - (trainingLoadScore / 100) * circumference;
-  }, [trainingLoadScore, circumference]);
+    return circumference - (ringFillPercent / 100) * circumference;
+  }, [ringFillPercent, circumference]);
 
   // Calculate EPOC total (sum of acute load represents recent EPOC)
   const epocTotal = Math.round(acuteLoad);
@@ -137,7 +155,7 @@ const TrainingLoadScoreCard: React.FC<TrainingLoadScoreCardProps> = memo(({
               fill="none"
             />
             {/* Progress arc - white, showing percentage (hidden when empty) */}
-            {!isEmpty && trainingLoadScore > 0 && (
+            {!isEmpty && ringFillPercent > 0 && (
               <Circle
                 cx={centerX}
                 cy={centerY}
@@ -156,10 +174,8 @@ const TrainingLoadScoreCard: React.FC<TrainingLoadScoreCardProps> = memo(({
           {/* Score content in center */}
           <View style={styles.scoreContent}>
             <Text style={[styles.scoreValue, { color: HEALTH_COLORS.text.primary }]}>
-              {isEmpty ? '-' : trainingLoadScore.toFixed(0)}
+              {isEmpty ? '-' : Math.round(ringFillPercent)}
             </Text>
-            {/* Hide /100 when empty */}
-            {!isEmpty && <Text style={styles.scoreUnit}>/100</Text>}
           </View>
         </View>
 
