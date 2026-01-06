@@ -64,15 +64,15 @@ const styles = StyleSheet.create({
     backgroundColor: '#1C1C1E', // --bg-primary (slightly darker)
   },
   headline: {
-    fontSize: 18,
-    fontWeight: '600',
+    fontSize: 20,
+    fontWeight: '700',
     color: '#FFFFFF', // --text-primary
     marginBottom: 8,
     letterSpacing: 0.3,
   },
   body: {
-    fontSize: 15,
-    color: '#A1A1A1', // --text-secondary
+    fontSize: 16,
+    color: '#FFFFFF', // --text-primary (matching list items)
     lineHeight: 22,
     marginBottom: 12,
   },

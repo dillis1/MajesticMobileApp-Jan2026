@@ -1128,7 +1128,7 @@ export async function getMajesticAgeInterpretation(
   
   // Build body text
   const direction = delta < 0 ? 'younger' : 'older';
-  let body = `You're aging ${Math.abs(delta).toFixed(1)} years ${direction} than your chronological age. `;
+  let body = `Based on your lifestyle, your biological age may be ${Math.abs(delta).toFixed(1)} years ${direction} than your chronological age. `;
   
   if (pace < -0.1) {
     body += `Your recent behaviors are actively slowing aging.`;

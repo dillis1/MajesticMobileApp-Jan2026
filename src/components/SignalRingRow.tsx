@@ -3,7 +3,7 @@
  * 
  * Displays compact signal rings for all key health metrics:
  * - Sleep, Readiness, Stress, Physical Effort
- * - Training Load, Stability, Symptom Radar, Fitness
+ * - Training Load, Aging, Symptom Radar, Fitness
  */
 
 import React, { memo } from 'react';
@@ -28,7 +28,7 @@ interface SignalRingRowProps {
   
   // Extended signals
   trainingLoad?: { score: number; onPress?: () => void };
-  stability?: { score: number; onPress?: () => void };
+  aging?: { score: number; onPress?: () => void };
   symptomRadar?: { score: number; onPress?: () => void };
   fitness?: { score: number; onPress?: () => void };
 }
@@ -39,7 +39,7 @@ const SignalRingRow: React.FC<SignalRingRowProps> = memo(({
   stress,
   physicalEffort,
   trainingLoad,
-  stability,
+  aging,
   symptomRadar,
   fitness,
 }) => {
@@ -101,14 +101,14 @@ const SignalRingRow: React.FC<SignalRingRowProps> = memo(({
     });
   }
 
-  // Health Stability
-  if (stability) {
+  // Aging (Majestic Age - biological age in years)
+  if (aging) {
     signals.push({
-      displayValue: String(Math.round(stability.score)),
-      fillPercent: Math.min(Math.max(stability.score, 0), 100),
-      icon: 'heart.fill',
-      label: 'Stability',
-      onPress: stability.onPress,
+      displayValue: String(Math.round(aging.score)),
+      fillPercent: Math.min(Math.max(aging.score, 0), 100), // Age as percentage (capped at 100)
+      icon: 'dna',
+      label: 'Aging',
+      onPress: aging.onPress,
     });
   }
 

@@ -1376,7 +1376,7 @@ if (chartRange === 'all' && filteredHistory.length > CHART_DATA_RANGES.MONTHLY_A
             <View style={[styles.section, { marginTop: 12 }]}>
               <Text style={styles.sectionTitle}>Blood Oxygen</Text>
               <Text style={styles.spo2Subtext}>
-                Measures how much oxygen your blood carries during sleep.
+                Reflects how consistently your body receives oxygen during sleep.
               </Text>
               
               {/* Show interpretation based on LOWEST reading */}
@@ -1385,7 +1385,10 @@ if (chartRange === 'all' && filteredHistory.length > CHART_DATA_RANGES.MONTHLY_A
                 if (!interp) return null;
                 return (
                   <View style={styles.spo2InterpretationBlock}>
-                    <Text style={styles.spo2InterpretationLabel}>{interp.label}</Text>
+                    <Text style={styles.spo2InterpretationLabel}>Overnight Oxygen Range (Lowest):</Text>
+                    <View style={styles.spo2InterpretationChip}>
+                      <Text style={styles.spo2InterpretationChipText}>{interp.label}</Text>
+                    </View>
                     <Text style={styles.spo2InterpretationBody}>{interp.body}</Text>
                   </View>
                 );
@@ -2661,9 +2664,22 @@ const styles = StyleSheet.create({
   },
   spo2InterpretationLabel: {
     fontSize: 15,
-    fontWeight: '600',
-    color: '#0A84FF',  // Accent blue - saturated element
+    fontWeight: '500',
+    color: '#FFFFFF',
     marginBottom: 8,
+  },
+  spo2InterpretationChip: {
+    backgroundColor: '#0A84FF',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 16,
+    alignSelf: 'flex-start',
+    marginBottom: 8,
+  },
+  spo2InterpretationChipText: {
+    fontSize: 15,
+    fontWeight: '600',
+    color: '#FFFFFF',
   },
   spo2InterpretationBody: {
     fontSize: 14,

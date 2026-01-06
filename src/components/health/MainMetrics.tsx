@@ -221,28 +221,32 @@ const MainMetrics: React.FC<MainMetricsProps> = memo(({ recovery, strain, sleep,
           </TouchableOpacity>
         )}
 
-        {stabilityScore !== undefined && (
+        {chronologicalAge !== null && (
           <TouchableOpacity 
             style={styles.metricContainer}
-            onPress={() => {
-              onStabilityPress?.();
-            }}
+            onPress={handleMajesticAgePress}
             activeOpacity={0.7}
           >
             <Animated.View style={{ transform: [{ scale: ringScale }] }}>
               <CircularMetric
-                title="Stability"
-                value={stabilityScore.toString()}
-                unit="%"
-                icon="chart.bar.fill"
-                progress={stabilityScore}
-                color="stability"
+                title="Aging"
+                value={majesticAge !== null ? Math.round(majesticAge).toString() : '...'}
+                unit="years"
+                icon="dna"
+                progress={majesticAge !== null && chronologicalAge !== null ? Math.min(Math.max(majesticAge / chronologicalAge * 50, 0), 100) : 0}
+                color="majesticAge"
                 size={130}
               />
             </Animated.View>
-            <Text style={[styles.statusText, { color: HEALTH_COLORS.stability.stable }]}>
-              Stable
-            </Text>
+            {majesticAge !== null && chronologicalAge !== null ? (
+              <Text style={[styles.statusText, { color: getMajesticAgeColor(majesticAge, chronologicalAge) }]}>
+                {getMajesticAgeStatus(majesticAge, chronologicalAge)}
+              </Text>
+            ) : (
+              <Text style={[styles.statusText, { color: HEALTH_COLORS.text.secondary }]}>
+                CALCULATING
+              </Text>
+            )}
           </TouchableOpacity>
         )}
 
@@ -292,34 +296,6 @@ const MainMetrics: React.FC<MainMetricsProps> = memo(({ recovery, strain, sleep,
           </TouchableOpacity>
         )}
 
-        {chronologicalAge !== null && (
-          <TouchableOpacity 
-            style={styles.metricContainer}
-            onPress={handleMajesticAgePress}
-            activeOpacity={0.7}
-          >
-            <Animated.View style={{ transform: [{ scale: ringScale }] }}>
-              <CircularMetric
-                title="Majestic Age"
-                value={majesticAge !== null ? majesticAge.toFixed(1) : '...'}
-                unit="years"
-                icon="dna"
-                progress={majesticAge !== null ? Math.min(Math.max(majesticAge / chronologicalAge * 50, 0), 100) : 0}
-                color="majesticAge"
-                size={130}
-              />
-            </Animated.View>
-            {majesticAge !== null ? (
-              <Text style={[styles.statusText, { color: getMajesticAgeColor(majesticAge, chronologicalAge) }]}>
-                {getMajesticAgeStatus(majesticAge, chronologicalAge)}
-              </Text>
-            ) : (
-              <Text style={[styles.statusText, { color: HEALTH_COLORS.text.secondary }]}>
-                CALCULATING
-              </Text>
-            )}
-          </TouchableOpacity>
-        )}
       </ScrollView>
     </View>
   );

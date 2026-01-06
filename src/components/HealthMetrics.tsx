@@ -57,6 +57,8 @@ import PhysicalEffortCard from './PhysicalEffortCard';
 import { useHealthspanV1_2 } from '../hooks/useHealthspanV1_2';
 import MajesticAgeScoreCardV1_2 from './MajesticAgeScoreCardV1_2';
 import MajesticAgeDetailsScreenV1_2 from './MajesticAgeDetailsScreenV1_2';
+import { StressStatePersistenceService } from '../services/StressStatePersistenceService';
+import HealthKitService, { HealthKitSample } from '../services/HealthKitBridge';
 
 interface HealthMetricsComponentProps {
   onUploadPress?: () => void;
@@ -206,6 +208,8 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
   const scrollY = useRef(new Animated.Value(0)).current;
   const stressV1_3LastUpdateRef = useRef<number>(0);
   const stressV1_4LastUpdateRef = useRef<number>(0);
+  const [stressStateLoading, setStressStateLoading] = useState(true);
+  const lastSaveTimeRef = useRef<number>(0);
   
   // Check if readiness sample data is loaded
   const readinessState = sampleDataService.getReadinessState();
@@ -214,6 +218,161 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
   
   // Sleep metrics are considered real when HealthKit returned a non-zero duration
   const isSleepScoreRealData = Boolean(metrics?.sleepDuration && metrics.sleepDuration > 0);
+
+  // Helper functions for stress persistence
+  const getMidnightTimestamp = (): number => {
+    const now = new Date();
+    now.setHours(0, 0, 0, 0);
+    return now.getTime();
+  };
+
+  const floorTo15Min = (ts: number): number => {
+    return Math.floor(ts / (15 * 60 * 1000)) * (15 * 60 * 1000);
+  };
+
+  const batchCalculateStress = async (
+    initialState: StressV1_4State,
+    hrSamples: HealthKitSample[],
+    hrvSamples: HealthKitSample[],
+    lastWindowStart: number
+  ): Promise<{ finalState: StressV1_4State; lastWindow: number }> => {
+    
+    // Group HR samples by 15-min window
+    const hrByWindow = new Map<number, number[]>();
+    for (const sample of hrSamples) {
+      const ts = new Date(sample.startDate).getTime();
+      const windowStart = floorTo15Min(ts);
+      if (windowStart <= lastWindowStart) continue;
+      if (!hrByWindow.has(windowStart)) hrByWindow.set(windowStart, []);
+      hrByWindow.get(windowStart)!.push(Number(sample.value));
+    }
+    
+    // Group HRV samples by 15-min window
+    const hrvByWindow = new Map<number, number[]>();
+    for (const sample of hrvSamples) {
+      const ts = new Date(sample.startDate).getTime();
+      const windowStart = floorTo15Min(ts);
+      if (windowStart <= lastWindowStart) continue;
+      if (!hrvByWindow.has(windowStart)) hrvByWindow.set(windowStart, []);
+      hrvByWindow.get(windowStart)!.push(Number(sample.value));
+    }
+    
+    // Sort windows chronologically
+    const windowStarts = Array.from(hrByWindow.keys()).sort((a, b) => a - b);
+    
+    let currentState = initialState;
+    let lastWindow = lastWindowStart;
+    
+    for (const windowStart of windowStarts) {
+      const hrValues = hrByWindow.get(windowStart)!;
+      const hrvValues = hrvByWindow.get(windowStart);
+      
+      const avgHR = hrValues.reduce((a, b) => a + b, 0) / hrValues.length;
+      
+      // Skip windows without HRV entirely - allows retry when HRV arrives later
+      if (!hrvValues || hrvValues.length === 0) {
+        continue;
+      }
+      
+      const avgHRV = hrvValues.reduce((a, b) => a + b, 0) / hrvValues.length;
+      
+      // Use existing calculateStressV1_4
+      const result = StressServiceV1_4.calculateStressV1_4({
+        HR_now: avgHR,
+        RMSSD_5min: avgHRV,
+        Temp_now: 0,
+        motionIndex: 0,
+        isAwake: true,
+        timestamp: windowStart,
+      }, currentState);
+      
+      currentState = result.newState;
+      
+      // Only advance pointer if window was actually scored
+      if (result.result.window?.stressScore !== null) {
+        lastWindow = windowStart;
+      }
+    }
+    
+    return { finalState: currentState, lastWindow };
+  };
+
+  // Load persisted stress state and calculate today's missed windows
+  useEffect(() => {
+    const loadAndCalculate = async () => {
+      try {
+        const persisted = await StressStatePersistenceService.loadState();
+        const today = getTodayDateString();
+        const todayMidnight = getMidnightTimestamp();
+        
+        if (persisted) {
+          let stateToUse: StressV1_4State = persisted;
+          let lastWindowStart = persisted.lastCompletedWindowStart;
+          
+          // Get sleep end time (waking hours boundary)
+          const sleepData = await HealthKitService.getDetailedSleepData();
+          
+          // Skip retroactive calculation if no valid sleep end
+          if (sleepData.sleepEndDate === 'N/A') {
+            setStressV1_4State(stateToUse);
+            setStressStateLoading(false);
+            return;
+          }
+          
+          const rawSleepEnd = new Date(sleepData.sleepEndDate).getTime();
+          
+          // Skip if sleep end is in the future (user still asleep or bad data)
+          if (rawSleepEnd >= Date.now()) {
+            setStressV1_4State(stateToUse);
+            setStressStateLoading(false);
+            return;
+          }
+          
+          // Use sleep end as boundary (must be at least midnight)
+          const wakingHoursBoundary = Math.max(rawSleepEnd, todayMidnight);
+          
+          // Reset daily stats if day changed
+          if (persisted.lastResetDate !== today) {
+            stateToUse = StressServiceV1_4.resetDailyStats(persisted);
+            lastWindowStart = wakingHoursBoundary;
+          }
+          
+          // Guard against invalid/corrupt lastCompletedWindowStart
+          if (!Number.isFinite(lastWindowStart) || lastWindowStart < wakingHoursBoundary) {
+            lastWindowStart = wakingHoursBoundary;
+          }
+          
+          // Query HR/HRV from HealthKit (returns last 24h)
+          const hrSamplesRaw = await HealthKitService.getHistoricalHeartRateData(1);
+          const hrvSamplesRaw = await HealthKitService.getHistoricalHRVData(1);
+          
+          // Filter to WAKING HOURS only (after sleep ends)
+          const hrSamples = hrSamplesRaw.filter(s => 
+            new Date(s.startDate).getTime() >= wakingHoursBoundary
+          );
+          const hrvSamples = hrvSamplesRaw.filter(s => 
+            new Date(s.startDate).getTime() >= wakingHoursBoundary
+          );
+          
+          // Group into 15-min windows and calculate stress for each
+          const { finalState, lastWindow } = await batchCalculateStress(
+            stateToUse,
+            hrSamples,
+            hrvSamples,
+            lastWindowStart
+          );
+          
+          setStressV1_4State(finalState);
+          await StressStatePersistenceService.saveState(finalState, lastWindow, today);
+          lastSaveTimeRef.current = Date.now();
+        }
+      } catch (error) {
+        console.error('Error loading/calculating stress:', error);
+      }
+      setStressStateLoading(false);
+    };
+    loadAndCalculate();
+  }, []);
 
   // Initialize training load when component mounts (using actual user profile)
   useEffect(() => {
@@ -250,20 +409,43 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
     }
   }, [stressData, stressV1_3State]);
 
-  // Initialize v1.4 stress state
+  // Initialize v1.4 stress state (first-time users only, after loading check)
   useEffect(() => {
+    if (stressStateLoading) return; // Wait for persisted state check
     if (stressData && !stressV1_4State) {
-      const initialState = StressServiceV1_4.initializeState(
-        stressData.heartRate > 0 ? stressData.heartRate - 10 : 60,
-        stressData.hrv > 0 ? stressData.hrv : 35
-      );
-      setStressV1_4State(initialState);
+      // First time user - initialize fresh
+      const initFirstTimeUser = async () => {
+        const today = getTodayDateString();
+        const todayMidnight = getMidnightTimestamp();
+        
+        // Get sleep end time for first-time users too
+        const sleepData = await HealthKitService.getDetailedSleepData();
+        const rawSleepEnd = sleepData.sleepEndDate !== 'N/A'
+          ? new Date(sleepData.sleepEndDate).getTime()
+          : todayMidnight;
+        
+        // Clamp to now - guard against future timestamps
+        const safeSleepEnd = Math.min(rawSleepEnd, Date.now());
+        const initialWindowStart = Math.max(safeSleepEnd, todayMidnight);
+        
+        const initialState = StressServiceV1_4.initializeState(
+          stressData.heartRate > 0 ? stressData.heartRate - 10 : 60,
+          stressData.hrv > 0 ? stressData.hrv : 35
+        );
+        setStressV1_4State(initialState);
+        
+        // Save with sleep end as pointer (not Date.now())
+        await StressStatePersistenceService.saveState(initialState, initialWindowStart, today);
+        lastSaveTimeRef.current = Date.now();
+      };
+      initFirstTimeUser();
     }
-  }, [stressData, stressV1_4State]);
+  }, [stressData, stressV1_4State, stressStateLoading]);
 
   // Reset v1.4 daily stats at midnight (only if there's data to reset)
   useEffect(() => {
-    if (!stressV1_4State) return;
+    // Skip during loading to prevent race with retroactive calculation
+    if (!stressV1_4State || stressStateLoading) return;
     
     const today = getTodayDateString();
     if (stressV1_4LastResetDate !== today) {
@@ -273,7 +455,26 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
       }
       setStressV1_4LastResetDate(today);  // Always update date to prevent re-checking
     }
-  }, [stressV1_4State, stressV1_4LastResetDate]);
+  }, [stressV1_4State, stressV1_4LastResetDate, stressStateLoading]);
+
+  // Throttled save effect for stress state persistence
+  useEffect(() => {
+    if (!stressV1_4State) return;
+    const now = Date.now();
+    if (now - lastSaveTimeRef.current < 60000) return;
+    
+    // Don't save if no completed windows - prevents cursor from jumping forward
+    const lastWindow = stressV1_4State.timeSeries[stressV1_4State.timeSeries.length - 1];
+    if (!lastWindow) return;
+    
+    // Don't save incomplete windows - only save when stressScore is finalized
+    if (lastWindow.stressScore === null) return;
+    
+    lastSaveTimeRef.current = now;
+    const today = getTodayDateString();
+    
+    StressStatePersistenceService.saveState(stressV1_4State, lastWindow.windowStart, today);
+  }, [stressV1_4State]);
 
   // Calculate v1.2 stress score (for display only, state updates handled separately)
   const stressV1_2Score = React.useMemo(() => {
@@ -459,7 +660,7 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
               stress={{ score: stressV1_4Score, onPress: () => setShowStressDetailsV1_4(true) }}
               physicalEffort={{ score: physicalEffortData?.todayPctOfBaseline ?? 0, onPress: () => setShowPhysicalEffortDetails(true) }}
               trainingLoad={{ score: Math.round((trainingLoadMetrics?.loadRatio || 0) * 50), onPress: () => setShowTrainingLoadDetails(true) }}
-              stability={{ score: enhancedMetrics?.stabilityScore || 0, onPress: () => setShowStabilityDetails(true) }}
+              aging={{ score: Math.round(majesticAgeV1_2Result?.ageNow?.ageYears || 0), onPress: () => setShowMajesticAgeDetailsV1_2(true) }}
               symptomRadar={{ score: symptomRadarData?.radarScore || 0, onPress: () => setShowSymptomRadarDetails(true) }}
               fitness={{ score: enhancedMetrics?.fitnessScore || 0, onPress: () => setShowFitnessDetails(true) }}
             />

@@ -98,9 +98,10 @@ const styles = StyleSheet.create({
     letterSpacing: 0.8,
     textTransform: 'uppercase',
     marginBottom: 12,
+    textAlign: 'center',
   },
   row: {
-    flexDirection: 'row',
+    flexDirection: 'column',
     alignItems: 'center',
     gap: 8,
     marginBottom: 8,
@@ -121,7 +122,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: 16,
-    alignSelf: 'flex-start',
+    alignSelf: 'center',
   },
   subtitleChipText: {
     fontSize: 13,
@@ -132,6 +133,7 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: HealthspanColors.textTertiary,
     lineHeight: 16,
+    textAlign: 'center',
   },
 });
 

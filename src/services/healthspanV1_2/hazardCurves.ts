@@ -273,3 +273,4 @@ export function hrLbm(lbmPct?: number, age?: number, sex?: Sex): HazardCurveResu
   };
 }
 
+
