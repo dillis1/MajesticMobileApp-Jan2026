@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef, ReactNode } from 'react';
-import { ScrollView, StyleSheet, Modal, TouchableOpacity, Text, View, Animated, Alert, LayoutAnimation, Platform, UIManager } from 'react-native';
+import { ScrollView, StyleSheet, Modal, TouchableOpacity, Text, View, Animated, Alert, LayoutAnimation, Platform, UIManager, AppState } from 'react-native';
 
 // Enable LayoutAnimation on Android
 if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
@@ -298,6 +298,7 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
   };
 
   // Load persisted stress state and calculate today's missed windows
+  // Runs on mount AND when app returns to foreground
   useEffect(() => {
     const loadAndCalculate = async () => {
       try {
@@ -371,7 +372,18 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
       }
       setStressStateLoading(false);
     };
+    
+    // Run on mount
     loadAndCalculate();
+    
+    // Also run when app returns to foreground (from background)
+    const subscription = AppState.addEventListener('change', (nextAppState) => {
+      if (nextAppState === 'active') {
+        loadAndCalculate();
+      }
+    });
+    
+    return () => subscription.remove();
   }, []);
 
   // Initialize training load when component mounts (using actual user profile)
