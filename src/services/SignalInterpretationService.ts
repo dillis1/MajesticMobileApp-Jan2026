@@ -350,15 +350,21 @@ export async function getReadinessInterpretation(
     // Calculate trend (today vs previous 7 days)
     const trend = getTrendVsRecentWeek(score, history) ?? undefined;
     
-    // Calculate secondary driver (only when recovery is dominant AND negative)
-    let secondaryDriver: SignalInterpretation['secondaryDriver'] = undefined;
+    // For Readiness, put secondary driver into deeperBreakdown (collapsed behind "More >")
+    let deeperBreakdown: SignalInterpretation['deeperBreakdown'] = undefined;
     if (
       driverKey === 'recovery' &&
       components.recovery < 75 &&
       data &&
       hasValidReadinessBaselines(data)
     ) {
-      secondaryDriver = getRecoverySubDriver(data) ?? undefined;
+      const subDriver = getRecoverySubDriver(data);
+      if (subDriver) {
+        deeperBreakdown = {
+          metric: subDriver.copy,
+          context: `${subDriver.why}\n\n${subDriver.guidance}`,
+        };
+      }
     }
     
     // Save to history (fire-and-forget)
@@ -371,7 +377,7 @@ export async function getReadinessInterpretation(
       dataStatus: 'active',
       relativeToBaseline: relative,
       primaryDriver: finalDriver,
-      secondaryDriver,
+      deeperBreakdown,
       headline: template.headline,
       body,
       trend,
@@ -429,7 +435,7 @@ function getSleepBucket(score: number): SleepBucketKey {
 const SLEEP_TEMPLATES: Record<SleepBucketKey, { headline: string; guidance: string }> = {
   poor: { headline: 'Sleep needs attention', guidance: 'Tonight, give yourself the gift of early rest. You deserve it.' },
   fair: { headline: 'Room for improvement', guidance: "Small tweaks can make a big difference. You're on the right track." },
-  good: { headline: 'Solid sleep', guidance: 'Your sleep routine is working — keep it up!' },
+  good: { headline: 'Solid sleep', guidance: 'Your sleep routine is mostly working — a few small adjustments could help you feel more refreshed.' },
   excellent: { headline: 'Excellent sleep', guidance: 'Beautifully done. Your body recovered wonderfully.' },
 };
 

@@ -71,6 +71,11 @@ const InterpretationBlock: React.FC<InterpretationBlockProps> = memo(({
         </>
       )}
       
+      {/* Guidance */}
+      <Text style={[styles.guidance, isMuted && styles.textMuted]}>
+        {guidance}
+      </Text>
+      
       {/* More/Less Toggle (only show if deeperBreakdown exists) */}
       {deeperBreakdown && (
         <TouchableOpacity 
@@ -101,11 +106,6 @@ const InterpretationBlock: React.FC<InterpretationBlockProps> = memo(({
           )}
         </View>
       )}
-      
-      {/* Guidance */}
-      <Text style={[styles.guidance, isMuted && styles.textMuted]}>
-        {guidance}
-      </Text>
     </View>
   );
 });

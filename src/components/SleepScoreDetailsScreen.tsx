@@ -1219,6 +1219,7 @@ if (chartRange === 'all' && filteredHistory.length > CHART_DATA_RANGES.MONTHLY_A
             <InterpretationBlock
               interpretation={interpretation}
               accentColor={getSleepQualityColor(sleepScore)}
+              containerStyle={{ paddingHorizontal: 0 }}
             />
           )}
 
