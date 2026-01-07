@@ -50,7 +50,9 @@ interface WindowValues {
   sleepHours?: number;
   sleepConsistencyPct?: number;
   stepsPerDay?: number;
-  hrz1to3MinPerWeek?: number;
+  hrz1to3MinPerWeek?: number;   // Combined Z1+Z2+Z3, for backward compat
+  hrz1MinPerWeek?: number;      // Zone 1 only (light activity)
+  hrz2to3MinPerWeek?: number;   // Zone 2-3 only (moderate aerobic)
   hrz4to5MinPerWeek?: number;
   strengthMinPerWeek?: number;
   vo2Max?: number;
@@ -67,7 +69,14 @@ function getWindowValues(inputs: HealthspanInputs, window: DataWindow): WindowVa
       sleepHours: inputs.sleepHours_30d,
       sleepConsistencyPct: inputs.sleepConsistencyPct_30d,
       stepsPerDay: inputs.stepsPerDay_30d,
-      hrz1to3MinPerWeek: inputs.hrz1to3MinPerWeek_30d,
+      hrz1MinPerWeek: inputs.hrz1MinPerWeek_30d,
+      hrz2to3MinPerWeek: inputs.hrz2to3MinPerWeek_30d,
+      // Backward compat: use existing combined field if present, else sum split fields
+      // Note: 0 is valid - don't use || undefined
+      hrz1to3MinPerWeek: inputs.hrz1to3MinPerWeek_30d ??
+        (inputs.hrz1MinPerWeek_30d != null || inputs.hrz2to3MinPerWeek_30d != null
+          ? (inputs.hrz1MinPerWeek_30d ?? 0) + (inputs.hrz2to3MinPerWeek_30d ?? 0)
+          : undefined),
       hrz4to5MinPerWeek: inputs.hrz4to5MinPerWeek_30d,
       strengthMinPerWeek: inputs.strengthMinPerWeek_30d,
       vo2Max: inputs.vo2Max_30d,
@@ -81,7 +90,13 @@ function getWindowValues(inputs: HealthspanInputs, window: DataWindow): WindowVa
     sleepHours: inputs.sleepHours_180d,
     sleepConsistencyPct: inputs.sleepConsistencyPct_180d,
     stepsPerDay: inputs.stepsPerDay_180d,
-    hrz1to3MinPerWeek: inputs.hrz1to3MinPerWeek_180d,
+    hrz1MinPerWeek: inputs.hrz1MinPerWeek_180d,
+    hrz2to3MinPerWeek: inputs.hrz2to3MinPerWeek_180d,
+    // Backward compat: use existing combined field if present, else sum split fields
+    hrz1to3MinPerWeek: inputs.hrz1to3MinPerWeek_180d ??
+      (inputs.hrz1MinPerWeek_180d != null || inputs.hrz2to3MinPerWeek_180d != null
+        ? (inputs.hrz1MinPerWeek_180d ?? 0) + (inputs.hrz2to3MinPerWeek_180d ?? 0)
+        : undefined),
     hrz4to5MinPerWeek: inputs.hrz4to5MinPerWeek_180d,
     strengthMinPerWeek: inputs.strengthMinPerWeek_180d,
     vo2Max: inputs.vo2Max_180d,
@@ -105,12 +120,20 @@ function computeRawContributors(
   const age = inputs.chronoAgeYears;
   const sex = inputs.sex;
 
+  // For hrz_1_3: use split fields if available, otherwise use combined field (backward compat)
+  // If split fields exist, use hrHrzCombined with both; if only combined, delegate via hrHrz1to3
+  const hasZ1 = v.hrz1MinPerWeek != null;
+  const hasZ23 = v.hrz2to3MinPerWeek != null;
+  const hrzResult = (hasZ1 || hasZ23)
+    ? curves.hrHrzCombined(v.hrz1MinPerWeek, v.hrz2to3MinPerWeek)
+    : curves.hrHrz1to3(v.hrz1to3MinPerWeek);
+
   // Call each hazard curve with appropriate parameters
   const curveResults: HazardCurveResult[] = [
     curves.hrSleepDuration(v.sleepHours),
     curves.hrSleepConsistency(v.sleepConsistencyPct),
     curves.hrSteps(v.stepsPerDay, age),
-    curves.hrHrz1to3(v.hrz1to3MinPerWeek),
+    hrzResult,
     curves.hrHrz4to5(v.hrz4to5MinPerWeek),
     curves.hrStrength(v.strengthMinPerWeek),
     curves.hrVo2(v.vo2Max, age, sex),
@@ -131,6 +154,7 @@ function computeRawContributors(
     referentText: curveResults[i].referentText,
     note: curveResults[i].note,
     included: curveResults[i].included,
+    displayComponents: curveResults[i].displayComponents,  // Copy for split display
   }));
 }
 
@@ -163,6 +187,69 @@ function applySemAndAgeImpact(contributors: ContributorResult[]): void {
   // Excluded contributors already have ageImpactYears = 0 from initialization
 }
 
+/**
+ * Scale displayComponents to match SEM-adjusted ageImpactYears.
+ *
+ * After SEM adjustment, the contributor's ageImpactYears changes but displayComponents
+ * still have pre-SEM values. This function proportionally scales them to match.
+ */
+function scaleDisplayComponents(contributors: ContributorResult[]): void {
+  for (const c of contributors) {
+    if (c.displayComponents?.length) {
+      // Sum of raw displayComponents (pre-SEM)
+      const rawTotal = c.displayComponents.reduce((sum, dc) => sum + dc.ageImpactYears, 0);
+
+      // Scale to match SEM-adjusted total
+      if (Math.abs(rawTotal) > 0.001) {
+        const scale = c.ageImpactYears / rawTotal;
+        c.displayComponents.forEach(dc => {
+          dc.ageImpactYears *= scale;
+        });
+      }
+    }
+  }
+}
+
+/** Maximum exercise benefit: -5 years combined */
+const EXERCISE_CAP_YEARS = -5;
+
+/**
+ * Apply global cap on exercise benefits (hrz_1_3 + hrz_4_5).
+ * If combined benefit exceeds cap, scale both contributors proportionally.
+ * Also scales displayComponents to maintain consistency.
+ */
+function applyExerciseCap(contributors: ContributorResult[]): void {
+  const hrz13 = contributors.find(c => c.id === 'hrz_1_3');
+  const hrz45 = contributors.find(c => c.id === 'hrz_4_5');
+
+  if (!hrz13?.included && !hrz45?.included) return;
+
+  const combined = (hrz13?.ageImpactYears ?? 0) + (hrz45?.ageImpactYears ?? 0);
+
+  // Only apply cap if combined benefit exceeds the limit (more negative than cap)
+  if (combined >= EXERCISE_CAP_YEARS) return;
+
+  // Scale factor to bring combined to cap
+  const scale = EXERCISE_CAP_YEARS / combined;
+
+  // Apply scale to both contributors
+  if (hrz13?.included) {
+    hrz13.ageImpactYears *= scale;
+    hrz13.lnHrAdj *= scale;
+    // Also scale displayComponents
+    hrz13.displayComponents?.forEach(dc => {
+      dc.ageImpactYears *= scale;
+    });
+    hrz13.note = (hrz13.note ? hrz13.note + ' ' : '') + 'Capped with other exercise.';
+  }
+
+  if (hrz45?.included) {
+    hrz45.ageImpactYears *= scale;
+    hrz45.lnHrAdj *= scale;
+    hrz45.note = (hrz45.note ? hrz45.note + ' ' : '') + 'Capped with other exercise.';
+  }
+}
+
 // ============================================================================
 // MAJESTIC AGE CALCULATION
 // ============================================================================
@@ -172,10 +259,18 @@ function applySemAndAgeImpact(contributors: ContributorResult[]): void {
  */
 export function computeMajesticAge(
   inputs: HealthspanInputs,
-  window: DataWindow
+  window: DataWindow,
+  estimatedZones?: boolean
 ): HealthspanAgeResult {
   const contributors = computeRawContributors(inputs, window);
+
+  // Apply adjustments in order:
+  // 1. SEM adjustment to ageImpactYears
   applySemAndAgeImpact(contributors);
+  // 2. Scale displayComponents to match SEM-adjusted values
+  scaleDisplayComponents(contributors);
+  // 3. Apply global exercise cap (scales both ageImpactYears and displayComponents if needed)
+  applyExerciseCap(contributors);
 
   const omitted = contributors
     .filter(c => !c.included)
@@ -193,6 +288,7 @@ export function computeMajesticAge(
     contributors,
     includedCount: contributors.filter(c => c.included).length,
     omitted,
+    estimatedZones,
   };
 }
 
@@ -202,20 +298,24 @@ export function computeMajesticAge(
 
 /**
  * Compute Pace of Aging by comparing 180-day (current) and 30-day (projected) windows.
+ * 
+ * @param estimatedZones - If true, zone data was estimated from workout types (not real HR)
  */
 export function computePaceOfAging(
   inputs: HealthspanInputs,
-  basedOnDays: { age: number; pace: number }
+  basedOnDays: { age: number; pace: number },
+  estimatedZones?: boolean
 ): PaceOfAgingResult {
-  const ageNow = computeMajesticAge(inputs, "180d");
-  const ageProj = computeMajesticAge(inputs, "30d");
+  const ageNow = computeMajesticAge(inputs, "180d", estimatedZones);
+  const ageProj = computeMajesticAge(inputs, "30d", estimatedZones);
 
   const deltaYearsIn6Months = ageProj.ageYears - ageNow.ageYears;
 
   // Pace = extra bio years per chrono year (deviation from normal)
   // Divide by 0.5 to convert "per 6 months" → "per year"
-  // pace=0 → normal aging, pace=1 → 2× aging, pace=-1 → reverse aging
-  const pace = clamp(deltaYearsIn6Months / 0.5, -1.0, 3.0);
+  // pace=0 → normal aging, pace=1 → 2× aging, pace=-0.5 → 0.5× aging (floor)
+  // Clamped to -0.5 minimum (0.50× multiplier) as 0× aging is biologically impossible
+  const pace = clamp(deltaYearsIn6Months / 0.5, -0.5, 3.0);
 
   return {
     ageNow,

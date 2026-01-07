@@ -280,16 +280,35 @@ export function aggregateWeeklyZones(
 // ============================================================================
 
 /**
- * Map 5 zones to the 2 healthspan contributor buckets.
+ * Map 5 zones to healthspan contributor buckets.
+ * Splits Zone 1 (light activity) from Zone 2-3 (moderate aerobic) for
+ * differential weighting in the combined hazard curve.
  */
 export function getHealthspanZoneInputs(weekly: ZoneMinutes): {
+  hrz1MinPerWeek: number;       // Zone 1 only (light activity)
+  hrz2to3MinPerWeek: number;    // Zone 2-3 (moderate aerobic)
+  hrz4to5MinPerWeek: number;    // Zone 4-5 (vigorous intensity)
+} {
+  return {
+    // Zone 1: Light activity (50-60% HRmax) - secondary driver
+    hrz1MinPerWeek: weekly.zone1,
+    // Zone 2-3: Moderate aerobic (60-80% HRmax) - primary driver
+    hrz2to3MinPerWeek: weekly.zone2 + weekly.zone3,
+    // Zone 4-5: Vigorous intensity (80-100% HRmax)
+    hrz4to5MinPerWeek: weekly.zone4 + weekly.zone5,
+  };
+}
+
+/**
+ * @deprecated Use getHealthspanZoneInputs instead.
+ * Legacy function for backward compatibility.
+ */
+export function getHealthspanZoneInputsLegacy(weekly: ZoneMinutes): {
   hrz1to3MinPerWeek: number;
   hrz4to5MinPerWeek: number;
 } {
   return {
-    // Light-moderate intensity (Zone 1-3)
     hrz1to3MinPerWeek: weekly.zone1 + weekly.zone2 + weekly.zone3,
-    // Vigorous intensity (Zone 4-5)
     hrz4to5MinPerWeek: weekly.zone4 + weekly.zone5,
   };
 }

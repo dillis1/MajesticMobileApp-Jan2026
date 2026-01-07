@@ -5,7 +5,7 @@
  * Each function returns HR (hazard ratio), display text, and inclusion status.
  */
 
-import { Sex } from '../../types/healthspanV1_2';
+import { Sex, DisplayComponent } from '../../types/healthspanV1_2';
 import { clamp } from './utils';
 import { getVo2Target, getNeutralRhr, getLbmTarget } from './referents';
 
@@ -18,6 +18,7 @@ export interface HazardCurveResult {
   referentText: string; // Target/reference description
   note?: string;        // Optional note (e.g., "Benefit capped")
   included: boolean;    // Whether this contributor is included in calculations
+  displayComponents?: DisplayComponent[];  // Split display for composite contributors
 }
 
 // ============================================================================
@@ -116,25 +117,86 @@ export function hrSteps(steps?: number, age?: number): HazardCurveResult {
 }
 
 /**
- * Zone 1-3 (moderate intensity) minutes hazard curve.
- * Light to moderate aerobic activity.
+ * Combined Zone 1 + Zone 2-3 hazard curve with conditional weighting.
+ *
+ * Uses SQRT-based diminishing returns (not linear) to prevent unrealistic gains:
+ * - Zone 2-3: Primary driver, sqrt curve, ~-4y max at 200 min/week
+ * - Zone 1:   Secondary driver, sqrt curve, ~-1.5y max at 150 min/week
+ *             Smoothly down-weighted as Z2-3 increases (not step function)
+ *
+ * Global cap: -5 years combined (applied separately after SEM in HealthspanServiceV1_2)
  * 
- * Impact range: ~-9y (capped at 300 min/week)
+ * @param z1MinPerWeek - Zone 1 (light activity) minutes per week
+ * @param z2to3MinPerWeek - Zone 2-3 (moderate aerobic) minutes per week
  */
-export function hrHrz1to3(minPerWeek?: number): HazardCurveResult {
-  if (minPerWeek == null) {
-    return { hr: 1, valueText: "—", referentText: "Moderate zone minutes/week", included: false };
+export function hrHrzCombined(
+  z1MinPerWeek?: number,
+  z2to3MinPerWeek?: number
+): HazardCurveResult {
+  // Both missing - exclude contributor
+  if (z1MinPerWeek == null && z2to3MinPerWeek == null) {
+    return {
+      hr: 1,
+      valueText: "—",
+      referentText: "Aerobic zone minutes/week",
+      included: false
+    };
   }
 
-  const m = clamp(minPerWeek, 0, 300);
-  const ln = -0.003 * m;
+  const z1 = z1MinPerWeek ?? 0;
+  const z23 = z2to3MinPerWeek ?? 0;
+
+  // Zone 2-3: Primary driver with sqrt diminishing returns
+  // sqrt(200) ≈ 14.1, so -0.028 * 14.1 ≈ -0.40 → ~-4y max
+  const z23Capped = clamp(z23, 0, 200);
+  const lnZ23 = -0.028 * Math.sqrt(z23Capped);
+
+  // Zone 1: Secondary driver with sqrt diminishing returns + smooth weighting
+  // Smooth multiplier: Z1 benefit decreases as Z2-3 increases
+  // At z23=0: weight=1.0, at z23=200: weight=0.25, at z23=267+: weight=0.25
+  const z1Weight = clamp(1 - z23 / 267, 0.25, 1.0);
+  const z1Capped = clamp(z1, 0, 150);
+  // sqrt(150) ≈ 12.2, so -0.012 * 12.2 * 1.0 ≈ -0.15 → ~-1.5y max (full weight)
+  const lnZ1 = -0.012 * Math.sqrt(z1Capped) * z1Weight;
+
+  const lnCombined = lnZ23 + lnZ1;
+
+  // Calculate individual age impacts (for display) using 10× heuristic
+  const z23Impact = lnZ23 * 10;
+  const z1Impact = lnZ1 * 10;
 
   return {
-    hr: Math.exp(ln),
-    valueText: `${Math.round(minPerWeek)} min/wk`,
-    referentText: "Zone 1–3 minutes/week (capped at 300)",
+    hr: Math.exp(lnCombined),
+    valueText: `${Math.round(z1 + z23)} min/wk`,
+    referentText: "Zone 1–3 combined (Z2-3 primary)",
     included: true,
+    displayComponents: [
+      {
+        label: "Zone 1 time",
+        ageImpactYears: z1Impact,
+        valueText: `${Math.round(z1)} min/wk`,
+        referentText: z1Weight < 0.9
+          ? `Down-weighted ${Math.round((1 - z1Weight) * 100)}% (Z2-3 adequate)`
+          : "Light activity",
+      },
+      {
+        label: "Zone 2-3 time",
+        ageImpactYears: z23Impact,
+        valueText: `${Math.round(z23)} min/wk`,
+        referentText: "Primary aerobic benefit",
+      },
+    ],
   };
+}
+
+/**
+ * @deprecated Use hrHrzCombined instead. Kept for backward compatibility.
+ * Zone 1-3 (moderate intensity) minutes hazard curve.
+ */
+export function hrHrz1to3(minPerWeek?: number): HazardCurveResult {
+  // Delegate to combined function, treating all minutes as Z2-3
+  // This maintains backward compatibility for code using the old function
+  return hrHrzCombined(0, minPerWeek);
 }
 
 /**

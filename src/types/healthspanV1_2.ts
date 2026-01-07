@@ -33,7 +33,9 @@ export interface HealthspanInputs {
   sleepHours_180d?: number;          // hours/night
   sleepConsistencyPct_180d?: number; // 0..100
   stepsPerDay_180d?: number;         // steps/day
-  hrz1to3MinPerWeek_180d?: number;   // minutes/week
+  hrz1to3MinPerWeek_180d?: number;   // minutes/week (combined Z1+Z2+Z3, for backward compat)
+  hrz1MinPerWeek_180d?: number;      // Zone 1 only (light activity)
+  hrz2to3MinPerWeek_180d?: number;   // Zone 2-3 only (moderate aerobic)
   hrz4to5MinPerWeek_180d?: number;   // minutes/week
   strengthMinPerWeek_180d?: number;  // minutes/week
   vo2Max_180d?: number;              // mL/kg/min
@@ -44,12 +46,26 @@ export interface HealthspanInputs {
   sleepHours_30d?: number;
   sleepConsistencyPct_30d?: number;
   stepsPerDay_30d?: number;
-  hrz1to3MinPerWeek_30d?: number;
+  hrz1to3MinPerWeek_30d?: number;    // combined Z1+Z2+Z3, for backward compat
+  hrz1MinPerWeek_30d?: number;       // Zone 1 only
+  hrz2to3MinPerWeek_30d?: number;    // Zone 2-3 only
   hrz4to5MinPerWeek_30d?: number;
   strengthMinPerWeek_30d?: number;
   vo2Max_30d?: number;
   rhrBpm_30d?: number;
   lbmPct_30d?: number;
+}
+
+/**
+ * Display component for hazard curves that show multiple UI rows.
+ * Used when a single contributor (e.g., hrz_1_3) needs to display
+ * separate rows for Zone 1 and Zone 2-3.
+ */
+export interface DisplayComponent {
+  label: string;
+  ageImpactYears: number;
+  valueText: string;
+  referentText?: string;
 }
 
 /**
@@ -71,6 +87,9 @@ export interface ContributorResult {
   referentText: string;
   note?: string;
   included: boolean;
+
+  // Split display for composite contributors (e.g., Zone 1 vs Zone 2-3)
+  displayComponents?: DisplayComponent[];
 }
 
 /**
@@ -89,6 +108,9 @@ export interface HealthspanAgeResult {
   // For transparency
   includedCount: number;
   omitted: { id: ContributorId; reason: string }[];
+
+  // True if HR zone data was estimated from workout types (vs real HR samples)
+  estimatedZones?: boolean;
 }
 
 /**

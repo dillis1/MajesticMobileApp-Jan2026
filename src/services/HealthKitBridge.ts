@@ -740,6 +740,37 @@ class HealthKitService {
   }
 
   /**
+   * Get heart rate samples within a specific date range.
+   * Optimized for querying HR data during workout windows.
+   * 
+   * @param startDate - Start of the range
+   * @param endDate - End of the range
+   * @returns Array of HR samples within the range
+   */
+  async getHeartRateSamplesInRange(startDate: Date, endDate: Date): Promise<HealthKitSample[]> {
+    return new Promise((resolve) => {
+      if (!this.healthKit) {
+        resolve([]);
+        return;
+      }
+
+      const options: HealthKitDateRange = {
+        startDate: startDate.toISOString(),
+        endDate: endDate.toISOString(),
+      };
+
+      this.healthKit.getHeartRateSamples(options, (error: string, results: HealthKitSample[]) => {
+        if (error) {
+          console.log('[HealthKit] Error getting HR samples in range:', error);
+          resolve([]);
+        } else {
+          resolve(results || []);
+        }
+      });
+    });
+  }
+
+  /**
    * Calculate Time to Nadir (TTN) - hours from sleep start to lowest heart rate
    * Used in Readiness v1.3 calculation
    * @param sleepStartDate ISO string of sleep start time

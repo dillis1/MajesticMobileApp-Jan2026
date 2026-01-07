@@ -5,6 +5,7 @@
  * consumed by HealthspanInputs.
  */
 
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { HealthspanInputs, Sex } from '../../types/healthspanV1_2';
 import HealthKitService, { HealthKitSample, HealthKitDateRange } from '../HealthKitBridge';
 import {
@@ -16,6 +17,7 @@ import {
   estimateHRmax,
   calculateZoneMinutes,
   getHealthspanZoneInputs,
+  getZoneForHR,
   WorkoutHRSample,
   CREDIBLE_WORKOUT_TYPES,
 } from './HRZoneService';
@@ -27,6 +29,7 @@ import {
 export interface AggregatorResult {
   inputs: HealthspanInputs;
   basedOnDays: { age: number; pace: number };
+  estimatedZones: boolean;  // True if HR zone data was estimated (not real HR samples)
   qualityFlags: {
     insufficientSleep?: boolean;
     missingWorkouts?: boolean;
@@ -50,6 +53,12 @@ interface StepsData {
 }
 
 interface WorkoutZoneData {
+  // Split zone fields (new)
+  hrz1MinPerWeek_30d: number | null;
+  hrz2to3MinPerWeek_30d: number | null;
+  hrz1MinPerWeek_180d: number | null;
+  hrz2to3MinPerWeek_180d: number | null;
+  // Legacy combined field (for backward compat)
   hrz1to3MinPerWeek_30d: number | null;
   hrz4to5MinPerWeek_30d: number | null;
   hrz1to3MinPerWeek_180d: number | null;
@@ -58,6 +67,7 @@ interface WorkoutZoneData {
   strengthMinPerWeek_180d: number | null;
   validWorkouts_30d: number;
   validWorkouts_180d: number;
+  estimatedZones: boolean;  // True if zones were estimated (not real HR data)
 }
 
 interface VO2Data {
@@ -85,7 +95,11 @@ interface BodyCompData {
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 const MIN_SLEEP_NIGHTS = 14;
-const MIN_WORKOUT_DAYS = 7;
+const MIN_WORKOUTS = 7;  // Minimum workouts (not days) for zone data
+
+// AsyncStorage key for zone cache
+const ZONE_CACHE_KEY = 'healthspan_workout_zones_v1';
+const ZONE_CACHE_MAX_AGE_DAYS = 180;
 
 // Strength training workout types
 const STRENGTH_WORKOUT_TYPES = [
@@ -96,6 +110,37 @@ const STRENGTH_WORKOUT_TYPES = [
   'HKWorkoutActivityTypePilates',
   'HKWorkoutActivityTypeYoga',
 ];
+
+// Zone estimation ratios (fallback when HR data unavailable)
+// Format: { z1Ratio: fraction of workout in Zone 1, z23Ratio: fraction in Zone 2-3 }
+const ZONE_ESTIMATION_RATIOS: Record<string, { z1Ratio: number; z23Ratio: number; z45Ratio: number }> = {
+  // Walking/light activity: mostly Zone 1
+  'Walking': { z1Ratio: 0.80, z23Ratio: 0.15, z45Ratio: 0.05 },
+  'Hiking': { z1Ratio: 0.40, z23Ratio: 0.50, z45Ratio: 0.10 },
+  // Moderate cardio: mixed Zone 1-3
+  'Cycling': { z1Ratio: 0.20, z23Ratio: 0.55, z45Ratio: 0.25 },
+  'Swimming': { z1Ratio: 0.15, z23Ratio: 0.60, z45Ratio: 0.25 },
+  'Rowing': { z1Ratio: 0.15, z23Ratio: 0.50, z45Ratio: 0.35 },
+  // Running: higher intensity
+  'Running': { z1Ratio: 0.10, z23Ratio: 0.50, z45Ratio: 0.40 },
+  // HIIT: high Zone 4-5
+  'HighIntensityIntervalTraining': { z1Ratio: 0.05, z23Ratio: 0.30, z45Ratio: 0.65 },
+  'CrossTraining': { z1Ratio: 0.10, z23Ratio: 0.40, z45Ratio: 0.50 },
+  'StairClimbing': { z1Ratio: 0.10, z23Ratio: 0.45, z45Ratio: 0.45 },
+  // Default for unknown types
+  'Other': { z1Ratio: 0.30, z23Ratio: 0.50, z45Ratio: 0.20 },
+};
+
+// Cache structure for workout zone results
+interface WorkoutZoneCache {
+  [workoutId: string]: {
+    z1: number;
+    z23: number;
+    z45: number;
+    estimated: boolean;
+    timestamp: number;
+  };
+}
 
 // ============================================================================
 // HELPER FUNCTIONS
@@ -309,7 +354,121 @@ async function aggregateSteps(): Promise<StepsData> {
 }
 
 /**
- * Aggregate workout zone minutes
+ * Load zone cache from AsyncStorage
+ */
+async function loadZoneCache(): Promise<WorkoutZoneCache> {
+  try {
+    const cached = await AsyncStorage.getItem(ZONE_CACHE_KEY);
+    if (cached) {
+      return JSON.parse(cached);
+    }
+  } catch (error) {
+    console.log('[HealthspanAggregator] Error loading zone cache:', error);
+  }
+  return {};
+}
+
+/**
+ * Save zone cache to AsyncStorage with pruning
+ */
+async function saveZoneCache(cache: WorkoutZoneCache): Promise<void> {
+  try {
+    // Prune entries older than 180 days
+    const cutoff = Date.now() - ZONE_CACHE_MAX_AGE_DAYS * MS_PER_DAY;
+    const pruned: WorkoutZoneCache = {};
+    for (const [id, data] of Object.entries(cache)) {
+      if (data.timestamp >= cutoff) {
+        pruned[id] = data;
+      }
+    }
+    await AsyncStorage.setItem(ZONE_CACHE_KEY, JSON.stringify(pruned));
+  } catch (error) {
+    console.log('[HealthspanAggregator] Error saving zone cache:', error);
+  }
+}
+
+/**
+ * Get workout type name from HKWorkoutActivityType string
+ */
+function getWorkoutTypeName(workoutValue: string): string {
+  // Extract type name from "HKWorkoutActivityTypeRunning" -> "Running"
+  const match = workoutValue.match(/HKWorkoutActivityType(\w+)/);
+  return match ? match[1] : 'Other';
+}
+
+/**
+ * Calculate zone minutes for a single workout using real HR data or estimation
+ */
+async function calculateWorkoutZones(
+  workout: HealthKitSample,
+  hrMax: number,
+  cache: WorkoutZoneCache
+): Promise<{ z1: number; z23: number; z45: number; estimated: boolean }> {
+  const workoutId = (workout as any).uuid || `${workout.startDate}_${workout.value}`;
+  
+  // Check cache first
+  if (cache[workoutId]) {
+    return cache[workoutId];
+  }
+  
+  const startDate = new Date(workout.startDate);
+  const endDate = new Date(workout.endDate);
+  const durationMin = (endDate.getTime() - startDate.getTime()) / (1000 * 60);
+  
+  // Try to get real HR data for this workout
+  const hrSamples = await HealthKitService.getHeartRateSamplesInRange(startDate, endDate);
+  
+  if (hrSamples && hrSamples.length >= 5) {
+    // Use real HR data with pointer walk algorithm
+    let z1 = 0, z23 = 0, z45 = 0;
+    
+    // Sort samples by time
+    const sorted = hrSamples
+      .map(s => ({
+        hr: typeof s.value === 'number' ? s.value : parseFloat(String(s.value)),
+        time: new Date(s.startDate).getTime()
+      }))
+      .filter(s => s.hr > 0 && s.hr < 250)
+      .sort((a, b) => a.time - b.time);
+    
+    // Calculate duration in each zone
+    for (let i = 0; i < sorted.length; i++) {
+      const sample = sorted[i];
+      const nextTime = i < sorted.length - 1 
+        ? sorted[i + 1].time 
+        : endDate.getTime();
+      const durationSec = Math.min((nextTime - sample.time) / 1000, 300); // Cap at 5 min
+      
+      const zone = getZoneForHR(sample.hr, hrMax);
+      const minutes = durationSec / 60;
+      
+      if (zone === 1) z1 += minutes;
+      else if (zone === 2 || zone === 3) z23 += minutes;
+      else if (zone === 4 || zone === 5) z45 += minutes;
+    }
+    
+    const result = { z1, z23, z45, estimated: false };
+    cache[workoutId] = { ...result, timestamp: Date.now() };
+    return result;
+  }
+  
+  // Fallback: estimate from workout type
+  const typeName = getWorkoutTypeName(String(workout.value || ''));
+  const ratios = ZONE_ESTIMATION_RATIOS[typeName] || ZONE_ESTIMATION_RATIOS['Other'];
+  
+  const result = {
+    z1: durationMin * ratios.z1Ratio,
+    z23: durationMin * ratios.z23Ratio,
+    z45: durationMin * ratios.z45Ratio,
+    estimated: true
+  };
+  
+  cache[workoutId] = { ...result, timestamp: Date.now() };
+  return result;
+}
+
+/**
+ * Aggregate workout zone minutes with real HR data and caching
  */
 async function aggregateWorkoutZones(age: number): Promise<WorkoutZoneData> {
   const options = createDateRange(180);
@@ -319,6 +478,10 @@ async function aggregateWorkoutZones(age: number): Promise<WorkoutZoneData> {
 
   if (workouts.length === 0) {
     return {
+      hrz1MinPerWeek_30d: null,
+      hrz2to3MinPerWeek_30d: null,
+      hrz1MinPerWeek_180d: null,
+      hrz2to3MinPerWeek_180d: null,
       hrz1to3MinPerWeek_30d: null,
       hrz4to5MinPerWeek_30d: null,
       hrz1to3MinPerWeek_180d: null,
@@ -327,30 +490,28 @@ async function aggregateWorkoutZones(age: number): Promise<WorkoutZoneData> {
       strengthMinPerWeek_180d: null,
       validWorkouts_30d: 0,
       validWorkouts_180d: 0,
+      estimatedZones: true,
     };
   }
 
-  // Estimate HRmax using WHOOP-faithful methodology
-  // For now, use age-based prior (full implementation would collect HR samples from workouts)
+  // Estimate HRmax
   const hrMaxEstimate = estimateHRmax(age, [], null);
   const hrMax = hrMaxEstimate.hrMax;
 
-  // Collect HR samples from workouts (simplified - would need actual HR data)
-  // For now, estimate zone distribution from workout types
+  // Load cache
+  const cache = await loadZoneCache();
 
   const now = new Date();
   const day30Ago = new Date(now.getTime() - 30 * MS_PER_DAY);
   const day180Ago = new Date(now.getTime() - 180 * MS_PER_DAY);
 
-  let zone1to3_30d = 0;
-  let zone4to5_30d = 0;
-  let strength_30d = 0;
-  let zone1to3_180d = 0;
-  let zone4to5_180d = 0;
-  let strength_180d = 0;
-  let count_30d = 0;
-  let count_180d = 0;
+  // Accumulators
+  let z1_30d = 0, z23_30d = 0, z45_30d = 0, strength_30d = 0;
+  let z1_180d = 0, z23_180d = 0, z45_180d = 0, strength_180d = 0;
+  let count_30d = 0, count_180d = 0;
+  let anyEstimated = false;
 
+  // Process each workout
   for (const workout of workouts) {
     const startDate = new Date(workout.startDate);
     const endDate = new Date(workout.endDate);
@@ -359,51 +520,65 @@ async function aggregateWorkoutZones(age: number): Promise<WorkoutZoneData> {
     if (durationMin < 5 || durationMin > 300) continue; // Filter unreasonable durations
 
     const workoutType = String(workout.value || '');
-    const isStrength = STRENGTH_WORKOUT_TYPES.some(t => workoutType.includes(t.replace('HKWorkoutActivityType', '')));
-    const isVigorous = CREDIBLE_WORKOUT_TYPES.some(t => workoutType.includes(t.replace('HKWorkoutActivityType', '')));
+    const isStrength = STRENGTH_WORKOUT_TYPES.some(t => 
+      workoutType.includes(t.replace('HKWorkoutActivityType', ''))
+    );
 
     // In 180d window
     if (startDate >= day180Ago) {
       count_180d++;
+      
       if (isStrength) {
         strength_180d += durationMin;
-      } else if (isVigorous) {
-        // Estimate 30% in Z4-5, 70% in Z1-3 for vigorous workouts
-        zone4to5_180d += durationMin * 0.3;
-        zone1to3_180d += durationMin * 0.7;
-      } else {
-        // Low intensity - all in Z1-3
-        zone1to3_180d += durationMin;
-      }
-
-      // In 30d window
-      if (startDate >= day30Ago) {
-        count_30d++;
-        if (isStrength) {
+        if (startDate >= day30Ago) {
+          count_30d++;
           strength_30d += durationMin;
-        } else if (isVigorous) {
-          zone4to5_30d += durationMin * 0.3;
-          zone1to3_30d += durationMin * 0.7;
-        } else {
-          zone1to3_30d += durationMin;
+        }
+      } else {
+        // Calculate zones for this workout (uses cache + real HR data)
+        const zones = await calculateWorkoutZones(workout, hrMax, cache);
+        if (zones.estimated) anyEstimated = true;
+        
+        z1_180d += zones.z1;
+        z23_180d += zones.z23;
+        z45_180d += zones.z45;
+        
+        if (startDate >= day30Ago) {
+          count_30d++;
+          z1_30d += zones.z1;
+          z23_30d += zones.z23;
+          z45_30d += zones.z45;
         }
       }
     }
   }
 
+  // Save updated cache
+  await saveZoneCache(cache);
+
   // Convert to weekly average
   const weeksIn30d = 30 / 7;
   const weeksIn180d = 180 / 7;
 
+  const hasEnough30d = count_30d >= MIN_WORKOUTS;
+  const hasEnough180d = count_180d >= MIN_WORKOUTS;
+
   return {
-    hrz1to3MinPerWeek_30d: count_30d >= MIN_WORKOUT_DAYS ? zone1to3_30d / weeksIn30d : null,
-    hrz4to5MinPerWeek_30d: count_30d >= MIN_WORKOUT_DAYS ? zone4to5_30d / weeksIn30d : null,
-    hrz1to3MinPerWeek_180d: count_180d >= MIN_WORKOUT_DAYS ? zone1to3_180d / weeksIn180d : null,
-    hrz4to5MinPerWeek_180d: count_180d >= MIN_WORKOUT_DAYS ? zone4to5_180d / weeksIn180d : null,
-    strengthMinPerWeek_30d: count_30d >= MIN_WORKOUT_DAYS ? strength_30d / weeksIn30d : null,
-    strengthMinPerWeek_180d: count_180d >= MIN_WORKOUT_DAYS ? strength_180d / weeksIn180d : null,
+    // Split zone fields
+    hrz1MinPerWeek_30d: hasEnough30d ? z1_30d / weeksIn30d : null,
+    hrz2to3MinPerWeek_30d: hasEnough30d ? z23_30d / weeksIn30d : null,
+    hrz1MinPerWeek_180d: hasEnough180d ? z1_180d / weeksIn180d : null,
+    hrz2to3MinPerWeek_180d: hasEnough180d ? z23_180d / weeksIn180d : null,
+    // Legacy combined fields (sum of z1 + z23)
+    hrz1to3MinPerWeek_30d: hasEnough30d ? (z1_30d + z23_30d) / weeksIn30d : null,
+    hrz4to5MinPerWeek_30d: hasEnough30d ? z45_30d / weeksIn30d : null,
+    hrz1to3MinPerWeek_180d: hasEnough180d ? (z1_180d + z23_180d) / weeksIn180d : null,
+    hrz4to5MinPerWeek_180d: hasEnough180d ? z45_180d / weeksIn180d : null,
+    strengthMinPerWeek_30d: hasEnough30d ? strength_30d / weeksIn30d : null,
+    strengthMinPerWeek_180d: hasEnough180d ? strength_180d / weeksIn180d : null,
     validWorkouts_30d: count_30d,
     validWorkouts_180d: count_180d,
+    estimatedZones: anyEstimated,
   };
 }
 
@@ -612,7 +787,13 @@ export async function aggregateHealthspanInputs(
     sleepHours_180d: sleepDuration.avgHours_180d ?? undefined,
     sleepConsistencyPct_180d: sleepConsistency.pct_180d ?? undefined,
     stepsPerDay_180d: steps.avgSteps_180d ?? undefined,
-    hrz1to3MinPerWeek_180d: workoutZones.hrz1to3MinPerWeek_180d ?? undefined,
+    // Split zone fields (new)
+    hrz1MinPerWeek_180d: workoutZones.hrz1MinPerWeek_180d ?? undefined,
+    hrz2to3MinPerWeek_180d: workoutZones.hrz2to3MinPerWeek_180d ?? undefined,
+    // Legacy combined field (for backward compat - 0 is valid, don't use || undefined)
+    hrz1to3MinPerWeek_180d: workoutZones.hrz1MinPerWeek_180d != null || workoutZones.hrz2to3MinPerWeek_180d != null
+      ? (workoutZones.hrz1MinPerWeek_180d ?? 0) + (workoutZones.hrz2to3MinPerWeek_180d ?? 0)
+      : workoutZones.hrz1to3MinPerWeek_180d ?? undefined,
     hrz4to5MinPerWeek_180d: workoutZones.hrz4to5MinPerWeek_180d ?? undefined,
     strengthMinPerWeek_180d: workoutZones.strengthMinPerWeek_180d ?? undefined,
     vo2Max_180d: vo2.vo2Max_180d ?? undefined,
@@ -623,7 +804,13 @@ export async function aggregateHealthspanInputs(
     sleepHours_30d: sleepDuration.avgHours_30d ?? undefined,
     sleepConsistencyPct_30d: sleepConsistency.pct_30d ?? undefined,
     stepsPerDay_30d: steps.avgSteps_30d ?? undefined,
-    hrz1to3MinPerWeek_30d: workoutZones.hrz1to3MinPerWeek_30d ?? undefined,
+    // Split zone fields (new)
+    hrz1MinPerWeek_30d: workoutZones.hrz1MinPerWeek_30d ?? undefined,
+    hrz2to3MinPerWeek_30d: workoutZones.hrz2to3MinPerWeek_30d ?? undefined,
+    // Legacy combined field (for backward compat)
+    hrz1to3MinPerWeek_30d: workoutZones.hrz1MinPerWeek_30d != null || workoutZones.hrz2to3MinPerWeek_30d != null
+      ? (workoutZones.hrz1MinPerWeek_30d ?? 0) + (workoutZones.hrz2to3MinPerWeek_30d ?? 0)
+      : workoutZones.hrz1to3MinPerWeek_30d ?? undefined,
     hrz4to5MinPerWeek_30d: workoutZones.hrz4to5MinPerWeek_30d ?? undefined,
     strengthMinPerWeek_30d: workoutZones.strengthMinPerWeek_30d ?? undefined,
     vo2Max_30d: vo2.vo2Max_30d ?? undefined,
@@ -650,7 +837,7 @@ export async function aggregateHealthspanInputs(
   // Quality flags
   const qualityFlags = {
     insufficientSleep: sleepDuration.validNights_30d < MIN_SLEEP_NIGHTS,
-    missingWorkouts: workoutZones.validWorkouts_30d < MIN_WORKOUT_DAYS,
+    missingWorkouts: workoutZones.validWorkouts_30d < MIN_WORKOUTS,
     sparseVo2: vo2.sampleCount_180d < 2,
     missingBodyComp: bodyComp.lbmPct_180d === null,
   };
@@ -658,6 +845,7 @@ export async function aggregateHealthspanInputs(
   return {
     inputs,
     basedOnDays,
+    estimatedZones: workoutZones.estimatedZones,
     qualityFlags,
   };
 }

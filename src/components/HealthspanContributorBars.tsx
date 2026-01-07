@@ -57,37 +57,41 @@ function getDeltaStyle(ageImpactYears: number): object {
 
 interface ContributorRowProps {
   contributor: ContributorResult;
+  isEstimated?: boolean;  // Show "~" indicator for estimated zone data
 }
 
-function ContributorRow({ contributor }: ContributorRowProps) {
-  const [expanded, setExpanded] = useState(false);
-
+/**
+ * Render a single bar row for one contributor or display component
+ */
+function BarRow({
+  label,
+  ageImpactYears,
+  valueText,
+  referentText,
+  note,
+  isEstimated,
+}: {
+  label: string;
+  ageImpactYears: number;
+  valueText: string;
+  referentText?: string;
+  note?: string;
+  isEstimated?: boolean;
+}) {
   // Calculate bar magnitude (0-1)
-  const magnitude = Math.min(Math.abs(contributor.ageImpactYears), BAR_MAX_YEARS) / BAR_MAX_YEARS;
-  const isNegative = contributor.ageImpactYears < 0; // Younger = green bar on left
-  const isPositive = contributor.ageImpactYears > 0; // Older = red bar on right
-
-  if (!contributor.included) {
-    return (
-      <View style={[styles.contributorRow, styles.rowExcluded]}>
-        <View style={styles.rowHeader}>
-          <Text style={styles.rowLabel}>{contributor.label}</Text>
-          <Text style={styles.excludedLabel}>Missing data</Text>
-        </View>
-      </View>
-    );
-  }
+  const magnitude = Math.min(Math.abs(ageImpactYears), BAR_MAX_YEARS) / BAR_MAX_YEARS;
+  const isNegative = ageImpactYears < 0; // Younger = green bar on left
+  const isPositive = ageImpactYears > 0; // Older = red bar on right
 
   return (
-    <TouchableOpacity
-      style={styles.contributorRow}
-      onPress={() => setExpanded(!expanded)}
-      activeOpacity={0.7}
-    >
+    <View style={styles.barRowContainer}>
       <View style={styles.rowHeader}>
-        <Text style={styles.rowLabel}>{contributor.label}</Text>
-        <Text style={[styles.rowDelta, getDeltaStyle(contributor.ageImpactYears)]}>
-          {formatDelta(contributor.ageImpactYears)}
+        <Text style={styles.rowLabel}>
+          {label}
+          {isEstimated && <Text style={styles.estimatedBadge}> ~</Text>}
+        </Text>
+        <Text style={[styles.rowDelta, getDeltaStyle(ageImpactYears)]}>
+          {formatDelta(ageImpactYears)}
         </Text>
       </View>
 
@@ -125,8 +129,76 @@ function ContributorRow({ contributor }: ContributorRowProps) {
 
       {/* Metadata line */}
       <Text style={styles.rowMeta}>
-        {contributor.valueText} • {contributor.referentText}
+        {valueText}{referentText ? ` • ${referentText}` : ''}
       </Text>
+    </View>
+  );
+}
+
+function ContributorRow({ contributor, isEstimated }: ContributorRowProps) {
+  const [expanded, setExpanded] = useState(false);
+
+  if (!contributor.included) {
+    return (
+      <View style={[styles.contributorRow, styles.rowExcluded]}>
+        <View style={styles.rowHeader}>
+          <Text style={styles.rowLabel}>{contributor.label}</Text>
+          <Text style={styles.excludedLabel}>Missing data</Text>
+        </View>
+      </View>
+    );
+  }
+
+  // If displayComponents exist, render multiple rows (e.g., Zone 1 and Zone 2-3 separately)
+  if (contributor.displayComponents && contributor.displayComponents.length > 0) {
+    return (
+      <TouchableOpacity
+        style={styles.contributorRow}
+        onPress={() => setExpanded(!expanded)}
+        activeOpacity={0.7}
+      >
+        {contributor.displayComponents.map((dc, idx) => (
+          <View key={`${contributor.id}-${idx}`}>
+            <BarRow
+              label={dc.label}
+              ageImpactYears={dc.ageImpactYears}
+              valueText={dc.valueText}
+              referentText={dc.referentText}
+              isEstimated={isEstimated}
+            />
+          </View>
+        ))}
+
+        {/* Expanded details for combined contributor */}
+        {expanded && (
+          <View style={styles.expanded}>
+            <Text style={styles.expandedText}>
+              <Text style={styles.expandedHighlight}>Combined impact:</Text> {formatDelta(contributor.ageImpactYears)}
+            </Text>
+            {contributor.note && (
+              <Text style={styles.expandedText}>{contributor.note}</Text>
+            )}
+          </View>
+        )}
+      </TouchableOpacity>
+    );
+  }
+
+  // Standard single-row rendering
+  return (
+    <TouchableOpacity
+      style={styles.contributorRow}
+      onPress={() => setExpanded(!expanded)}
+      activeOpacity={0.7}
+    >
+      <BarRow
+        label={contributor.label}
+        ageImpactYears={contributor.ageImpactYears}
+        valueText={contributor.valueText}
+        referentText={contributor.referentText}
+        note={contributor.note}
+        isEstimated={contributor.id === 'hrz_1_3' && isEstimated}
+      />
 
       {/* Expanded details */}
       {expanded && (
@@ -156,9 +228,10 @@ function ContributorRow({ contributor }: ContributorRowProps) {
 interface DomainSectionProps {
   domain: ContributorDomain;
   contributors: ContributorResult[];
+  estimatedZones?: boolean;
 }
 
-function DomainSection({ domain, contributors }: DomainSectionProps) {
+function DomainSection({ domain, contributors, estimatedZones }: DomainSectionProps) {
   return (
     <View style={styles.domainSection}>
       <View style={styles.domainHeader}>
@@ -166,7 +239,11 @@ function DomainSection({ domain, contributors }: DomainSectionProps) {
         <Text style={styles.domainHint}>{DOMAIN_HINTS[domain]}</Text>
       </View>
       {contributors.map((contributor) => (
-        <ContributorRow key={contributor.id} contributor={contributor} />
+        <ContributorRow 
+          key={contributor.id} 
+          contributor={contributor}
+          isEstimated={contributor.id === 'hrz_1_3' && estimatedZones}
+        />
       ))}
     </View>
   );
@@ -179,9 +256,10 @@ function DomainSection({ domain, contributors }: DomainSectionProps) {
 interface HealthspanContributorBarsProps {
   result: HealthspanAgeResult;
   title?: string;
+  estimatedZones?: boolean;  // True if zone data was estimated (not real HR samples)
 }
 
-export function HealthspanContributorBars({ result, title }: HealthspanContributorBarsProps) {
+export function HealthspanContributorBars({ result, title, estimatedZones }: HealthspanContributorBarsProps) {
   // Group contributors by domain
   const sleepContributors = result.contributors.filter(c => c.domain === 'Sleep Health');
   const activityContributors = result.contributors.filter(c => c.domain === 'Physical Activity');
@@ -191,6 +269,9 @@ export function HealthspanContributorBars({ result, title }: HealthspanContribut
   const delta = result.ageYears - result.chronoAgeYears;
   const deltaSign = delta >= 0 ? '+' : '';
   const deltaColor = delta < 0 ? HealthspanColors.positive : HealthspanColors.negative;
+
+  // Use prop or fall back to result.estimatedZones
+  const showEstimated = estimatedZones ?? result.estimatedZones;
 
   return (
     <View style={styles.card}>
@@ -219,7 +300,11 @@ export function HealthspanContributorBars({ result, title }: HealthspanContribut
 
       {/* Domain sections */}
       <DomainSection domain="Sleep Health" contributors={sleepContributors} />
-      <DomainSection domain="Physical Activity" contributors={activityContributors} />
+      <DomainSection 
+        domain="Physical Activity" 
+        contributors={activityContributors} 
+        estimatedZones={showEstimated}
+      />
       <DomainSection domain="Fitness" contributors={fitnessContributors} />
     </View>
   );
@@ -417,6 +502,18 @@ const styles = StyleSheet.create({
     height: StyleSheet.hairlineWidth,
     backgroundColor: HealthspanColors.divider,
     marginVertical: 12,
+  },
+
+  // Bar row container (for displayComponents)
+  barRowContainer: {
+    marginBottom: 8,
+  },
+
+  // Estimated zone indicator
+  estimatedBadge: {
+    color: 'rgba(255,255,255,0.4)',
+    fontSize: 12,
+    fontWeight: '400',
   },
 });
 
