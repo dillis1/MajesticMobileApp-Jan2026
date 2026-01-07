@@ -586,47 +586,44 @@ const SleepScoreDetailsScreen: React.FC<SleepScoreDetailsScreenProps> = ({
       if (sleepScoreComponents) {
         // Calculate efficiency (guard against division by zero/invalid)
         const efficiencyPercent = sleepDetailData.inBedMinutes > 0
-          ? (sleepDetailData.totalSleepMinutes / sleepDetailData.inBedMinutes) * CHART_DATA_RANGES.MAX_VALUE
-          : undefined;
-        
-        const interp = await getSleepInterpretation({
-          score: sleepScoreComponents.final,
-          components: sleepScoreComponents,
-          rawData: {
-            totalSleepMinutes: sleepDetailData.totalSleepMinutes,
-            inBedMinutes: sleepDetailData.inBedMinutes,
-            efficiencyPercent: efficiencyPercent && isFinite(efficiencyPercent) ? efficiencyPercent : undefined,
-          },
-        });
-        setInterpretation(interp);
-      }
-    }
-    loadInterpretation();
-  }, [sleepScoreComponents, sleepDetailData]);
-
-  // Load interpretation when components change
-  useEffect(() => {
-    async function loadInterpretation() {
-      if (sleepScoreComponents) {
-        // Calculate efficiency (guard against division by zero/invalid)
-        const efficiencyPercent = sleepDetailData.inBedMinutes > 0
           ? (sleepDetailData.totalSleepMinutes / sleepDetailData.inBedMinutes) * 100
           : undefined;
         
+        // Calculate stage percentages for Level 2 breakdown
+        const actualTotalSleep = sleepDetailData.lightSleepMinutes + 
+                                 sleepDetailData.deepSleepMinutes + 
+                                 sleepDetailData.remSleepMinutes;
+        const deepPercent = actualTotalSleep > 0 
+          ? Math.round((sleepDetailData.deepSleepMinutes / actualTotalSleep) * 100) 
+          : 0;
+        const remPercent = actualTotalSleep > 0 
+          ? Math.round((sleepDetailData.remSleepMinutes / actualTotalSleep) * 100) 
+          : 0;
+        
         const interp = await getSleepInterpretation({
           score: sleepScoreComponents.final,
           components: sleepScoreComponents,
           rawData: {
+            // Existing
             totalSleepMinutes: sleepDetailData.totalSleepMinutes,
             inBedMinutes: sleepDetailData.inBedMinutes,
             efficiencyPercent: efficiencyPercent && isFinite(efficiencyPercent) ? efficiencyPercent : undefined,
+            // NEW for Level 2 breakdown
+            awakenings: sleepDetailData.awakenings,
+            deepSleepPercent: deepPercent,
+            remSleepPercent: remPercent,
+            lowestHR: sleepRhrMin ?? sleepDetailData.rhrMin,
+            hrv: sleepSdnn ?? sleepDetailData.sdnn,
+            hrvBaseline: stabilityData?.personalBaselines?.hrvMean,
+            rhrBaseline: stabilityData?.personalBaselines?.rhrMean,
+            bedtimeFormatted: sleepDetailData.bedtime,
           },
         });
         setInterpretation(interp);
       }
     }
     loadInterpretation();
-  }, [sleepScoreComponents, sleepDetailData]);
+  }, [sleepScoreComponents, sleepDetailData, sleepSdnn, sleepRhrMin, stabilityData]);
 
   // Fetch HR and SpO2 data when modal opens
   useEffect(() => {

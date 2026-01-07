@@ -11,7 +11,6 @@ import { HEALTH_COLORS } from '../constants/healthConstants';
 import {
   RadarLevel,
   RadarStatus,
-  CONFIDENCE_THRESHOLDS,
 } from '../types/symptomRadar';
 
 // ============================================================================
@@ -50,7 +49,6 @@ const STATUS_SUBTEXT: Record<RadarStatus, string> = {
 interface SymptomRadarCardProps {
   radarLevel: RadarLevel;
   status: RadarStatus;
-  confidenceScore: number;
   onPress?: () => void;
 }
 
@@ -59,20 +57,7 @@ interface SymptomRadarCardProps {
 // ============================================================================
 
 const SymptomRadarCard: React.FC<SymptomRadarCardProps> = memo(
-  ({ radarLevel, status, confidenceScore, onPress }) => {
-    // Determine if we should show the signal tag
-    const showSignalTag = useMemo(() => {
-      return status === 'active' || status === 'provisional';
-    }, [status]);
-
-    // Determine signal tag text
-    const signalTagText = useMemo(() => {
-      if (!showSignalTag) return null;
-      return confidenceScore >= CONFIDENCE_THRESHOLDS.REAL_DATA
-        ? 'REAL DATA'
-        : 'LIMITED DATA';
-    }, [showSignalTag, confidenceScore]);
-
+  ({ radarLevel, status, onPress }) => {
     // Get display text based on status
     const displayText = useMemo(() => {
       if (status === 'collecting' || status === 'calibrating') {
@@ -144,15 +129,6 @@ const SymptomRadarCard: React.FC<SymptomRadarCardProps> = memo(
               )}
             </View>
 
-            {/* Signal Tag (only for active/provisional) */}
-            {signalTagText && (
-              <View style={styles.signalTagContainer}>
-                <Text style={[styles.signalTag, { color: secondaryTextColor }]}>
-                  {signalTagText}
-                </Text>
-              </View>
-            )}
-
             {/* Center Content - Categorical State Text ONLY */}
             <View style={styles.centerContent}>
               <Text style={[styles.levelText, { color: textColor }]}>
@@ -209,15 +185,6 @@ const styles = StyleSheet.create({
   },
   arrow: {
     fontSize: 20,
-  },
-  signalTagContainer: {
-    marginBottom: 16,
-  },
-  signalTag: {
-    fontSize: 11,
-    fontWeight: '500',
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
   },
   centerContent: {
     paddingVertical: 24,

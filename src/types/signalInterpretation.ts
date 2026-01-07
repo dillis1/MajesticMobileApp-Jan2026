@@ -56,6 +56,15 @@ export interface SignalInterpretation {
   dataStatus: DataStatus;
   relativeToBaseline?: RelativePosition; // Only shown when status = 'active'
   primaryDriver: string;        // REQUIRED - always has a value (use fallback if needed)
+  secondaryDriver?: {           // Optional: detailed explanation when recovery is the primary driver
+    copy: string;               // What happened (e.g., "Elevated resting heart rate...")
+    why: string;                // Context (e.g., "Resting heart rate can rise when...")
+    guidance: string;           // Actionable advice
+  };
+  deeperBreakdown?: {           // Optional: Level 2 - specific metric behind "More" toggle
+    metric: string;             // e.g., "Heart rate variability was 25.8 ms — lower than your baseline of ~35 ms."
+    context?: string;           // Optional context (e.g., "This suggests your nervous system may not have fully shifted into rest mode.")
+  };
   headline: string;
   body: string;
   trend?: string;               // NEW: e.g., "Up 8% from your recent week"

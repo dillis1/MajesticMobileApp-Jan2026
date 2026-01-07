@@ -25,7 +25,7 @@ import {
   StabilityScoreComponents,
 } from '../types/health';
 import { StressServiceV1_4 } from './StressServiceV1_4';
-import { 
+import {
   getScoreRelativeToBaseline, 
   getRelativeText, 
   loadHistory,
@@ -36,6 +36,7 @@ import {
   getTrendWeekVsMonth,
   getTrendPaceMonthOverMonth,
 } from './SignalHistoryService';
+import { SLEEP_DURATION } from '../constants/sleepConstants';
 
 // ============================================================================
 // READINESS INTERPRETATION
@@ -113,6 +114,117 @@ const READINESS_DRIVER_TEXT: Record<string, { negative: string; positive: string
     positive: '', // Penalty only applies when negative
   },
 };
+
+// ============================================================================
+// RECOVERY SUB-DRIVER (Secondary Driver for Readiness)
+// ============================================================================
+
+/**
+ * Templates for recovery sub-drivers
+ * Shown when recovery is the primary driver AND is negative
+ */
+const RECOVERY_SUB_DRIVER_TEMPLATES: Record<string, { copy: string; why: string; guidance: string }> = {
+  rhr: {
+    copy: 'Elevated resting heart rate overnight was the main factor affecting recovery.',
+    why: 'Resting heart rate can rise when the body is under increased load — such as from stress, inflammation, illness, alcohol, or late-day physical exertion.',
+    guidance: 'Taking a lighter approach today and prioritizing recovery may be helpful.',
+  },
+  hrv: {
+    copy: 'Lower-than-usual heart rate variability overnight contributed most to reduced recovery.',
+    why: 'HRV often decreases after physical or mental strain, disrupted sleep, illness, or changes in routine that stress the nervous system.',
+    guidance: 'Lower-intensity activity and reduced demands may feel more supportive today.',
+  },
+  hrvBalance: {
+    copy: 'Your recent recovery trend has been running lower than your longer-term baseline.',
+    why: 'Over time, sustained training load, ongoing stress, or inconsistent sleep can gradually reduce recovery capacity.',
+    guidance: 'It may be worth reassessing overall workload, stress levels, or sleep consistency.',
+  },
+  recoveryIndex: {
+    copy: 'Your heart rate reached its lowest point later than usual during sleep, which affected recovery.',
+    why: 'Delayed overnight recovery can occur when the body stays physiologically active late into the night — such as after late meals, alcohol, evening exercise, stress, or insufficient wind-down time before sleep.',
+    guidance: 'Allowing more time to unwind in the evening or extending the time available for sleep may help support earlier recovery.',
+  },
+};
+
+// Priority order for tie-breaking (RHR has highest weight at 40%)
+const RECOVERY_SUB_PRIORITY = ['rhr', 'hrv', 'recoveryIndex', 'hrvBalance'] as const;
+
+/**
+ * Get the secondary driver for recovery
+ * Re-calculates sub-scores from raw ReadinessData using exact formulas from ReadinessService.ts
+ * Returns null if data is invalid or all sub-scores are positive
+ */
+function getRecoverySubDriver(data: ReadinessData): {
+  copy: string;
+  why: string;
+  guidance: string;
+} | null {
+  // Guard: need valid baselines
+  if (!hasValidReadinessBaselines(data)) return null;
+  
+  // Guard: need valid current night's values
+  if (!data.RHR_min || data.RHR_min <= 0) return null;
+  if (data.TTN == null || isNaN(data.TTN) || data.TTN < 0) return null;  // TTN = 0 is valid (immediate nadir)
+  if (!data.sleep14 || data.sleep14 <= 0) return null;
+  
+  const NEUTRAL = 75;
+  const safeRHRBase = data.RHR_min_base > 0 ? data.RHR_min_base : 60;
+  const safeRMSSDBase = data.RMSSD_base > 0 ? data.RMSSD_base : 40;
+  const safeRMSSD = data.RMSSD > 0 ? data.RMSSD : safeRMSSDBase;
+  
+  // Re-calculate sub-scores (mirrors ReadinessService logic)
+  const u = (data.RHR_min - safeRHRBase) / (0.08 * safeRHRBase);
+  const rhrScore = clamp(80 - 40 * Math.tanh(u), 0, 100);
+  
+  const z = Math.log(safeRMSSD / safeRMSSDBase);
+  const hrvScore = clamp(80 + 40 * Math.tanh(z / 0.25), 0, 100);
+  
+  // HRVBalance_score (exact formula from ReadinessService)
+  const r_h = safeRMSSD / safeRMSSDBase;
+  let hrvBalanceScore = 0;
+  if (r_h >= 1.10) hrvBalanceScore = 100;
+  else if (r_h >= 1.00) hrvBalanceScore = 80 + 200 * (r_h - 1.00);
+  else if (r_h >= 0.95) hrvBalanceScore = 65 + 300 * (r_h - 0.95);
+  else if (r_h >= 0.90) hrvBalanceScore = 40 + 500 * (r_h - 0.90);
+  else if (r_h >= 0.80) hrvBalanceScore = 10 + 300 * (r_h - 0.80);
+  hrvBalanceScore = clamp(hrvBalanceScore, 0, 100);
+  
+  // RecoveryIndex_score (exact formula from ReadinessService)
+  const RI_hours = Math.max(data.sleep14 - data.TTN, 0);
+  let recoveryIndexScore = 0;
+  if (RI_hours >= 6.0) recoveryIndexScore = 100;
+  else if (RI_hours >= 4.0) recoveryIndexScore = 60 + 20 * (RI_hours - 4.0);
+  else if (RI_hours >= 2.0) recoveryIndexScore = 20 + 20 * (RI_hours - 2.0);
+  recoveryIndexScore = clamp(recoveryIndexScore, 0, 100);
+  
+  // Calculate weighted contributions (negative = below neutral)
+  const contributions: Record<string, number> = {
+    rhr: 0.40 * (rhrScore - NEUTRAL),
+    hrv: 0.20 * (hrvScore - NEUTRAL),
+    hrvBalance: 0.20 * (hrvBalanceScore - NEUTRAL),
+    recoveryIndex: 0.20 * (recoveryIndexScore - NEUTRAL),
+  };
+  
+  // Find most negative contribution
+  let worstKey = 'rhr';
+  let worstVal = 0;
+  for (const [key, val] of Object.entries(contributions)) {
+    if (val < worstVal) {
+      worstVal = val;
+      worstKey = key;
+    }
+  }
+  
+  // Tie-break using priority order
+  const tiedKeys = Object.entries(contributions)
+    .filter(([_, val]) => val === worstVal)
+    .map(([key]) => key);
+  if (tiedKeys.length > 1) {
+    worstKey = RECOVERY_SUB_PRIORITY.find(p => tiedKeys.includes(p)) || worstKey;
+  }
+  
+  return RECOVERY_SUB_DRIVER_TEMPLATES[worstKey];
+}
 
 /**
  * Get readiness primary driver using weighted contributions
@@ -238,6 +350,17 @@ export async function getReadinessInterpretation(
     // Calculate trend (today vs previous 7 days)
     const trend = getTrendVsRecentWeek(score, history) ?? undefined;
     
+    // Calculate secondary driver (only when recovery is dominant AND negative)
+    let secondaryDriver: SignalInterpretation['secondaryDriver'] = undefined;
+    if (
+      driverKey === 'recovery' &&
+      components.recovery < 75 &&
+      data &&
+      hasValidReadinessBaselines(data)
+    ) {
+      secondaryDriver = getRecoverySubDriver(data) ?? undefined;
+    }
+    
     // Save to history (fire-and-forget)
     saveTodayScore('readiness', score, String(bucket), 'active').catch(() => {});
     
@@ -248,6 +371,7 @@ export async function getReadinessInterpretation(
       dataStatus: 'active',
       relativeToBaseline: relative,
       primaryDriver: finalDriver,
+      secondaryDriver,
       headline: template.headline,
       body,
       trend,
@@ -276,10 +400,20 @@ interface SleepInterpretationInput {
   score: number;
   components: SleepScoreComponents;
   rawData?: {
+    // Existing
     totalSleepMinutes: number;      // e.g., 465 (7h 45m)
     efficiencyPercent?: number;     // e.g., 92 (undefined if inBedMinutes invalid)
     inBedMinutes: number;           // e.g., 505
     bedtimeDeviation?: number;      // minutes from usual bedtime
+    // NEW for Level 2 deeper breakdown
+    awakenings?: number;            // e.g., 14
+    deepSleepPercent?: number;      // e.g., 7 (percent of total sleep)
+    remSleepPercent?: number;       // e.g., 17 (percent of total sleep)
+    lowestHR?: number;              // e.g., 62 (bpm)
+    hrv?: number;                   // e.g., 25.8 (ms)
+    hrvBaseline?: number;           // from stabilityData.personalBaselines.hrvMean
+    rhrBaseline?: number;           // from stabilityData.personalBaselines.rhrMean
+    bedtimeFormatted?: string;      // e.g., "12:19 am"
   };
 }
 
@@ -337,6 +471,187 @@ const SLEEP_DRIVER_TEXT: Record<string, { negative: string; positive: string }> 
     positive: 'Your overnight recovery was strong.',
   },
 };
+
+// Level 1: Secondary driver templates (copy/why/guidance)
+const SLEEP_SUB_DRIVER_TEMPLATES: Record<string, { copy: string; why: string; guidance: string }> = {
+  duration_under: {
+    copy: "You didn't get as much sleep as your body needed last night.",
+    why: "Sleep is the brain and body's primary window for repair. When sleep time is shortened, essential processes—such as immune regulation, metabolic balance, and memory consolidation—have less opportunity to complete.",
+    guidance: "Gently prioritizing an earlier bedtime tonight can help your body regain the full benefits of sleep.",
+  },
+  duration_over: {
+    copy: "You slept longer than your body typically needs.",
+    why: "While sleep is restorative, oversleeping can sometimes leave you feeling groggy or indicate your body is working harder to recover from accumulated strain.",
+    guidance: "Maintaining a consistent wake time may help regulate your sleep cycle.",
+  },
+  efficiency: {
+    copy: "Your sleep was less efficient than usual, with more time spent awake during the night.",
+    why: "Difficulty falling or staying asleep can make it harder for the brain to sustain deeper, more restorative sleep stages, even when time in bed is sufficient.",
+    guidance: "A calm, consistent wind-down routine may help your nervous system ease more smoothly into sleep.",
+  },
+  restfulness: {
+    copy: "Your sleep was more fragmented than usual, which may have reduced how restorative it felt.",
+    why: "Brief awakenings interrupt sleep cycles and can limit the brain's ability to fully benefit from deep and REM sleep.",
+    guidance: "Small adjustments to your sleep environment—such as reducing light, noise, or temperature—can support more continuous rest.",
+  },
+  stageBalance: {
+    copy: "Your balance of deep and REM sleep was lower than usual last night.",
+    why: "Deep sleep supports physical repair, while REM sleep plays an important role in emotional and cognitive recovery. When either is reduced, overall restoration can be affected.",
+    guidance: "Protecting consistent sleep timing and minimizing late-evening disruptions may help these stages return naturally.",
+  },
+  timing: {
+    copy: "Your sleep timing was later or more variable than usual.",
+    why: "The brain's circadian rhythm benefits from regular timing. Shifts in bedtime can subtly reduce sleep quality, even if total sleep time feels adequate.",
+    guidance: "A steady bedtime—even within a small window—can help reinforce your natural sleep rhythm.",
+  },
+  restoration: {
+    copy: "Your overnight recovery signals were slightly weaker than usual.",
+    why: "Heart rate and heart-rate variability during sleep reflect how fully the nervous system settles into recovery. When this process is delayed, the body may not fully recharge overnight.",
+    guidance: "Allowing yourself more time to unwind in the evening and easing late stimulation may help support deeper recovery.",
+  },
+};
+
+/**
+ * Get sleep secondary driver (Level 1) - looks up template by driverKey
+ * Special case: Duration has two templates (undersleep vs oversleep)
+ */
+function getSleepSubDriver(
+  driverKey: string,
+  rawData?: SleepInterpretationInput['rawData']
+): { copy: string; why: string; guidance: string } | null {
+  // Special case: Duration has two templates
+  if (driverKey === 'duration') {
+    if (rawData?.totalSleepMinutes) {
+      const isOversleep = rawData.totalSleepMinutes > SLEEP_DURATION.TARGET_MINUTES;
+      return isOversleep
+        ? SLEEP_SUB_DRIVER_TEMPLATES.duration_over
+        : SLEEP_SUB_DRIVER_TEMPLATES.duration_under;
+    }
+    // Fallback: assume undersleep (more common) if data missing
+    return SLEEP_SUB_DRIVER_TEMPLATES.duration_under;
+  }
+  return SLEEP_SUB_DRIVER_TEMPLATES[driverKey] ?? null;
+}
+
+/**
+ * Get sleep deeper breakdown (Level 2) - generates metric-specific text with values
+ */
+function getSleepDeeperBreakdown(
+  driverKey: string,
+  rawData?: SleepInterpretationInput['rawData']
+): { metric: string; context?: string } | null {
+  if (!rawData) return null;
+
+  switch (driverKey) {
+    case 'duration': {
+      if (rawData.totalSleepMinutes === undefined) return null;
+      const target = SLEEP_DURATION.TARGET_MINUTES;
+      const diff = Math.abs(rawData.totalSleepMinutes - target);
+      const diffHours = Math.floor(diff / 60);
+      const diffMins = diff % 60;
+      const diffStr = diffHours > 0 ? `${diffHours}h ${diffMins}m` : `${diffMins}m`;
+      const direction = rawData.totalSleepMinutes < target ? 'less' : 'more';
+      const sleepHours = Math.floor(rawData.totalSleepMinutes / 60);
+      const sleepMins = rawData.totalSleepMinutes % 60;
+      return {
+        metric: `You slept ${sleepHours}h ${sleepMins}m — about ${diffStr} ${direction} than the recommended 7h 45m.`,
+      };
+    }
+
+    case 'efficiency': {
+      if (rawData.efficiencyPercent === undefined) return null;
+      const awakePercent = Math.round(100 - rawData.efficiencyPercent);
+      return {
+        metric: `Your sleep efficiency was ${Math.round(rawData.efficiencyPercent)}% — meaning about ${awakePercent}% of your time in bed was spent awake.`,
+      };
+    }
+
+    case 'restfulness': {
+      if (rawData.awakenings === undefined || rawData.awakenings === 0) return null;
+      return {
+        metric: `You had ${rawData.awakenings} awakenings during the night — more fragmentation than typical for restorative sleep.`,
+      };
+    }
+
+    case 'stageBalance': {
+      const deep = rawData.deepSleepPercent;
+      const rem = rawData.remSleepPercent;
+      if (deep === undefined && rem === undefined) return null;
+
+      // Compare absolute deviation from target to pick worse
+      const DEEP_TARGET = 17.5;
+      const REM_TARGET = 22.5;
+      const deepDev = deep !== undefined ? Math.abs(deep - DEEP_TARGET) : 0;
+      const remDev = rem !== undefined ? Math.abs(rem - REM_TARGET) : 0;
+
+      // Pick whichever has larger deviation (default to deep if tied)
+      if (deep !== undefined && (deepDev >= remDev || rem === undefined)) {
+        const direction = deep < DEEP_TARGET ? 'below' : 'above';
+        if (direction === 'below') {
+          return {
+            metric: `Deep sleep was ${deep}% of your night — below the typical 13-23% range for restorative sleep.`,
+          };
+        } else {
+          return {
+            metric: `Deep sleep was ${deep}% of your night — above the typical 13-23% range.`,
+            context: "Unusually high deep sleep can sometimes indicate the body is working harder to recover.",
+          };
+        }
+      } else if (rem !== undefined) {
+        const direction = rem < REM_TARGET ? 'below' : 'above';
+        if (direction === 'below') {
+          return {
+            metric: `REM sleep was ${rem}% of your night — below the typical 20-25% range for cognitive restoration.`,
+          };
+        } else {
+          return {
+            metric: `REM sleep was ${rem}% of your night — above the typical 20-25% range.`,
+            context: "Elevated REM can sometimes reflect increased emotional processing or recovery needs.",
+          };
+        }
+      }
+      return null;
+    }
+
+    case 'timing': {
+      if (!rawData.bedtimeFormatted || rawData.bedtimeFormatted === 'N/A') return null;
+      return {
+        metric: `Your bedtime was ${rawData.bedtimeFormatted} — later than optimal for restorative sleep.`,
+      };
+    }
+
+    case 'restoration': {
+      const hrv = rawData.hrv;
+      const hrvBase = rawData.hrvBaseline;
+      const hr = rawData.lowestHR;
+      const hrBase = rawData.rhrBaseline;
+
+      // Calculate badness (positive = bad)
+      const hrvBadness = (hrvBase && hrv) ? (hrvBase - hrv) : 0;
+      const hrBadness = (hrBase && hr) ? (hr - hrBase) : 0;
+
+      // Skip if both baselines missing
+      if ((!hrvBase || !hrv) && (!hrBase || !hr)) return null;
+
+      // Pick whichever has larger positive badness
+      if (hrvBadness >= hrBadness && hrvBase && hrv) {
+        return {
+          metric: `Heart rate variability was ${hrv.toFixed(1)} ms — lower than your baseline of ~${Math.round(hrvBase)} ms.`,
+          context: "This suggests your nervous system may not have fully shifted into rest mode during sleep.",
+        };
+      } else if (hrBase && hr) {
+        return {
+          metric: `Your lowest sleeping heart rate was ${hr.toFixed(1)} bpm — higher than your baseline of ~${Math.round(hrBase)} bpm.`,
+          context: "This can happen when the body is still processing stress or physical load.",
+        };
+      }
+      return null;
+    }
+
+    default:
+      return null;
+  }
+}
 
 /**
  * Get sleep primary driver using weighted contributions
@@ -453,6 +768,15 @@ export async function getSleepInterpretation(
   // Calculate trend (today vs previous 7 days)
   const trend = getTrendVsRecentWeek(score, history) ?? undefined;
   
+  // Get secondary driver and deeper breakdown when component is negative
+  let secondaryDriver: SignalInterpretation['secondaryDriver'] = undefined;
+  let deeperBreakdown: SignalInterpretation['deeperBreakdown'] = undefined;
+  
+  if (!isMinor && driverIsNegative) {
+    secondaryDriver = getSleepSubDriver(driverKey, rawData) ?? undefined;
+    deeperBreakdown = getSleepDeeperBreakdown(driverKey, rawData) ?? undefined;
+  }
+  
   // Save to history (fire-and-forget)
   saveTodayScore('sleep', score, bucket, 'active').catch(() => {});
   
@@ -463,6 +787,8 @@ export async function getSleepInterpretation(
     dataStatus: 'active',
     relativeToBaseline: relative,
     primaryDriver: finalDriver,
+    secondaryDriver,
+    deeperBreakdown,
     headline: template.headline,
     body,
     trend,
@@ -895,8 +1221,8 @@ interface SymptomRadarInterpretationInput {
 
 const RADAR_TEMPLATES: Record<string, { headline: string; guidance: string }> = {
   no_signs: { headline: 'No unusual signs', guidance: 'Everything looks good. Keep taking care of yourself!' },
-  minor_signs: { headline: 'Some strain detected', guidance: "Keep an eye on how you're feeling over the next few days, and be gentle with yourself in the meantime." },
-  major_signs: { headline: 'Significant strain', guidance: 'Be extra gentle with yourself right now. Rest and care go a long way.' },
+  minor_signs: { headline: 'Minor Signs', guidance: "Your biometrics show minor signs that your body may be under increased strain today. Pay attention to how you're feeling and take things at a comfortable pace." },
+  major_signs: { headline: 'Major Signs', guidance: "Your biometrics show major signs that your body may be under significant strain today. Consider prioritizing rest and recovery, and listen to what your body needs." },
 };
 
 const RADAR_DRIVER_TEXT: Record<string, string> = {
@@ -915,7 +1241,7 @@ function getRadarDriver(drivers: string[], radarLevel: string): string {
   
   if (drivers.length === 0) {
     // Fallback when level is minor/major but no single driver dominates
-    return 'Some strain detected, but no single signal dominates.';
+    return 'No single signal dominates.';
   }
   
   return RADAR_DRIVER_TEXT[drivers[0]] || drivers[0];
@@ -959,7 +1285,9 @@ export async function getSymptomRadarInterpretation(
     const driverLabels = drivers.slice(0, 2).map(d => RADAR_DRIVER_TEXT[d] || d);
     body = `Elevated: ${driverLabels.join(', ')}${relativeText}.`;
   } else {
-    body = `Some strain detected${relativeText}.`;
+    body = radarLevel === 'minor_signs' 
+      ? `Some signals are slightly elevated${relativeText}.`
+      : `Multiple signals are significantly elevated${relativeText}.`;
   }
   
   if (dataStatus === 'provisional') {

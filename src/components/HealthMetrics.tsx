@@ -677,6 +677,19 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
               fitness={{ score: enhancedMetrics?.fitnessScore || 0, onPress: () => setShowFitnessDetails(true) }}
             />
           
+          {/* Symptom Radar at TOP when signs detected */}
+            {symptomRadarData && 
+             (symptomRadarData.status === 'active' || symptomRadarData.status === 'provisional') &&
+             (symptomRadarData.radarLevel === 'minor_signs' || symptomRadarData.radarLevel === 'major_signs') && (
+              <View style={styles.cardContainer}>
+                <SymptomRadarCard 
+                  radarLevel={symptomRadarData.radarLevel}
+                  status={symptomRadarData.status}
+                  onPress={() => setShowSymptomRadarDetails(true)}
+                />
+              </View>
+            )}
+          
           {/* Rank 1: Sleep / Recharge */}
             {sleepScoreComponents && (
               <View style={styles.cardContainer}>
@@ -740,13 +753,16 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
               />
             </View>
           
-          {/* 7. Symptom Radar */}
-            {symptomRadarData && (
+          {/* 7. Symptom Radar - only here when no signs detected */}
+            {symptomRadarData && 
+             !(
+               (symptomRadarData.status === 'active' || symptomRadarData.status === 'provisional') &&
+               (symptomRadarData.radarLevel === 'minor_signs' || symptomRadarData.radarLevel === 'major_signs')
+             ) && (
               <View style={styles.cardContainer}>
                 <SymptomRadarCard 
                   radarLevel={symptomRadarData.radarLevel}
                   status={symptomRadarData.status}
-                  confidenceScore={symptomRadarData.confidenceScore}
                   onPress={() => setShowSymptomRadarDetails(true)}
                 />
               </View>
