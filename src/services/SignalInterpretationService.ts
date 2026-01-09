@@ -946,7 +946,7 @@ interface PhysicalEffortInterpretationInput {
 }
 
 const EFFORT_TEMPLATES: Record<string, { headline: string; guidance: string }> = {
-  low: { headline: 'Light day', guidance: 'Rest days are essential. Your body is recharging.' },
+  low: { headline: 'An Easy Day to Get Moving', guidance: 'A little movement today could feel great — even a short walk counts.' },
   light: { headline: 'Below your usual effort', guidance: 'A lighter day is perfectly fine. Balance is key.' },
   moderate: { headline: 'Right on track', guidance: "You're right in your sweet spot. Nice work!" },
   high: { headline: 'High effort day', guidance: 'You challenged yourself today — that takes effort. Well done.' },

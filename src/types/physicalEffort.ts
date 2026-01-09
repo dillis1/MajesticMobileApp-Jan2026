@@ -79,7 +79,7 @@ export const ACTIVITY_BAND_CONFIG: Record<ActivityBand, {
   range: string;
 }> = {
   low: {
-    label: 'Low',
+    label: 'Light Movement',
     color: '#8E8E93',
     range: '<60%',
   },
