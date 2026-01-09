@@ -1,8 +1,9 @@
 // User Profile Hook
 // Manages user profile state and operations
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { userProfileService, UserProfile } from '../services/UserProfileService';
+import HealthKitService from '../services/HealthKitBridge';
 
 export interface UseUserProfileReturn {
   profile: UserProfile | null;
@@ -21,9 +22,12 @@ export const useUserProfile = (): UseUserProfileReturn => {
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  
+  // Ref to prevent concurrent auto-populate attempts
+  const isAutoPopulatingRef = useRef(false);
 
   /**
-   * Load profile from storage
+   * Load profile from storage and auto-populate from HealthKit if empty
    */
   const loadProfile = useCallback(async () => {
     try {
@@ -31,6 +35,35 @@ export const useUserProfile = (): UseUserProfileReturn => {
       setError(null);
       const loadedProfile = await userProfileService.loadProfile();
       setProfile(loadedProfile);
+      
+      // Auto-populate from HealthKit if fields are empty (only once per load)
+      if (!isAutoPopulatingRef.current) {
+        isAutoPopulatingRef.current = true;
+        try {
+          // Auto-populate DOB if both dateOfBirth and age are missing
+          if (!loadedProfile?.dateOfBirth && !loadedProfile?.age) {
+            const healthKitDOB = await HealthKitService.getDateOfBirth();
+            if (healthKitDOB?.value) {
+              const updatedProfile = await userProfileService.updateDateOfBirth(healthKitDOB.value);
+              setProfile(updatedProfile);
+            }
+          }
+          
+          // Auto-populate sex if missing (only male/female, skip other/unknown)
+          if (!loadedProfile?.sex) {
+            const healthKitSex = await HealthKitService.getBiologicalSex();
+            if (healthKitSex === 'male' || healthKitSex === 'female') {
+              const updatedProfile = await userProfileService.updateSex(healthKitSex);
+              setProfile(updatedProfile);
+            }
+          }
+        } catch (e) {
+          // Silent fail - user can enter manually
+          console.log('[useUserProfile] Auto-populate from HealthKit failed:', e);
+        } finally {
+          isAutoPopulatingRef.current = false;
+        }
+      }
     } catch (err) {
       const errorMessage = err instanceof Error ? err.message : 'Failed to load profile';
       setError(errorMessage);

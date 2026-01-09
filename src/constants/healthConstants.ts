@@ -115,6 +115,8 @@ export const HEALTH_PERMISSIONS = {
       'PhysicalEffort', // iOS 17+ physical effort (exertion)
       'LeanBodyMass', // For healthspan v1.2 body composition
       'BodyFatPercentage', // For healthspan v1.2 body composition (optional)
+      'DateOfBirth', // For auto-populating user profile
+      'BiologicalSex', // For auto-populating user profile
     ],
     write: [],
   },

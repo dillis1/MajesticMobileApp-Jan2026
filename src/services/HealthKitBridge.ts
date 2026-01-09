@@ -93,6 +93,9 @@ export interface HealthKitBridge {
   getSamples?: (options: { type: string; startDate: string; endDate: string; limit?: number }, callback: HealthKitSamplesCallback) => void;
   // Physical Effort (iOS 17+ only)
   getPhysicalEffortSamples?: (options: HealthKitDateRange, callback: HealthKitSamplesCallback) => void;
+  // User characteristics (profile data)
+  getDateOfBirth?: (options: null, callback: (err: string, results: { value: string; age: number }) => void) => void;
+  getBiologicalSex?: (options: null, callback: (err: string, results: { value: string }) => void) => void;
 }
 
 // ============================================================================
@@ -2462,6 +2465,42 @@ class HealthKitService {
       Weight: 'granted',
       Height: 'granted',
     };
+  }
+
+  // ============================================================================
+  // User Characteristics (Profile Data)
+  // ============================================================================
+
+  async getDateOfBirth(): Promise<{ value: string; age: number } | null> {
+    return new Promise((resolve) => {
+      if (!this.healthKit?.getDateOfBirth) {
+        resolve(null);
+        return;
+      }
+      this.healthKit.getDateOfBirth(null, (error: string, results: { value: string; age: number }) => {
+        if (error || !results?.value) {
+          resolve(null);
+        } else {
+          resolve(results);
+        }
+      });
+    });
+  }
+
+  async getBiologicalSex(): Promise<'male' | 'female' | 'other' | 'unknown'> {
+    return new Promise((resolve) => {
+      if (!this.healthKit?.getBiologicalSex) {
+        resolve('unknown');
+        return;
+      }
+      this.healthKit.getBiologicalSex(null, (error: string, results: { value: string }) => {
+        if (error || !results?.value) {
+          resolve('unknown');
+        } else {
+          resolve(results.value as 'male' | 'female' | 'other' | 'unknown');
+        }
+      });
+    });
   }
 
   getConstants() {
