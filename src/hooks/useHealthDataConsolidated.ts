@@ -29,6 +29,9 @@ interface DetailedSleepStats {
   sleepEndDate: string;
   awakenings: number;
   rawSamples?: any[];
+  // Gap repair status
+  sleepCompleteness?: 'complete' | 'repaired' | 'incomplete';
+  repairedMinutes?: number;
 }
 
 interface UseHealthDataReturn extends HealthDataState {
@@ -200,6 +203,9 @@ export const useHealthDataConsolidated = (): UseHealthDataReturn => {
         sleepEndDate: 'N/A',
         awakenings: 0,
         rawSamples: [],
+        // Gap repair status defaults
+        sleepCompleteness: undefined,
+        repairedMinutes: undefined,
       };
       return {
         components: SleepScoreService.createEmptyComponents(),
@@ -479,6 +485,9 @@ export const useHealthDataConsolidated = (): UseHealthDataReturn => {
         sleepEndDate: detailedSleepData.sleepEndDate,
         awakenings: detailedSleepData.awakenings,
         sleepSourceType: detailedSleepData.sourceType ?? undefined,
+        // Gap repair status
+        sleepCompleteness: detailedSleepData.sleepCompleteness,
+        sleepRepairedMinutes: detailedSleepData.repairedMinutes,
         bloodOxygen: bloodOxygen.status === 'fulfilled' ? bloodOxygen.value : undefined,
         wristTemperature: wristTemperature.status === 'fulfilled' ? wristTemperature.value : undefined,
         respirationRate: respirationRate.status === 'fulfilled' ? respirationRate.value : undefined,

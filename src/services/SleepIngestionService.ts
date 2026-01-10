@@ -44,6 +44,29 @@ export interface BaseSample {
 }
 
 // ============================================================================
+// Gap Detection Types
+// ============================================================================
+
+export type SleepCompleteness = 'complete' | 'repaired' | 'incomplete';
+
+export interface TimelineHole {
+  start: number;      // timestamp ms
+  end: number;        // timestamp ms
+  durationMin: number;
+}
+
+export interface GapAnalysis {
+  holes: TimelineHole[];
+  totalGapMinutes: number;
+}
+
+export interface IngestionResult {
+  samples: HealthKitSample[];
+  completeness: SleepCompleteness;
+  repairedMinutes: number;
+}
+
+// ============================================================================
 // Constants
 // ============================================================================
 
@@ -167,6 +190,158 @@ export function selectPrioritySource(samples: HealthKitSample[]): HealthKitSampl
   return samples;
 }
 
+// ============================================================================
+// Gap Detection Functions
+// ============================================================================
+
+const GAP_THRESHOLD_MS = 60 * 60 * 1000; // 60 minutes in ms
+
+/**
+ * Detect timeline holes - periods with NO samples at all.
+ * This indicates Watch lost connection, not just normal wake periods.
+ */
+export function detectTimelineHoles(samples: HealthKitSample[]): GapAnalysis {
+  if (!samples || samples.length === 0) {
+    return { holes: [], totalGapMinutes: 0 };
+  }
+
+  // Sort samples by start time
+  const sorted = [...samples].sort(
+    (a, b) => new Date(a.startDate).getTime() - new Date(b.startDate).getTime()
+  );
+
+  const holes: TimelineHole[] = [];
+  let totalGapMinutes = 0;
+
+  // Walk through sorted samples looking for gaps
+  for (let i = 0; i < sorted.length - 1; i++) {
+    const currentEnd = new Date(sorted[i].endDate).getTime();
+    const nextStart = new Date(sorted[i + 1].startDate).getTime();
+    const gap = nextStart - currentEnd;
+
+    if (gap > GAP_THRESHOLD_MS) {
+      const durationMin = gap / (1000 * 60);
+      holes.push({
+        start: currentEnd,
+        end: nextStart,
+        durationMin,
+      });
+      totalGapMinutes += durationMin;
+    }
+  }
+
+  return { holes, totalGapMinutes };
+}
+
+/**
+ * Merge overlapping intervals into a union.
+ * Prevents double-counting when multiple inferred samples overlap.
+ */
+function mergeIntervals(
+  intervals: Array<{ start: number; end: number }>
+): Array<{ start: number; end: number }> {
+  if (intervals.length === 0) return [];
+
+  // Sort by start time
+  const sorted = [...intervals].sort((a, b) => a.start - b.start);
+  const merged: Array<{ start: number; end: number }> = [sorted[0]];
+
+  for (let i = 1; i < sorted.length; i++) {
+    const current = sorted[i];
+    const last = merged[merged.length - 1];
+
+    if (current.start <= last.end) {
+      // Overlapping - extend the last interval
+      last.end = Math.max(last.end, current.end);
+    } else {
+      // Non-overlapping - add as new
+      merged.push(current);
+    }
+  }
+
+  return merged;
+}
+
+/**
+ * Fill detected holes using APPLE_INFERRED samples.
+ * Never overwrites Watch data - only fills empty gaps.
+ * Merges overlapping inferred samples to prevent double-counting.
+ */
+export function fillHolesWithInferred(
+  holes: TimelineHole[],
+  allSamples: HealthKitSample[]
+): { fillerSamples: HealthKitSample[]; totalFilledMinutes: number } {
+  if (holes.length === 0) {
+    return { fillerSamples: [], totalFilledMinutes: 0 };
+  }
+
+  // Find all APPLE_INFERRED samples
+  const inferredSamples = allSamples.filter(
+    sample => classifySource(sample) === 'APPLE_INFERRED'
+  );
+
+  if (inferredSamples.length === 0) {
+    return { fillerSamples: [], totalFilledMinutes: 0 };
+  }
+
+  const fillerSamples: HealthKitSample[] = [];
+  let totalFilledMinutes = 0;
+
+  for (const hole of holes) {
+    // Collect trimmed intervals that fall within this hole
+    const trimmedIntervals: Array<{ start: number; end: number; sample: HealthKitSample }> = [];
+
+    for (const sample of inferredSamples) {
+      const sampleStart = new Date(sample.startDate).getTime();
+      const sampleEnd = new Date(sample.endDate).getTime();
+
+      // Check if sample overlaps with hole
+      if (sampleStart < hole.end && sampleEnd > hole.start) {
+        // Trim sample to fit within hole boundaries
+        const trimmedStart = Math.max(sampleStart, hole.start);
+        const trimmedEnd = Math.min(sampleEnd, hole.end);
+
+        trimmedIntervals.push({
+          start: trimmedStart,
+          end: trimmedEnd,
+          sample,
+        });
+      }
+    }
+
+    // Merge overlapping intervals to prevent double-counting
+    const mergedIntervals = mergeIntervals(
+      trimmedIntervals.map(i => ({ start: i.start, end: i.end }))
+    );
+
+    // Create filler samples from merged intervals
+    for (const interval of mergedIntervals) {
+      // Find the original sample for metadata (use first matching)
+      const originalSample = trimmedIntervals.find(
+        i => i.start <= interval.start && i.end >= interval.end
+      )?.sample || trimmedIntervals[0]?.sample;
+
+      if (originalSample) {
+        const fillerSample: HealthKitSample = {
+          ...originalSample,
+          startDate: new Date(interval.start).toISOString(),
+          endDate: new Date(interval.end).toISOString(),
+        };
+        fillerSamples.push(fillerSample);
+
+        const filledMinutes = (interval.end - interval.start) / (1000 * 60);
+        totalFilledMinutes += filledMinutes;
+      }
+    }
+  }
+
+  return { fillerSamples, totalFilledMinutes };
+}
+
+// ============================================================================
+// Deduplication
+// ============================================================================
+
 /**
  * Deduplicate samples by removing contained intervals of the SAME stage type.
  * Different stage types (AWAKE vs CORE vs DEEP etc.) are never deduplicated against each other.
@@ -221,26 +396,71 @@ export function deduplicateSamples(samples: HealthKitSample[]): HealthKitSample[
 }
 
 /**
- * Main ingestion function: selects priority source and deduplicates
+ * Main ingestion with gap detection and repair.
  */
-export function ingestSleepSamples(samples: HealthKitSample[]): HealthKitSample[] {
+export function ingestSleepSamplesWithRepair(
+  samples: HealthKitSample[]
+): IngestionResult {
   if (!samples || samples.length === 0) {
-    return [];
+    return { samples: [], completeness: 'complete', repairedMinutes: 0 };
   }
 
   try {
-    // Step 1: Select highest-priority source
+    // Step 1: Select highest-priority source (e.g., APPLE_WATCH)
     const prioritySamples = selectPrioritySource(samples);
-    
-    // Step 2: Deduplicate
+
+    // Step 2: Deduplicate priority samples
     const deduplicated = deduplicateSamples(prioritySamples);
-    
-    return deduplicated;
+
+    // Step 3: Detect timeline holes in priority data
+    const gapAnalysis = detectTimelineHoles(deduplicated);
+
+    // Step 4: If holes exist, try to fill with APPLE_INFERRED
+    if (gapAnalysis.holes.length > 0) {
+      const { fillerSamples, totalFilledMinutes } = fillHolesWithInferred(
+        gapAnalysis.holes,
+        samples // Pass ALL samples to find inferred data
+      );
+
+      if (fillerSamples.length > 0) {
+        // Combine and re-deduplicate
+        const combined = [...deduplicated, ...fillerSamples];
+        const finalSamples = deduplicateSamples(combined);
+
+        return {
+          samples: finalSamples,
+          completeness: 'repaired',
+          repairedMinutes: totalFilledMinutes,
+        };
+      }
+
+      // Holes exist but couldn't fill them
+      return {
+        samples: deduplicated,
+        completeness: 'incomplete',
+        repairedMinutes: 0,
+      };
+    }
+
+    // No holes - data is complete
+    return {
+      samples: deduplicated,
+      completeness: 'complete',
+      repairedMinutes: 0,
+    };
   } catch (error) {
-    // If ingestion fails, return original samples (fallback)
-    console.warn('Sleep ingestion failed, using all samples:', error);
-    return samples;
+    // Safe fallback: return empty samples (don't propagate unsafe data)
+    console.warn('Sleep ingestion failed:', error);
+    return { samples: [], completeness: 'incomplete', repairedMinutes: 0 };
   }
+}
+
+/**
+ * Main ingestion function: selects priority source and deduplicates
+ * (Backward-compatible wrapper)
+ */
+export function ingestSleepSamples(samples: HealthKitSample[]): HealthKitSample[] {
+  return ingestSleepSamplesWithRepair(samples).samples;
 }
 
 /**

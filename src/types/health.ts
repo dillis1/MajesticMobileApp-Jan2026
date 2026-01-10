@@ -41,6 +41,9 @@ export interface HealthMetrics {
   awakenings?: number;
   // Sleep Source Information
   sleepSourceType?: 'APPLE_WATCH' | 'OURA_RING' | 'WHOOP' | 'GARMIN' | 'FITBIT' | 'POLAR' | 'APPLE_INFERRED' | 'THIRD_PARTY' | 'MANUAL' | null;
+  // Sleep Data Completeness (Gap Repair Status)
+  sleepCompleteness?: 'complete' | 'repaired' | 'incomplete';
+  sleepRepairedMinutes?: number;
   // Advanced Sleep Sensors (Device-Dependent)
   bloodOxygen?: number;
   wristTemperature?: number;

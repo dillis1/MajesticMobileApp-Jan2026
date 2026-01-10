@@ -7,7 +7,12 @@ import {
   parseHealthKitError 
 } from './HealthKitErrors';
 import { calculateSleepEfficiency } from '../utils/SleepEfficiencyCalculator';
-import { ingestSleepSamples, getSelectedSource, SourceType } from './SleepIngestionService';
+import { 
+  ingestSleepSamplesWithRepair,
+  getSelectedSource, 
+  SourceType,
+  SleepCompleteness,
+} from './SleepIngestionService';
 
 // Try to get the native module directly
 const { AppleHealthKit } = NativeModules;
@@ -54,6 +59,9 @@ export interface SleepAnalysisResult {
   awakenings: number;
   rawSamples?: HealthKitSample[];
   sourceType?: SourceType | null;
+  // Gap repair status
+  sleepCompleteness?: SleepCompleteness;
+  repairedMinutes?: number;
 }
 
 export interface SleepDataResult {
@@ -1264,11 +1272,13 @@ class HealthKitService {
             return endDate >= today && endDate < tomorrow;
           });
 
-          // Use ingestion service to select highest-priority source and deduplicate
+          // Use ingestion service to select highest-priority source, deduplicate, and repair gaps
           // This prevents double-counting when multiple sources are present
           console.log('[HealthKitBridge] Raw samples before ingestion:', todaySleepSamples.length);
-          const ingestedSamples = ingestSleepSamples(todaySleepSamples);
+          const ingestionResult = ingestSleepSamplesWithRepair(todaySleepSamples);
+          const ingestedSamples = ingestionResult.samples;
           console.log('[HealthKitBridge] Samples after ingestion:', ingestedSamples.length);
+          console.log('[HealthKitBridge] Sleep completeness:', ingestionResult.completeness, 'repaired:', ingestionResult.repairedMinutes);
           
           // Log awake samples specifically
           const awakeSamples = ingestedSamples.filter(s => {
@@ -1283,6 +1293,8 @@ class HealthKitService {
           const sleepAnalysis = this.parseSleepStages(ingestedSamples);
           sleepAnalysis.rawSamples = ingestedSamples;
           sleepAnalysis.sourceType = sourceType;
+          sleepAnalysis.sleepCompleteness = ingestionResult.completeness;
+          sleepAnalysis.repairedMinutes = ingestionResult.repairedMinutes;
           resolve(sleepAnalysis);
         }
       });

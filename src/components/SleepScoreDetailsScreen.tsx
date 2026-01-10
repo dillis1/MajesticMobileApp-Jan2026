@@ -118,6 +118,9 @@ interface SleepDetailData {
   sdnn?: number;
   sdnnBaseline?: number;
   modifiers: SleepOptionalModifiers;
+  // Gap repair status
+  sleepCompleteness?: 'complete' | 'repaired' | 'incomplete';
+  repairedMinutes?: number;
 }
 
 const hoursToMinutes = (hours?: number | null) =>
@@ -143,6 +146,9 @@ const EMPTY_SLEEP_DETAIL_DATA: SleepDetailData = {
   sdnn: undefined,
   sdnnBaseline: undefined,
   modifiers: {},
+  // Gap repair status defaults
+  sleepCompleteness: undefined,
+  repairedMinutes: undefined,
 };
 
 const buildRealSleepDetailData = (metrics?: HealthMetrics | null): SleepDetailData | null => {
@@ -214,6 +220,9 @@ const buildRealSleepDetailData = (metrics?: HealthMetrics | null): SleepDetailDa
     sdnn: sdnnValue,
     sdnnBaseline: sdnnValue,
     modifiers,
+    // Gap repair status
+    sleepCompleteness: metrics.sleepCompleteness,
+    repairedMinutes: metrics.sleepRepairedMinutes,
   };
 };
 
@@ -1221,6 +1230,18 @@ if (chartRange === 'all' && filteredHistory.length > CHART_DATA_RANGES.MONTHLY_A
               accentColor={getSleepQualityColor(sleepScore)}
               containerStyle={{ paddingHorizontal: 0 }}
             />
+          )}
+
+          {/* Gap Repair Warning Banner */}
+          {sleepDetailData.sleepCompleteness === 'repaired' && (
+            <View style={styles.warningBanner}>
+              <Text style={styles.warningText}>
+                Your Watch lost connection during sleep. We filled gaps using iPhone data
+                {sleepDetailData.repairedMinutes 
+                  ? ` (${Math.round(sleepDetailData.repairedMinutes)} min).`
+                  : '.'}
+              </Text>
+            </View>
           )}
 
           {/* Apple Watch Prompt - Prominently displayed */}
@@ -2699,6 +2720,22 @@ const styles = StyleSheet.create({
   },
   breakdownChevronExpanded: {
     transform: [{ rotate: '45deg' }],
+  },
+  // Gap Repair Warning Banner
+  warningBanner: {
+    backgroundColor: 'rgba(255, 165, 0, 0.15)',
+    borderLeftWidth: 3,
+    borderLeftColor: '#FFA500',
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+    marginHorizontal: 16,
+    marginVertical: 12,
+    borderRadius: 8,
+  },
+  warningText: {
+    fontSize: 14,
+    color: '#FFA500',
+    lineHeight: 20,
   },
 });
 
