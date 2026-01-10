@@ -66,10 +66,40 @@ export type WorkoutType =
   | 'swimming'
   | 'walking'
   | 'hiking'
+  | 'rowing'
+  | 'elliptical'
+  | 'stairClimbing'
+  | 'dance'
   | 'strength'
+  | 'core'
   | 'hiit'
+  | 'crossfit'
+  | 'mixedCardio'
+  | 'basketball'
+  | 'soccer'
+  | 'tennis'
+  | 'boxing'
   | 'yoga'
+  | 'pilates'
+  | 'stretching'
+  | 'cooldown'
+  | 'mindAndBody'
   | 'other';
+
+export type WorkoutCategory = 
+  | 'cardio' 
+  | 'strength' 
+  | 'mixed' 
+  | 'sport'
+  | 'recovery' 
+  | 'excluded';
+
+export interface WorkoutClassification {
+  category: WorkoutCategory;
+  anaerobicCredit: 'none' | 'minimal' | 'some' | 'partial' | 'dominant' | 'full';
+  aerobicZones: number[];
+  minContinuousMinutes?: number;
+}
 
 export interface HeartRateSample {
   timestamp: string;        // ISO timestamp

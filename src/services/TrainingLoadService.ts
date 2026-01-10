@@ -16,6 +16,10 @@ import {
   METsBasedInput,
   TrainingLoadConfig,
   DEFAULT_TRAINING_LOAD_CONFIG,
+  WorkoutType,
+  WorkoutClassification,
+  LoadFocusDistribution,
+  HeartRateSample,
 } from '../types/trainingLoad';
 import { TRIMPCalculator } from './TRIMPCalculator';
 import { EPOCMapper } from './EPOCMapper';
@@ -24,6 +28,47 @@ import { HeartRateProcessor } from './HeartRateProcessor';
 import { PersonalizationEngine } from './PersonalizationEngine';
 import { CalibrationService } from './CalibrationService';
 import { WorkoutDataFetcher } from './WorkoutDataFetcher';
+
+// Workout classification config - determines how intensity is distributed
+const WORKOUT_CLASSIFICATIONS: Record<WorkoutType, WorkoutClassification> = {
+  // Cardio - trust HR zones fully
+  running:      { category: 'cardio', anaerobicCredit: 'minimal', aerobicZones: [3,4,5] },
+  cycling:      { category: 'cardio', anaerobicCredit: 'minimal', aerobicZones: [3,4,5] },
+  swimming:     { category: 'cardio', anaerobicCredit: 'minimal', aerobicZones: [3,4,5] },
+  rowing:       { category: 'cardio', anaerobicCredit: 'minimal', aerobicZones: [3,4,5] },
+  elliptical:   { category: 'cardio', anaerobicCredit: 'minimal', aerobicZones: [3,4,5] },
+  stairClimbing:{ category: 'cardio', anaerobicCredit: 'some',    aerobicZones: [3,4,5] },
+  hiking:       { category: 'cardio', anaerobicCredit: 'minimal', aerobicZones: [3,4] },
+  dance:        { category: 'cardio', anaerobicCredit: 'minimal', aerobicZones: [3,4] },
+  mixedCardio:  { category: 'cardio', anaerobicCredit: 'partial', aerobicZones: [3,4] },
+  
+  // Strength - 100% anaerobic
+  strength:     { category: 'strength', anaerobicCredit: 'full', aerobicZones: [] },
+  core:         { category: 'strength', anaerobicCredit: 'full', aerobicZones: [] },
+  
+  // Mixed - anaerobic dominant, conditional aerobic
+  hiit:         { category: 'mixed', anaerobicCredit: 'dominant', aerobicZones: [3,4], minContinuousMinutes: 2 },
+  crossfit:     { category: 'mixed', anaerobicCredit: 'dominant', aerobicZones: [3,4], minContinuousMinutes: 10 },
+  
+  // Sports - partial anaerobic
+  basketball:   { category: 'sport', anaerobicCredit: 'partial', aerobicZones: [3,4] },
+  soccer:       { category: 'sport', anaerobicCredit: 'partial', aerobicZones: [3,4] },
+  tennis:       { category: 'sport', anaerobicCredit: 'partial', aerobicZones: [3,4] },
+  boxing:       { category: 'sport', anaerobicCredit: 'dominant', aerobicZones: [3,4] },
+  
+  // Recovery
+  yoga:         { category: 'recovery', anaerobicCredit: 'minimal', aerobicZones: [2,3] },
+  pilates:      { category: 'recovery', anaerobicCredit: 'some',    aerobicZones: [2,3] },
+  
+  // EXCLUDED - zero EPOC
+  walking:      { category: 'excluded', anaerobicCredit: 'none', aerobicZones: [] },
+  stretching:   { category: 'excluded', anaerobicCredit: 'none', aerobicZones: [] },
+  cooldown:     { category: 'excluded', anaerobicCredit: 'none', aerobicZones: [] },
+  mindAndBody:  { category: 'excluded', anaerobicCredit: 'none', aerobicZones: [] },
+  
+  // Fallback
+  other:        { category: 'cardio', anaerobicCredit: 'minimal', aerobicZones: [3] },
+};
 
 export class TrainingLoadService {
   private config: TrainingLoadConfig;
@@ -124,21 +169,20 @@ export class TrainingLoadService {
       console.log(`[TrainingLoad] ✅ EPOC result: ${epocResult?.epoc || 0}`);
       console.log(`[TrainingLoad] ✅ loadFocus from calculation:`, JSON.stringify(epocResult?.loadFocus));
 
-      // Exclude walking from Training Load - walking is recovery, not training
-      if (workout.type === 'walking') {
-        console.log(`[TrainingLoad] 🚶 Walking excluded: ${epocResult.epoc.toFixed(1)} -> 0 (walking is recovery)`);
-        epocResult.epoc = 0;
-      }
+      // Apply workout-type classification (handles strength=100% anaerobic, excluded workouts, etc.)
+      const classifiedResult = this.applyWorkoutClassification(
+        { epoc: epocResult.epoc, loadFocus: epocResult.loadFocus },
+        workout
+      );
 
-      // Update workout with calculated values
+      // Update workout with classified values
       const processedWorkout: WorkoutData = {
         ...workout,
-        epoc: epocResult.epoc,
-        loadFocus: epocResult.loadFocus,
+        epoc: classifiedResult.epoc,
+        loadFocus: classifiedResult.loadFocus,
       };
       
-      console.log(`[TrainingLoad] ✅ processedWorkout.loadFocus:`, JSON.stringify(processedWorkout.loadFocus));
-
+      console.log(`[TrainingLoad] ✅ Final loadFocus:`, JSON.stringify(classifiedResult.loadFocus));
 
       // Add to history
       this.workoutHistory.push(processedWorkout);
@@ -149,8 +193,8 @@ export class TrainingLoadService {
       return {
         success: true,
         workout: processedWorkout,
-        epoc: epocResult.epoc,
-        loadFocus: epocResult.loadFocus,
+        epoc: classifiedResult.epoc,
+        loadFocus: classifiedResult.loadFocus,
         warnings: warnings.length > 0 ? warnings : undefined,
       };
     } catch (error) {
@@ -458,6 +502,119 @@ export class TrainingLoadService {
       totalWorkouts7d: 0,
       totalWorkouts28d: 0,
     };
+  }
+
+  // ============================================================================
+  // Workout Classification Methods
+  // ============================================================================
+
+  private zeroLoadFocus(): LoadFocusDistribution {
+    return {
+      lowAerobic: 0, highAerobic: 0, anaerobic: 0,
+      lowAerobicPct: 0, highAerobicPct: 0, anaerobicPct: 0,
+    };
+  }
+
+  private fullAnaerobicLoadFocus(epoc: number): LoadFocusDistribution {
+    return {
+      lowAerobic: 0, highAerobic: 0, anaerobic: epoc,
+      lowAerobicPct: 0, highAerobicPct: 0, anaerobicPct: 100,
+    };
+  }
+
+  private defaultMixedLoadFocus(epoc: number): LoadFocusDistribution {
+    return {
+      lowAerobic: epoc * 0.3, highAerobic: 0, anaerobic: epoc * 0.7,
+      lowAerobicPct: 30, highAerobicPct: 0, anaerobicPct: 70,
+    };
+  }
+
+  private defaultSportLoadFocus(epoc: number): LoadFocusDistribution {
+    return {
+      lowAerobic: epoc * 0.3, highAerobic: epoc * 0.2, anaerobic: epoc * 0.5,
+      lowAerobicPct: 30, highAerobicPct: 20, anaerobicPct: 50,
+    };
+  }
+
+  private getZoneFromHRR(hrr: number): number {
+    if (hrr >= 0.90) return 5;
+    if (hrr >= 0.75) return 4;
+    if (hrr >= 0.60) return 3;
+    if (hrr >= 0.50) return 2;
+    return 1;
+  }
+
+  private calculateSustainedAerobicMinutes(
+    heartRateSamples: HeartRateSample[] | undefined,
+    aerobicZones: number[]
+  ): number {
+    if (!heartRateSamples || heartRateSamples.length === 0 || aerobicZones.length === 0) {
+      return 0;
+    }
+
+    let maxContinuousMinutes = 0;
+    let currentContinuousSeconds = 0;
+
+    for (const sample of heartRateSamples) {
+      const hrr = HeartRateProcessor.calculateHRR(
+        sample.value,
+        this.userProfile.hrRest,
+        this.userProfile.hrMax
+      );
+      const zone = this.getZoneFromHRR(hrr);
+      
+      if (aerobicZones.includes(zone)) {
+        currentContinuousSeconds += sample.deltaTime || 5;
+      } else {
+        maxContinuousMinutes = Math.max(maxContinuousMinutes, currentContinuousSeconds / 60);
+        currentContinuousSeconds = 0;
+      }
+    }
+    
+    maxContinuousMinutes = Math.max(maxContinuousMinutes, currentContinuousSeconds / 60);
+    return maxContinuousMinutes;
+  }
+
+  private applyWorkoutClassification(
+    epocResult: { epoc: number; loadFocus: LoadFocusDistribution },
+    workout: WorkoutData
+  ): { epoc: number; loadFocus: LoadFocusDistribution } {
+    const classification = WORKOUT_CLASSIFICATIONS[workout.type] || WORKOUT_CLASSIFICATIONS.other;
+    
+    // EXCLUDED workouts - zero everything
+    if (classification.category === 'excluded') {
+      console.log(`[TrainingLoad] Excluded workout type: ${workout.type}`);
+      return { epoc: 0, loadFocus: this.zeroLoadFocus() };
+    }
+    
+    // STRENGTH workouts - 100% anaerobic
+    if (classification.anaerobicCredit === 'full') {
+      console.log(`[TrainingLoad] Strength workout: 100% anaerobic`);
+      return { epoc: epocResult.epoc, loadFocus: this.fullAnaerobicLoadFocus(epocResult.epoc) };
+    }
+    
+    // MIXED workouts (HIIT/CrossFit) - check for sustained aerobic
+    if (classification.category === 'mixed' && classification.minContinuousMinutes) {
+      const sustainedMinutes = this.calculateSustainedAerobicMinutes(
+        workout.heartRateSamples,
+        classification.aerobicZones
+      );
+      
+      if (sustainedMinutes < classification.minContinuousMinutes) {
+        console.log(`[TrainingLoad] ${workout.type}: No sustained aerobic (${sustainedMinutes.toFixed(1)} min)`);
+        return { epoc: epocResult.epoc, loadFocus: this.defaultMixedLoadFocus(epocResult.epoc) };
+      }
+    }
+    
+    // SPORT workouts without HR data - use default sport split
+    if (classification.category === 'sport' && 
+        (!workout.heartRateSamples || workout.heartRateSamples.length === 0)) {
+      console.log(`[TrainingLoad] Sport workout without HR: using default split`);
+      return { epoc: epocResult.epoc, loadFocus: this.defaultSportLoadFocus(epocResult.epoc) };
+    }
+    
+    // CARDIO and other - use HR-based distribution
+    return epocResult;
   }
 
   /**

@@ -198,17 +198,41 @@ export class WorkoutDataFetcher {
    * Map HealthKit workout type to our WorkoutType
    */
   private static mapWorkoutType(activityType: string): WorkoutType {
-    const typeMap: { [key: string]: WorkoutType } = {
+    const typeMap: Record<string, WorkoutType> = {
+      // Cardio
       'HKWorkoutActivityTypeRunning': 'running',
       'HKWorkoutActivityTypeCycling': 'cycling',
       'HKWorkoutActivityTypeSwimming': 'swimming',
       'HKWorkoutActivityTypeWalking': 'walking',
       'HKWorkoutActivityTypeHiking': 'hiking',
+      'HKWorkoutActivityTypeRowing': 'rowing',
+      'HKWorkoutActivityTypeElliptical': 'elliptical',
+      'HKWorkoutActivityTypeStairClimbing': 'stairClimbing',
+      'HKWorkoutActivityTypeDance': 'dance',
+      'HKWorkoutActivityTypeMixedCardio': 'mixedCardio',
+      
+      // Strength
       'HKWorkoutActivityTypeTraditionalStrengthTraining': 'strength',
       'HKWorkoutActivityTypeFunctionalStrengthTraining': 'strength',
+      'HKWorkoutActivityTypeCoreTraining': 'core',
+      
+      // Mixed
       'HKWorkoutActivityTypeHighIntensityIntervalTraining': 'hiit',
+      'HKWorkoutActivityTypeCrossTraining': 'crossfit',
+      
+      // Sports
+      'HKWorkoutActivityTypeBasketball': 'basketball',
+      'HKWorkoutActivityTypeSoccer': 'soccer',
+      'HKWorkoutActivityTypeTennis': 'tennis',
+      'HKWorkoutActivityTypeBoxing': 'boxing',
+      'HKWorkoutActivityTypeKickboxing': 'boxing',
+      
+      // Recovery / Excluded
       'HKWorkoutActivityTypeYoga': 'yoga',
-      // Add more mappings as needed
+      'HKWorkoutActivityTypePilates': 'pilates',
+      'HKWorkoutActivityTypeFlexibility': 'stretching',
+      'HKWorkoutActivityTypeCooldown': 'cooldown',
+      'HKWorkoutActivityTypeMindAndBody': 'mindAndBody',
     };
 
     return typeMap[activityType] || 'other';
