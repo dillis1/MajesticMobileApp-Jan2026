@@ -1232,18 +1232,6 @@ if (chartRange === 'all' && filteredHistory.length > CHART_DATA_RANGES.MONTHLY_A
             />
           )}
 
-          {/* Gap Repair Warning Banner */}
-          {sleepDetailData.sleepCompleteness === 'repaired' && (
-            <View style={styles.warningBanner}>
-              <Text style={styles.warningText}>
-                Your Watch lost connection during sleep. We filled gaps using iPhone data
-                {sleepDetailData.repairedMinutes 
-                  ? ` (${Math.round(sleepDetailData.repairedMinutes)} min).`
-                  : '.'}
-              </Text>
-            </View>
-          )}
-
           {/* Apple Watch Prompt - Prominently displayed */}
           {(!sourceInfo.hasHealthKitEntries || sourceInfo.promptMessage) && (
             <View style={styles.appleWatchPrompt}>
@@ -1502,6 +1490,14 @@ if (chartRange === 'all' && filteredHistory.length > CHART_DATA_RANGES.MONTHLY_A
                       ' Some advanced metrics such as RHR baselines or SpO₂ penalties may still fall back to defaults if your device does not provide them.'
                     )}
                   </Text>
+                  {sleepDetailData.sleepCompleteness === 'repaired' && (
+                    <Text style={styles.qualityNote}>
+                      We filled in some missing sleep data so your results reflect the full night
+                      {sleepDetailData.repairedMinutes 
+                        ? ` (${Math.round(sleepDetailData.repairedMinutes)} minutes).`
+                        : '.'}
+                    </Text>
+                  )}
                 </>
               ) : (
                 <>
@@ -2720,22 +2716,6 @@ const styles = StyleSheet.create({
   },
   breakdownChevronExpanded: {
     transform: [{ rotate: '45deg' }],
-  },
-  // Gap Repair Warning Banner
-  warningBanner: {
-    backgroundColor: 'rgba(255, 165, 0, 0.15)',
-    borderLeftWidth: 3,
-    borderLeftColor: '#FFA500',
-    paddingVertical: 12,
-    paddingHorizontal: 16,
-    marginHorizontal: 16,
-    marginVertical: 12,
-    borderRadius: 8,
-  },
-  warningText: {
-    fontSize: 14,
-    color: '#FFA500',
-    lineHeight: 20,
   },
 });
 
