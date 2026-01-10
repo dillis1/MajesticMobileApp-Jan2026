@@ -194,7 +194,7 @@ export function selectPrioritySource(samples: HealthKitSample[]): HealthKitSampl
 // Gap Detection Functions
 // ============================================================================
 
-const GAP_THRESHOLD_MS = 60 * 60 * 1000; // 60 minutes in ms
+const GAP_THRESHOLD_MS = 15 * 60 * 1000; // 15 minutes in ms (lowered from 60 to catch smaller gaps)
 
 /**
  * Detect timeline holes - periods with NO samples at all.
@@ -406,14 +406,75 @@ export function ingestSleepSamplesWithRepair(
   }
 
   try {
+    // === DEBUG: Analyze source breakdown ===
+    const sourceBreakdown: Record<string, number> = {};
+    const sourceDurations: Record<string, number> = {};
+    samples.forEach(s => {
+      const src = classifySource(s);
+      sourceBreakdown[src] = (sourceBreakdown[src] || 0) + 1;
+      const duration = (new Date(s.endDate).getTime() - new Date(s.startDate).getTime()) / (1000 * 60);
+      sourceDurations[src] = (sourceDurations[src] || 0) + duration;
+    });
+    console.log('[GapDebug] Source breakdown (count):', sourceBreakdown);
+    console.log('[GapDebug] Source durations (min):', Object.fromEntries(
+      Object.entries(sourceDurations).map(([k, v]) => [k, Math.round(v)])
+    ));
+
     // Step 1: Select highest-priority source (e.g., APPLE_WATCH)
     const prioritySamples = selectPrioritySource(samples);
+    const selectedSource = prioritySamples.length > 0 ? classifySource(prioritySamples[0]) : 'NONE';
+    console.log('[GapDebug] Selected source:', selectedSource, 'samples:', prioritySamples.length);
+
+    // === DEBUG: Time range of priority samples ===
+    if (prioritySamples.length > 0) {
+      const sorted = [...prioritySamples].sort(
+        (a, b) => new Date(a.startDate).getTime() - new Date(b.startDate).getTime()
+      );
+      const firstStart = new Date(sorted[0].startDate);
+      const lastEnd = new Date(sorted[sorted.length - 1].endDate);
+      console.log('[GapDebug] Priority time range:', firstStart.toLocaleTimeString(), '-', lastEnd.toLocaleTimeString());
+      
+      // Calculate total duration from priority samples (before dedup)
+      let totalPriorityMin = 0;
+      sorted.forEach(s => {
+        totalPriorityMin += (new Date(s.endDate).getTime() - new Date(s.startDate).getTime()) / (1000 * 60);
+      });
+      console.log('[GapDebug] Priority total duration (raw):', Math.round(totalPriorityMin), 'min');
+    }
 
     // Step 2: Deduplicate priority samples
     const deduplicated = deduplicateSamples(prioritySamples);
+    
+    // === DEBUG: Calculate actual sleep duration after dedup ===
+    let dedupTotalMin = 0;
+    deduplicated.forEach(s => {
+      const val = String(s.value).toUpperCase();
+      // Only count actual sleep stages, not AWAKE or INBED
+      if (val !== 'AWAKE' && val !== 'INBED' && val !== '0' && val !== '2') {
+        dedupTotalMin += (new Date(s.endDate).getTime() - new Date(s.startDate).getTime()) / (1000 * 60);
+      }
+    });
+    console.log('[GapDebug] Deduplicated sleep duration (excl AWAKE/INBED):', Math.round(dedupTotalMin), 'min');
 
     // Step 3: Detect timeline holes in priority data
     const gapAnalysis = detectTimelineHoles(deduplicated);
+    console.log('[GapDebug] Holes found:', gapAnalysis.holes.length, 'total gap:', Math.round(gapAnalysis.totalGapMinutes), 'min');
+    if (gapAnalysis.holes.length > 0) {
+      gapAnalysis.holes.forEach((hole, i) => {
+        console.log(`[GapDebug] Hole ${i + 1}: ${new Date(hole.start).toLocaleTimeString()} - ${new Date(hole.end).toLocaleTimeString()} (${Math.round(hole.durationMin)} min)`);
+      });
+    }
+
+    // === DEBUG: Check for inferred samples ===
+    const inferredSamples = samples.filter(s => classifySource(s) === 'APPLE_INFERRED');
+    console.log('[GapDebug] Inferred samples available:', inferredSamples.length);
+    if (inferredSamples.length > 0) {
+      let inferredTotalMin = 0;
+      inferredSamples.forEach(s => {
+        inferredTotalMin += (new Date(s.endDate).getTime() - new Date(s.startDate).getTime()) / (1000 * 60);
+      });
+      console.log('[GapDebug] Inferred total duration:', Math.round(inferredTotalMin), 'min');
+    }
 
     // Step 4: If holes exist, try to fill with APPLE_INFERRED
     if (gapAnalysis.holes.length > 0) {
@@ -421,6 +482,7 @@ export function ingestSleepSamplesWithRepair(
         gapAnalysis.holes,
         samples // Pass ALL samples to find inferred data
       );
+      console.log('[GapDebug] Filler samples created:', fillerSamples.length, 'filled:', Math.round(totalFilledMinutes), 'min');
 
       if (fillerSamples.length > 0) {
         // Combine and re-deduplicate
