@@ -408,9 +408,12 @@ const PhysicalEffortDetailsScreen: React.FC<PhysicalEffortDetailsScreenProps> = 
             <Text style={styles.sectionTitle}>Today's Physical Effort</Text>
             <View style={styles.todayContainer}>
               <View style={styles.todayValueContainer}>
-                <Text style={styles.todayValue}>
-                  {data ? Math.round(data.todayValue) : '--'}
-                </Text>
+                <View style={styles.todayValueRow}>
+                  <Text style={styles.todayValue}>
+                    {data ? Math.round(data.todayValue) : '--'}
+                  </Text>
+                  <Text style={styles.todayValueUnit}>cal</Text>
+                </View>
                 <Text style={[styles.todayBand, { color: '#0A84FF' }]}>
                   {bandConfig.label}
                 </Text>
@@ -628,6 +631,17 @@ const styles = StyleSheet.create({
     fontSize: 64,
     fontWeight: '600', // Semibold per Majestic Design System
     color: HEALTH_COLORS.text.primary,
+  },
+  todayValueRow: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    justifyContent: 'center',
+  },
+  todayValueUnit: {
+    fontSize: 24,
+    fontWeight: '400',
+    color: 'rgba(255,255,255,0.5)',
+    marginLeft: 4,
   },
   todayBand: {
     fontSize: 18,
