@@ -64,6 +64,9 @@ export interface IngestionResult {
   samples: HealthKitSample[];
   completeness: SleepCompleteness;
   repairedMinutes: number;
+  sessionWindow?: { start: number; end: number };
+  referenceMinutes?: number;
+  sourceBreakdown?: Partial<Record<SourceType, number>>;
 }
 
 // ============================================================================
@@ -83,6 +86,9 @@ export const SOURCE_PRIORITY: SourceType[] = [
 ];
 
 const THIRD_PARTY_SLEEP_APPS = ['AutoSleep', 'Pillow', 'Sleep++', 'Sleep Cycle'];
+
+// Coverage Recovery Constants
+const SANITY_TOLERANCE_MIN = 30; // Accept if within ±30 min of reference
 
 // ============================================================================
 // Source Classification
@@ -235,7 +241,7 @@ export function detectTimelineHoles(samples: HealthKitSample[]): GapAnalysis {
 
 /**
  * Merge overlapping intervals into a union.
- * Prevents double-counting when multiple inferred samples overlap.
+ * Prevents double-counting when multiple samples overlap.
  */
 function mergeIntervals(
   intervals: Array<{ start: number; end: number }>
@@ -260,6 +266,213 @@ function mergeIntervals(
   }
 
   return merged;
+}
+
+// ============================================================================
+// Coverage Recovery Functions
+// ============================================================================
+
+/**
+ * Filter samples to "last night" only.
+ * Prevents multi-day data from poisoning calculations.
+ * "Last night" = samples with endDate in [yesterday 6 PM, today 12 PM noon]
+ */
+function filterToLastNight(samples: HealthKitSample[]): HealthKitSample[] {
+  if (!samples || samples.length === 0) return [];
+
+  const now = new Date();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  
+  // Yesterday 6 PM
+  const yesterdaySixPM = new Date(today);
+  yesterdaySixPM.setDate(yesterdaySixPM.getDate() - 1);
+  yesterdaySixPM.setHours(18, 0, 0, 0);
+  
+  // Today 12 PM (noon)
+  const todayNoon = new Date(today);
+  todayNoon.setHours(12, 0, 0, 0);
+
+  const filtered = samples.filter(sample => {
+    const endDate = new Date(sample.endDate).getTime();
+    return endDate >= yesterdaySixPM.getTime() && endDate <= todayNoon.getTime();
+  });
+
+  console.log(`[Coverage] filterToLastNight: ${samples.length} → ${filtered.length} samples`);
+  return filtered;
+}
+
+/**
+ * Determine the sleep session window from filtered samples.
+ * Returns earliest start and latest end across all samples.
+ */
+function determineSleepSessionWindow(
+  samples: HealthKitSample[]
+): { start: number; end: number } | null {
+  if (!samples || samples.length === 0) return null;
+
+  let earliestStart = Infinity;
+  let latestEnd = -Infinity;
+
+  for (const sample of samples) {
+    const start = new Date(sample.startDate).getTime();
+    const end = new Date(sample.endDate).getTime();
+    if (start < earliestStart) earliestStart = start;
+    if (end > latestEnd) latestEnd = end;
+  }
+
+  if (earliestStart === Infinity || latestEnd === -Infinity) return null;
+
+  return { start: earliestStart, end: latestEnd };
+}
+
+/**
+ * Compute coverage in minutes using UNIONED intervals.
+ * STAGE-AGNOSTIC: all stages count as "time covered".
+ * Uses interval union to avoid double-counting overlapping samples.
+ */
+function computeCoverageMinutes(samples: HealthKitSample[]): number {
+  if (!samples || samples.length === 0) return 0;
+
+  // Extract all intervals (ignore stage type)
+  const intervals = samples.map(s => ({
+    start: new Date(s.startDate).getTime(),
+    end: new Date(s.endDate).getTime(),
+  }));
+
+  // Merge overlapping intervals
+  const merged = mergeIntervals(intervals);
+
+  // Sum durations
+  let totalMinutes = 0;
+  for (const interval of merged) {
+    totalMinutes += (interval.end - interval.start) / (1000 * 60);
+  }
+
+  return totalMinutes;
+}
+
+/**
+ * Find intervals in the session window NOT covered by the given samples.
+ */
+function findUncoveredIntervals(
+  sessionWindow: { start: number; end: number },
+  coveredSamples: HealthKitSample[]
+): Array<{ start: number; end: number }> {
+  if (!coveredSamples || coveredSamples.length === 0) {
+    // Entire window is uncovered
+    return [{ start: sessionWindow.start, end: sessionWindow.end }];
+  }
+
+  // Get merged coverage intervals
+  const intervals = coveredSamples.map(s => ({
+    start: new Date(s.startDate).getTime(),
+    end: new Date(s.endDate).getTime(),
+  }));
+  const merged = mergeIntervals(intervals);
+
+  // Find gaps
+  const uncovered: Array<{ start: number; end: number }> = [];
+
+  // Gap before first covered interval
+  if (merged[0].start > sessionWindow.start) {
+    uncovered.push({ start: sessionWindow.start, end: merged[0].start });
+  }
+
+  // Gaps between covered intervals
+  for (let i = 0; i < merged.length - 1; i++) {
+    const gapStart = merged[i].end;
+    const gapEnd = merged[i + 1].start;
+    if (gapEnd > gapStart) {
+      uncovered.push({ start: gapStart, end: gapEnd });
+    }
+  }
+
+  // Gap after last covered interval
+  if (merged[merged.length - 1].end < sessionWindow.end) {
+    uncovered.push({ start: merged[merged.length - 1].end, end: sessionWindow.end });
+  }
+
+  return uncovered;
+}
+
+/**
+ * Fill gaps from a specific source's samples.
+ * Returns samples trimmed to fit within uncovered intervals.
+ */
+function fillGapsFromSource(
+  uncoveredIntervals: Array<{ start: number; end: number }>,
+  sourceSamples: HealthKitSample[]
+): { fillerSamples: HealthKitSample[]; filledMinutes: number } {
+  if (uncoveredIntervals.length === 0 || sourceSamples.length === 0) {
+    return { fillerSamples: [], filledMinutes: 0 };
+  }
+
+  const fillerSamples: HealthKitSample[] = [];
+  let filledMinutes = 0;
+
+  for (const gap of uncoveredIntervals) {
+    // Find samples that overlap with this gap
+    const overlapping: Array<{ start: number; end: number; sample: HealthKitSample }> = [];
+
+    for (const sample of sourceSamples) {
+      const sampleStart = new Date(sample.startDate).getTime();
+      const sampleEnd = new Date(sample.endDate).getTime();
+
+      // Check if sample overlaps with gap
+      if (sampleStart < gap.end && sampleEnd > gap.start) {
+        // Trim to fit within gap
+        const trimmedStart = Math.max(sampleStart, gap.start);
+        const trimmedEnd = Math.min(sampleEnd, gap.end);
+        overlapping.push({ start: trimmedStart, end: trimmedEnd, sample });
+      }
+    }
+
+    // Merge overlapping intervals to avoid double-counting
+    const mergedGapIntervals = mergeIntervals(
+      overlapping.map(o => ({ start: o.start, end: o.end }))
+    );
+
+    // Create filler samples from merged intervals
+    for (const interval of mergedGapIntervals) {
+      // Find original sample for metadata
+      const original = overlapping.find(
+        o => o.start <= interval.start && o.end >= interval.end
+      )?.sample || overlapping[0]?.sample;
+
+      if (original) {
+        fillerSamples.push({
+          ...original,
+          startDate: new Date(interval.start).toISOString(),
+          endDate: new Date(interval.end).toISOString(),
+        });
+        filledMinutes += (interval.end - interval.start) / (1000 * 60);
+      }
+    }
+  }
+
+  return { fillerSamples, filledMinutes };
+}
+
+/**
+ * Group samples by source type.
+ */
+function groupSamplesBySource(
+  samples: HealthKitSample[]
+): Map<SourceType, HealthKitSample[]> {
+  const grouped = new Map<SourceType, HealthKitSample[]>();
+
+  for (const source of SOURCE_PRIORITY) {
+    grouped.set(source, []);
+  }
+
+  for (const sample of samples) {
+    const source = classifySource(sample);
+    const list = grouped.get(source) || [];
+    list.push(sample);
+    grouped.set(source, list);
+  }
+
+  return grouped;
 }
 
 /**
@@ -396,123 +609,197 @@ export function deduplicateSamples(samples: HealthKitSample[]): HealthKitSample[
 }
 
 /**
- * Main ingestion with gap detection and repair.
+ * Main ingestion with Coverage Recovery Algorithm.
+ * 
+ * Algorithm:
+ * 0. Anchor session (filter to "last night" only)
+ * 1. Determine sleep session window
+ * 2. Compute reference total (all sources merged, stage-agnostic)
+ * 3. Try primary source, compare coverage to reference
+ * 4. If short, fill uncovered intervals from lower-priority sources
+ * 5. Mark completeness based on final coverage vs reference
  */
 export function ingestSleepSamplesWithRepair(
   samples: HealthKitSample[]
 ): IngestionResult {
+  console.log('🟢 [Coverage] ingestSleepSamplesWithRepair called with', samples?.length, 'samples');
+  
   if (!samples || samples.length === 0) {
     return { samples: [], completeness: 'complete', repairedMinutes: 0 };
   }
 
   try {
-    // === DEBUG: Analyze source breakdown ===
-    const sourceBreakdown: Record<string, number> = {};
-    const sourceDurations: Record<string, number> = {};
-    samples.forEach(s => {
-      const src = classifySource(s);
-      sourceBreakdown[src] = (sourceBreakdown[src] || 0) + 1;
-      const duration = (new Date(s.endDate).getTime() - new Date(s.startDate).getTime()) / (1000 * 60);
-      sourceDurations[src] = (sourceDurations[src] || 0) + duration;
-    });
-    console.log('[GapDebug] Source breakdown (count):', sourceBreakdown);
-    console.log('[GapDebug] Source durations (min):', Object.fromEntries(
-      Object.entries(sourceDurations).map(([k, v]) => [k, Math.round(v)])
-    ));
-
-    // Step 1: Select highest-priority source (e.g., APPLE_WATCH)
-    const prioritySamples = selectPrioritySource(samples);
-    const selectedSource = prioritySamples.length > 0 ? classifySource(prioritySamples[0]) : 'NONE';
-    console.log('[GapDebug] Selected source:', selectedSource, 'samples:', prioritySamples.length);
-
-    // === DEBUG: Time range of priority samples ===
-    if (prioritySamples.length > 0) {
-      const sorted = [...prioritySamples].sort(
-        (a, b) => new Date(a.startDate).getTime() - new Date(b.startDate).getTime()
-      );
-      const firstStart = new Date(sorted[0].startDate);
-      const lastEnd = new Date(sorted[sorted.length - 1].endDate);
-      console.log('[GapDebug] Priority time range:', firstStart.toLocaleTimeString(), '-', lastEnd.toLocaleTimeString());
-      
-      // Calculate total duration from priority samples (before dedup)
-      let totalPriorityMin = 0;
-      sorted.forEach(s => {
-        totalPriorityMin += (new Date(s.endDate).getTime() - new Date(s.startDate).getTime()) / (1000 * 60);
-      });
-      console.log('[GapDebug] Priority total duration (raw):', Math.round(totalPriorityMin), 'min');
+    // ========================================================================
+    // Step 0: Anchor Session (PRE-FILTER)
+    // ========================================================================
+    const lastNightSamples = filterToLastNight(samples);
+    if (lastNightSamples.length === 0) {
+      console.log('[Coverage] No samples from last night, returning empty');
+      return { samples: [], completeness: 'complete', repairedMinutes: 0 };
     }
 
-    // Step 2: Deduplicate priority samples
-    const deduplicated = deduplicateSamples(prioritySamples);
+    // ========================================================================
+    // Step 1: Determine Sleep Session Window
+    // ========================================================================
+    const sessionWindow = determineSleepSessionWindow(lastNightSamples);
+    if (!sessionWindow) {
+      console.log('[Coverage] Could not determine session window');
+      return { samples: [], completeness: 'incomplete', repairedMinutes: 0 };
+    }
+    const windowDurationMin = (sessionWindow.end - sessionWindow.start) / (1000 * 60);
+    console.log(`[Coverage] Session window: ${new Date(sessionWindow.start).toLocaleTimeString()} - ${new Date(sessionWindow.end).toLocaleTimeString()} (${Math.round(windowDurationMin)} min)`);
+
+    // ========================================================================
+    // Step 2: Group samples by source and deduplicate within each
+    // ========================================================================
+    const groupedBySource = groupSamplesBySource(lastNightSamples);
+    const deduplicatedBySource = new Map<SourceType, HealthKitSample[]>();
     
-    // === DEBUG: Calculate actual sleep duration after dedup ===
-    let dedupTotalMin = 0;
-    deduplicated.forEach(s => {
-      const val = String(s.value).toUpperCase();
-      // Only count actual sleep stages, not AWAKE or INBED
-      if (val !== 'AWAKE' && val !== 'INBED' && val !== '0' && val !== '2') {
-        dedupTotalMin += (new Date(s.endDate).getTime() - new Date(s.startDate).getTime()) / (1000 * 60);
+    for (const [source, sourceSamples] of groupedBySource) {
+      if (sourceSamples.length > 0) {
+        deduplicatedBySource.set(source, deduplicateSamples(sourceSamples));
       }
-    });
-    console.log('[GapDebug] Deduplicated sleep duration (excl AWAKE/INBED):', Math.round(dedupTotalMin), 'min');
-
-    // Step 3: Detect timeline holes in priority data
-    const gapAnalysis = detectTimelineHoles(deduplicated);
-    console.log('[GapDebug] Holes found:', gapAnalysis.holes.length, 'total gap:', Math.round(gapAnalysis.totalGapMinutes), 'min');
-    if (gapAnalysis.holes.length > 0) {
-      gapAnalysis.holes.forEach((hole, i) => {
-        console.log(`[GapDebug] Hole ${i + 1}: ${new Date(hole.start).toLocaleTimeString()} - ${new Date(hole.end).toLocaleTimeString()} (${Math.round(hole.durationMin)} min)`);
-      });
     }
 
-    // === DEBUG: Check for inferred samples ===
-    const inferredSamples = samples.filter(s => classifySource(s) === 'APPLE_INFERRED');
-    console.log('[GapDebug] Inferred samples available:', inferredSamples.length);
-    if (inferredSamples.length > 0) {
-      let inferredTotalMin = 0;
-      inferredSamples.forEach(s => {
-        inferredTotalMin += (new Date(s.endDate).getTime() - new Date(s.startDate).getTime()) / (1000 * 60);
-      });
-      console.log('[GapDebug] Inferred total duration:', Math.round(inferredTotalMin), 'min');
+    // Log source breakdown
+    for (const [source, sourceSamples] of deduplicatedBySource) {
+      if (sourceSamples.length > 0) {
+        const coverage = computeCoverageMinutes(sourceSamples);
+        console.log(`[Coverage] ${source}: ${sourceSamples.length} samples, ${Math.round(coverage)} min coverage`);
+      }
     }
 
-    // Step 4: If holes exist, try to fill with APPLE_INFERRED
-    if (gapAnalysis.holes.length > 0) {
-      const { fillerSamples, totalFilledMinutes } = fillHolesWithInferred(
-        gapAnalysis.holes,
-        samples // Pass ALL samples to find inferred data
-      );
-      console.log('[GapDebug] Filler samples created:', fillerSamples.length, 'filled:', Math.round(totalFilledMinutes), 'min');
+    // ========================================================================
+    // Step 3: Compute Reference Total (all sources merged, stage-agnostic)
+    // ========================================================================
+    const referenceMinutes = computeCoverageMinutes(lastNightSamples);
+    console.log(`[Coverage] Reference total (all sources merged): ${Math.round(referenceMinutes)} min`);
 
-      if (fillerSamples.length > 0) {
-        // Combine and re-deduplicate
-        const combined = [...deduplicated, ...fillerSamples];
-        const finalSamples = deduplicateSamples(combined);
+    // Early exit if reference is 0
+    if (referenceMinutes === 0) {
+      console.log('[Coverage] Reference is 0, returning empty');
+      return { samples: [], completeness: 'incomplete', repairedMinutes: 0 };
+    }
 
-        return {
-          samples: finalSamples,
-          completeness: 'repaired',
-          repairedMinutes: totalFilledMinutes,
-        };
+    // ========================================================================
+    // Step 4: Try Primary Source
+    // ========================================================================
+    let finalSamples: HealthKitSample[] = [];
+    let currentCoverage = 0;
+    let primarySource: SourceType | null = null;
+    const sourceBreakdown: Partial<Record<SourceType, number>> = {};
+
+    // Find first source with samples
+    for (const source of SOURCE_PRIORITY) {
+      const sourceSamples = deduplicatedBySource.get(source);
+      if (sourceSamples && sourceSamples.length > 0) {
+        primarySource = source;
+        finalSamples = [...sourceSamples];
+        currentCoverage = computeCoverageMinutes(finalSamples);
+        sourceBreakdown[source] = currentCoverage;
+        console.log(`[Coverage] Primary source: ${source}, coverage: ${Math.round(currentCoverage)} min`);
+        break;
       }
+    }
 
-      // Holes exist but couldn't fill them
+    if (!primarySource) {
+      console.log('[Coverage] No primary source found');
+      return { samples: [], completeness: 'incomplete', repairedMinutes: 0 };
+    }
+
+    // ========================================================================
+    // Step 5: Sanity Check
+    // ========================================================================
+    const shortfall = referenceMinutes - currentCoverage;
+    console.log(`[Coverage] Shortfall: ${Math.round(shortfall)} min (tolerance: ${SANITY_TOLERANCE_MIN} min)`);
+
+    if (shortfall <= SANITY_TOLERANCE_MIN) {
+      // Within tolerance - accept as complete
+      console.log('[Coverage] Within tolerance, marking as complete');
       return {
-        samples: deduplicated,
-        completeness: 'incomplete',
+        samples: finalSamples,
+        completeness: 'complete',
         repairedMinutes: 0,
+        sessionWindow,
+        referenceMinutes,
+        sourceBreakdown,
       };
     }
 
-    // No holes - data is complete
+    // ========================================================================
+    // Step 6: Coverage Recovery Loop
+    // ========================================================================
+    console.log('[Coverage] Starting coverage recovery...');
+    let totalRepairedMinutes = 0;
+    const primarySourceIndex = SOURCE_PRIORITY.indexOf(primarySource);
+
+    // Find uncovered intervals
+    let uncoveredIntervals = findUncoveredIntervals(sessionWindow, finalSamples);
+    console.log(`[Coverage] Uncovered intervals: ${uncoveredIntervals.length}`);
+    uncoveredIntervals.forEach((interval, i) => {
+      const durationMin = (interval.end - interval.start) / (1000 * 60);
+      console.log(`[Coverage]   Gap ${i + 1}: ${new Date(interval.start).toLocaleTimeString()} - ${new Date(interval.end).toLocaleTimeString()} (${Math.round(durationMin)} min)`);
+    });
+
+    // Try to fill from lower-priority sources
+    for (let i = primarySourceIndex + 1; i < SOURCE_PRIORITY.length; i++) {
+      const source = SOURCE_PRIORITY[i];
+      const sourceSamples = deduplicatedBySource.get(source);
+      
+      if (!sourceSamples || sourceSamples.length === 0) continue;
+
+      console.log(`[Coverage] Trying to fill from ${source}...`);
+      const { fillerSamples, filledMinutes } = fillGapsFromSource(uncoveredIntervals, sourceSamples);
+
+      if (fillerSamples.length > 0) {
+        console.log(`[Coverage] Added ${fillerSamples.length} samples (${Math.round(filledMinutes)} min) from ${source}`);
+        finalSamples = [...finalSamples, ...fillerSamples];
+        totalRepairedMinutes += filledMinutes;
+        sourceBreakdown[source] = filledMinutes;
+
+        // Recalculate coverage and uncovered intervals
+        currentCoverage = computeCoverageMinutes(finalSamples);
+        const newShortfall = referenceMinutes - currentCoverage;
+        console.log(`[Coverage] New coverage: ${Math.round(currentCoverage)} min, shortfall: ${Math.round(newShortfall)} min`);
+
+        // Check if within tolerance now
+        if (newShortfall <= SANITY_TOLERANCE_MIN) {
+          console.log('[Coverage] Now within tolerance, stopping recovery');
+          break;
+        }
+
+        // Update uncovered intervals for next iteration
+        uncoveredIntervals = findUncoveredIntervals(sessionWindow, finalSamples);
+      }
+    }
+
+    // ========================================================================
+    // Step 7: Final State
+    // ========================================================================
+    const finalShortfall = referenceMinutes - currentCoverage;
+    let completeness: SleepCompleteness;
+
+    if (totalRepairedMinutes > 0 && finalShortfall <= SANITY_TOLERANCE_MIN) {
+      completeness = 'repaired';
+    } else if (finalShortfall > SANITY_TOLERANCE_MIN) {
+      completeness = 'incomplete';
+    } else {
+      completeness = 'complete';
+    }
+
+    console.log(`[Coverage] Final: completeness='${completeness}', repaired=${Math.round(totalRepairedMinutes)} min, sources=`, sourceBreakdown);
+
     return {
-      samples: deduplicated,
-      completeness: 'complete',
-      repairedMinutes: 0,
+      samples: finalSamples,
+      completeness,
+      repairedMinutes: totalRepairedMinutes,
+      sessionWindow,
+      referenceMinutes,
+      sourceBreakdown,
     };
+
   } catch (error) {
-    // Safe fallback: return empty samples (don't propagate unsafe data)
-    console.warn('Sleep ingestion failed:', error);
+    console.warn('[Coverage] Sleep ingestion failed:', error);
     return { samples: [], completeness: 'incomplete', repairedMinutes: 0 };
   }
 }
