@@ -211,7 +211,6 @@ export const useHealthDataConsolidated = (): UseHealthDataReturn => {
   const fetchHealthData = useCallback(async (): Promise<void> => {
     const runId = `health-${Date.now()}`;
     const start = Date.now();
-    console.log(`[Refresh][health][${runId}] start`);
 
     if (!isMountedRef.current) return;
 
@@ -519,8 +518,6 @@ export const useHealthDataConsolidated = (): UseHealthDataReturn => {
           readinessData,
           loading: false,
         });
-
-        console.log(`[Refresh][health][${runId}] success in ${Date.now() - start}ms`);
       }
     } catch (error) {
       console.error('Health data fetch failed:', error);
@@ -531,7 +528,6 @@ export const useHealthDataConsolidated = (): UseHealthDataReturn => {
           error: errorMessage,
           loading: false,
         });
-        console.error(`[Refresh][health][${runId}] failed in ${Date.now() - start}ms: ${errorMessage}`);
         
         // Only show alert for non-permission errors
         if (!(error instanceof HealthKitAuthorizationError)) {
@@ -542,7 +538,6 @@ export const useHealthDataConsolidated = (): UseHealthDataReturn => {
   }, [permissionState, requestPermissions, calculateSleepScore, calculateStressScore, updateState]);
 
   const refetch = useCallback(async (): Promise<void> => {
-    console.log('[Refresh][health] refetch requested');
     await fetchHealthData();
   }, [fetchHealthData]);
 

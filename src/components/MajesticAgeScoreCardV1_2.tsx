@@ -50,7 +50,15 @@ export function MajesticAgeScoreCardV1_2({
   // Loading state
   if (loading) {
     return (
-      <View style={styles.card}>
+      <TouchableOpacity
+        style={styles.card}
+        onPress={() => {
+          console.log('[MajesticAgeCard] onPress called (loading state)');
+          onPress?.();
+        }}
+        activeOpacity={0.7}
+        disabled={!onPress}
+      >
         <View style={styles.header}>
           <Text style={styles.headerLabel}>MAJESTIC AGE</Text>
         </View>
@@ -58,14 +66,22 @@ export function MajesticAgeScoreCardV1_2({
           <ActivityIndicator color={Colors.accent} />
           <Text style={styles.loadingText}>Calculating...</Text>
         </View>
-      </View>
+      </TouchableOpacity>
     );
   }
 
   // Empty state
   if (!paceResult) {
     return (
-      <View style={styles.card}>
+      <TouchableOpacity
+        style={styles.card}
+        onPress={() => {
+          console.log('[MajesticAgeCard] onPress called (empty state)');
+          onPress?.();
+        }}
+        activeOpacity={0.7}
+        disabled={!onPress}
+      >
         <View style={styles.header}>
           <Text style={styles.headerLabel}>MAJESTIC AGE</Text>
         </View>
@@ -75,7 +91,7 @@ export function MajesticAgeScoreCardV1_2({
             Need at least 14 days of health data
           </Text>
         </View>
-      </View>
+      </TouchableOpacity>
     );
   }
 
@@ -106,7 +122,10 @@ export function MajesticAgeScoreCardV1_2({
   return (
     <TouchableOpacity
       style={styles.card}
-      onPress={onPress}
+      onPress={() => {
+        console.log('[MajesticAgeCard] onPress called');
+        onPress?.();
+      }}
       activeOpacity={0.7}
       disabled={!onPress}
     >

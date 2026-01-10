@@ -450,21 +450,22 @@ export class StressServiceV1_4 {
 
     // If not eligible, return null window (gated)
     if (!isEligible) {
-      let gateReason: GateReason | undefined;
-      if (!inputs.isAwake) {
-        gateReason = 'sleep';
-      } else if (activityUpdate.newState === 'ACTIVE') {
-        gateReason = 'activity';
-      } else if (activityUpdate.newState === 'COOLDOWN') {
-        gateReason = 'cooldown';
-      } else if (!this.validateDataQuality(inputs).passed) {
-        const issues = this.validateDataQuality(inputs).issues;
-        if (issues.some(i => i.includes('RMSSD'))) {
-          gateReason = 'insufficient_hrv';
-        } else {
-          gateReason = 'insufficient_hr';
-        }
-      }
+      // TODO: Re-enable gatedReason once old persisted data is migrated
+      // let gateReason: GateReason | undefined;
+      // if (!inputs.isAwake) {
+      //   gateReason = 'sleep';
+      // } else if (activityUpdate.newState === 'ACTIVE') {
+      //   gateReason = 'activity';
+      // } else if (activityUpdate.newState === 'COOLDOWN') {
+      //   gateReason = 'cooldown';
+      // } else if (!this.validateDataQuality(inputs).passed) {
+      //   const issues = this.validateDataQuality(inputs).issues;
+      //   if (issues.some(i => i.includes('RMSSD'))) {
+      //     gateReason = 'insufficient_hrv';
+      //   } else {
+      //     gateReason = 'insufficient_hr';
+      //   }
+      // }
 
       // Check if window for this period already exists
       const existingIndex = state.timeSeries.findIndex(
@@ -480,11 +481,12 @@ export class StressServiceV1_4 {
       }
       
       // Find incomplete windows to complete
-      const incompleteWindows = state.timeSeries.filter(w => !w.isComplete && !w.gatedReason);
+      // TODO: Re-enable gatedReason check once old persisted data is migrated
+      const incompleteWindows = state.timeSeries.filter(w => !w.isComplete /* && !w.gatedReason */);
       
       // Mark any incomplete windows as complete and save them
       const completedTimeSeries = state.timeSeries.map(w => {
-        if (w.isComplete || w.gatedReason) return w;
+        if (w.isComplete /* || w.gatedReason */) return w;
         
         const finalAvg = w.scaledScores?.length > 0
           ? w.scaledScores.reduce((a, b) => a + b, 0) / w.scaledScores.length
@@ -525,7 +527,7 @@ export class StressServiceV1_4 {
       // Add gated window (no accumulation, score stays null)
       const gatedWindow: StressV1_4Window = {
         ...window,
-        gatedReason,
+        // gatedReason, // TODO: Re-enable once old persisted data is migrated
         scaledScores: [],
         sampleCount: 0,
         isComplete: true,  // Gated windows are immediately "complete"
@@ -615,11 +617,12 @@ export class StressServiceV1_4 {
       }
       
       // Find incomplete windows to complete
-      const incompleteWindows = state.timeSeries.filter(w => !w.isComplete && !w.gatedReason);
+      // TODO: Re-enable gatedReason check once old persisted data is migrated
+      const incompleteWindows = state.timeSeries.filter(w => !w.isComplete /* && !w.gatedReason */);
       
       // Mark any incomplete windows as complete and save them
       const completedTimeSeries = state.timeSeries.map(w => {
-        if (w.isComplete || w.gatedReason) return w;
+        if (w.isComplete /* || w.gatedReason */) return w;
         
         const finalAvg = w.scaledScores?.length > 0
           ? w.scaledScores.reduce((a, b) => a + b, 0) / w.scaledScores.length
@@ -660,7 +663,7 @@ export class StressServiceV1_4 {
       // Add gated window for insufficient baseline
       const gatedWindow: StressV1_4Window = {
         ...window,
-        gatedReason: 'insufficient_hr',
+        // gatedReason: 'insufficient_hr', // TODO: Re-enable once old persisted data is migrated
         scaledScores: [],
         sampleCount: 0,
         isComplete: true,
@@ -792,8 +795,9 @@ export class StressServiceV1_4 {
     };
 
     // Find existing window for this period (only valid windows, not gated)
+    // TODO: Re-enable gatedReason check once old persisted data is migrated
     const existingWindowIndex = state.timeSeries.findIndex(
-      w => w.windowStart === window.windowStart && !w.gatedReason
+      w => w.windowStart === window.windowStart /* && !w.gatedReason */
     );
 
     let newTimeSeries: StressV1_4Window[];
@@ -844,10 +848,11 @@ export class StressServiceV1_4 {
       }
       
       // NEW window - first find and complete any incomplete windows
-      const incompleteWindows = state.timeSeries.filter(w => !w.isComplete && !w.gatedReason);
+      // TODO: Re-enable gatedReason check once old persisted data is migrated
+      const incompleteWindows = state.timeSeries.filter(w => !w.isComplete /* && !w.gatedReason */);
       
       newTimeSeries = state.timeSeries.map(w => {
-        if (w.isComplete || w.gatedReason) return w;
+        if (w.isComplete /* || w.gatedReason */) return w;
         
         // Finalize the previous window
         const finalScores = w.scaledScores || [];

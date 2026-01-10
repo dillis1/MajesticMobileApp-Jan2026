@@ -32,9 +32,7 @@ export class PhysicalEffortService {
   private healthKit: typeof HealthKitService;
 
   constructor() {
-    console.log('[CRASH-TRACE] 5️⃣ PhysicalEffortService constructing...');
     this.healthKit = HealthKitService;
-    console.log('[CRASH-TRACE] 6️⃣ PhysicalEffortService constructed successfully');
   }
 
   private lastDetectionReason: string = '';
@@ -44,9 +42,7 @@ export class PhysicalEffortService {
    * Checks for iOS 17+ Physical Effort, falls back to steps-based calculation
    */
   async detectSource(): Promise<PhysicalEffortSource> {
-    console.log('[CRASH-TRACE] 7️⃣ detectSource() called...');
     const isIOS17Plus = Platform.OS === 'ios' && parseInt(String(Platform.Version), 10) >= 17;
-    console.log(`[PhysicalEffort] iOS version: ${Platform.Version}, isIOS17Plus: ${isIOS17Plus}`);
     
     if (!isIOS17Plus) {
       this.lastDetectionReason = 'iOS < 17 - using steps-based calculation';
@@ -56,7 +52,6 @@ export class PhysicalEffortService {
     // Check if native method was compiled into the app
     const { AppleHealthKit } = NativeModules;
     const methodExists = typeof AppleHealthKit?.getPhysicalEffortSamples === 'function';
-    console.log(`[PhysicalEffort] Native method exists on AppleHealthKit: ${methodExists}`);
     
     if (!methodExists) {
       this.lastDetectionReason = 'Native method not found - rebuild iOS with: cd ios && pod install';
@@ -66,11 +61,7 @@ export class PhysicalEffortService {
     // Try native call with full error handling
     // NOTE: Do NOT call initialize() here - it causes crashes
     try {
-      console.log('[CRASH-TRACE] 8️⃣ About to call healthKit.getPhysicalEffortSamples(7)...');
-      console.log('[PhysicalEffort] Attempting native getPhysicalEffortSamples call...');
       const samples = await this.healthKit.getPhysicalEffortSamples(7);
-      console.log('[CRASH-TRACE] 9️⃣ getPhysicalEffortSamples returned successfully');
-      console.log(`[PhysicalEffort] Native call succeeded: ${samples?.length ?? 0} samples`);
       
       if (samples && samples.length > 0) {
         this.lastDetectionReason = `Found ${samples.length} Physical Effort samples from Apple Health`;
@@ -78,16 +69,12 @@ export class PhysicalEffortService {
       }
       this.lastDetectionReason = 'No Physical Effort data in Apple Health - using steps';
     } catch (error) {
-      console.log('[CRASH-TRACE] ⚠️ detectSource caught error:', error);
       // Handle specific errors gracefully
       if (error instanceof HealthKitNotInitializedError) {
-        console.log('[CRASH-TRACE] ℹ️ Error type: HealthKitNotInitializedError');
         this.lastDetectionReason = 'HealthKit not initialized yet - using steps';
       } else if (error instanceof HealthKitNoDataError) {
-        console.log('[CRASH-TRACE] ℹ️ Error type: HealthKitNoDataError');
         this.lastDetectionReason = 'Physical Effort not available on device - using steps';
       } else {
-        console.log('[CRASH-TRACE] ℹ️ Error type: Unknown -', error instanceof Error ? error.constructor.name : typeof error);
         this.lastDetectionReason = `Physical Effort error: ${error instanceof Error ? error.message : String(error)}`;
       }
       console.log('[PhysicalEffort] Detection fallback:', this.lastDetectionReason);

@@ -163,11 +163,7 @@ export const useTrainingLoad = (): UseTrainingLoadReturn => {
   /**
    * Refresh training load data
    */
-  const refresh = useCallback(async () => {
-    const runId = `trainingLoad-${Date.now()}`;
-    const start = Date.now();
-    console.log(`[Refresh][trainingLoad][${runId}] start`);
-
+    const refresh = useCallback(async () => {
     if (!isMountedRef.current) return;
 
     setState(prev => ({ ...prev, loading: true, error: null }));
@@ -209,7 +205,6 @@ export const useTrainingLoad = (): UseTrainingLoadReturn => {
           workoutHistory: serviceRef.current?.getWorkoutHistory() || [],
           loading: false,
         }));
-        console.log(`[Refresh][trainingLoad][${runId}] success in ${Date.now() - start}ms`);
       }
     } catch (error) {
       if (isMountedRef.current) {
@@ -218,7 +213,6 @@ export const useTrainingLoad = (): UseTrainingLoadReturn => {
           loading: false,
           error: error instanceof Error ? error.message : 'Failed to refresh training load',
         }));
-        console.error(`[Refresh][trainingLoad][${runId}] failed in ${Date.now() - start}ms:`, error);
       }
     }
   }, []);

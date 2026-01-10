@@ -30,24 +30,17 @@ const DEFAULT_ACTIVITY_SUMMARY: ActivitySummary = {
 };
 
 export function usePhysicalEffort(): UsePhysicalEffortResult {
-  console.log('[CRASH-TRACE] 1️⃣ usePhysicalEffort hook mounting...');
-  
   const [data, setData] = useState<PhysicalEffortData | null>(null);
   const [activitySummary, setActivitySummary] = useState<ActivitySummary | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   const fetchData = useCallback(async () => {
-    const runId = `physicalEffort-${Date.now()}`;
-    const start = Date.now();
-    console.log(`[CRASH-TRACE][${runId}] 2️⃣ fetchData called...`);
     try {
       setIsLoading(true);
       setError(null);
 
-      console.log(`[CRASH-TRACE][${runId}] 3️⃣ Getting PhysicalEffortService...`);
       const service = getPhysicalEffortService();
-      console.log(`[CRASH-TRACE][${runId}] 4️⃣ Got service, calling calculate()...`);
       
       // Fetch both in parallel
       const [effortData, summary] = await Promise.all([
@@ -57,12 +50,8 @@ export function usePhysicalEffort(): UsePhysicalEffortResult {
 
       setData(effortData);
       setActivitySummary(summary);
-      console.log(`[CRASH-TRACE][${runId}] ✅ success in ${Date.now() - start}ms`);
     } catch (err) {
-      console.error(`[usePhysicalEffort][${runId}] Error:`, err);
-
       if (err instanceof HealthKitNotInitializedError) {
-        console.warn(`[usePhysicalEffort][${runId}] HealthKit not initialized; returning defaults`);
         setError('HealthKit not initialized');
         setData(null);
         setActivitySummary(DEFAULT_ACTIVITY_SUMMARY);
@@ -72,8 +61,6 @@ export function usePhysicalEffort(): UsePhysicalEffortResult {
         setData(null);
         setActivitySummary(DEFAULT_ACTIVITY_SUMMARY);
       }
-
-      console.error(`[CRASH-TRACE][${runId}] failed in ${Date.now() - start}ms:`, err);
     } finally {
       setIsLoading(false);
     }

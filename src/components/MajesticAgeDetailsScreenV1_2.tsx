@@ -118,13 +118,6 @@ export function MajesticAgeDetailsScreenV1_2({
     loadInterpretation();
   }, [paceResult]);
 
-  // Early return AFTER hooks
-  if (!paceResult) {
-    return null;
-  }
-
-  const { ageNow, ageProj, isProvisional } = paceResult;
-
   return (
     <Modal
       visible={visible}
@@ -148,82 +141,114 @@ export function MajesticAgeDetailsScreenV1_2({
           contentContainerStyle={styles.scrollContent}
           showsVerticalScrollIndicator={false}
         >
-          {/* Pace Summary */}
-          <PaceSummaryCard result={paceResult} />
-
-          {/* Interpretation Block */}
-          {interpretation && (
-            <InterpretationBlock 
-              interpretation={interpretation}
-              containerStyle={{ marginHorizontal: 0 }}
-            />
-          )}
-
-          {/* Trust indicators */}
-          <View style={styles.trustSection}>
-            <Text style={styles.trustTitle}>Calculation Details</Text>
-            <View style={styles.trustRow}>
-              <Text style={styles.trustLabel}>Contributors included:</Text>
-              <Text style={styles.trustValue}>{ageNow.includedCount}/9</Text>
-            </View>
-            <View style={styles.trustRow}>
-              <Text style={styles.trustLabel}>SEM adjustment:</Text>
-              <Text style={styles.trustValue}>
-                {ageNow.includedCount === 9 ? 'Applied' : 'Skipped (incomplete data)'}
+          {/* Empty state */}
+          {!paceResult ? (
+            <View style={styles.emptyStateContainer}>
+              <Text style={styles.emptyStateTitle}>Collecting Data</Text>
+              <Text style={styles.emptyStateText}>
+                Majestic Age requires at least 14 days of health data to calculate.
               </Text>
-            </View>
-            {ageNow.omitted.length > 0 && (
-              <View style={styles.trustRow}>
-                <Text style={styles.trustLabel}>Omitted:</Text>
-                <Text style={styles.trustValue}>
-                  {ageNow.omitted.map(o => o.id.replace('_', ' ')).join(', ')}
+              <Text style={styles.emptyStateSubtext}>
+                Make sure you're syncing data from HealthKit and have sufficient data across sleep, activity, and fitness metrics.
+              </Text>
+              
+              {/* Methodology note */}
+              <View style={styles.methodologySection}>
+                <Text style={styles.methodologyTitle}>About Majestic Age</Text>
+                <Text style={styles.methodologyText}>
+                  Majestic Age estimates your biological age based on 9 health contributors
+                  across Sleep, Activity, and Fitness domains. Each contributor's impact is
+                  derived from published hazard ratio research.
+                </Text>
+                <Text style={styles.methodologyText}>
+                  Pace of Aging compares your recent 30-day trajectory to your 6-month
+                  baseline to show whether your behaviors are accelerating or slowing aging.
+                </Text>
+                <Text style={styles.methodologyVersion}>
+                  Model v1.2
                 </Text>
               </View>
-            )}
-          </View>
-
-          {/* Divider */}
-          <View style={styles.sectionDivider} />
-
-          {/* Current Age Contributors (180d) */}
-          <HealthspanContributorBars
-            result={ageNow}
-            title="Current Age Contributors (6 months)"
-          />
-
-          {/* Divider */}
-          <View style={styles.sectionDivider} />
-
-          {/* Projected Contributors (30d) */}
-          <HealthspanContributorBars
-            result={ageProj}
-            title="Projected Contributors (30 days)"
-          />
-
-          {/* Methodology note */}
-          <View style={styles.methodologySection}>
-            <Text style={styles.methodologyTitle}>About Majestic Age</Text>
-            <Text style={styles.methodologyText}>
-              Majestic Age estimates your biological age based on 9 health contributors
-              across Sleep, Activity, and Fitness domains. Each contributor's impact is
-              derived from published hazard ratio research.
-            </Text>
-            <Text style={styles.methodologyText}>
-              Pace of Aging compares your recent 30-day trajectory to your 6-month
-              baseline to show whether your behaviors are accelerating or slowing aging.
-            </Text>
-            <Text style={styles.methodologyVersion}>
-              Model v1.2
-            </Text>
-          </View>
-
-          {/* Provisional banner - at bottom */}
-          {isProvisional && (
-            <View style={styles.provisionalBanner}>
-              <Text style={styles.provisionalText}>
-                Provisional results based on limited data. Score will stabilize with more days of health data.
-              </Text>
             </View>
+          ) : (
+            <>
+              {/* Pace Summary */}
+              <PaceSummaryCard result={paceResult} />
+
+              {/* Interpretation Block */}
+              {interpretation && (
+                <InterpretationBlock 
+                  interpretation={interpretation}
+                  containerStyle={{ marginHorizontal: 0 }}
+                />
+              )}
+
+              {/* Trust indicators */}
+              <View style={styles.trustSection}>
+                <Text style={styles.trustTitle}>Calculation Details</Text>
+                <View style={styles.trustRow}>
+                  <Text style={styles.trustLabel}>Contributors included:</Text>
+                  <Text style={styles.trustValue}>{paceResult.ageNow.includedCount}/9</Text>
+                </View>
+                <View style={styles.trustRow}>
+                  <Text style={styles.trustLabel}>SEM adjustment:</Text>
+                  <Text style={styles.trustValue}>
+                    {paceResult.ageNow.includedCount === 9 ? 'Applied' : 'Skipped (incomplete data)'}
+                  </Text>
+                </View>
+                {paceResult.ageNow.omitted.length > 0 && (
+                  <View style={styles.trustRow}>
+                    <Text style={styles.trustLabel}>Omitted:</Text>
+                    <Text style={styles.trustValue}>
+                      {paceResult.ageNow.omitted.map(o => o.id.replace('_', ' ')).join(', ')}
+                    </Text>
+                  </View>
+                )}
+              </View>
+
+              {/* Divider */}
+              <View style={styles.sectionDivider} />
+
+              {/* Current Age Contributors (180d) */}
+              <HealthspanContributorBars
+                result={paceResult.ageNow}
+                title="Current Age Contributors (6 months)"
+              />
+
+              {/* Divider */}
+              <View style={styles.sectionDivider} />
+
+              {/* Projected Contributors (30d) */}
+              <HealthspanContributorBars
+                result={paceResult.ageProj}
+                title="Projected Contributors (30 days)"
+              />
+
+              {/* Methodology note */}
+              <View style={styles.methodologySection}>
+                <Text style={styles.methodologyTitle}>About Majestic Age</Text>
+                <Text style={styles.methodologyText}>
+                  Majestic Age estimates your biological age based on 9 health contributors
+                  across Sleep, Activity, and Fitness domains. Each contributor's impact is
+                  derived from published hazard ratio research.
+                </Text>
+                <Text style={styles.methodologyText}>
+                  Pace of Aging compares your recent 30-day trajectory to your 6-month
+                  baseline to show whether your behaviors are accelerating or slowing aging.
+                </Text>
+                <Text style={styles.methodologyVersion}>
+                  Model v1.2
+                </Text>
+              </View>
+
+              {/* Provisional banner - at bottom */}
+              {paceResult.isProvisional && (
+                <View style={styles.provisionalBanner}>
+                  <Text style={styles.provisionalText}>
+                    Provisional results based on limited data. Score will stabilize with more days of health data.
+                  </Text>
+                </View>
+              )}
+            </>
           )}
         </ScrollView>
       </SafeAreaView>
@@ -348,6 +373,35 @@ const styles = StyleSheet.create({
     color: HealthspanColors.textTertiary,
     marginTop: 8,
     fontStyle: 'italic',
+  },
+
+  // Empty state
+  emptyStateContainer: {
+    flex: 1,
+    paddingTop: 40,
+  },
+  emptyStateTitle: {
+    fontSize: 24,
+    fontWeight: '600',
+    color: HealthspanColors.textPrimary,
+    marginBottom: 16,
+    textAlign: 'center',
+  },
+  emptyStateText: {
+    fontSize: 16,
+    color: HealthspanColors.textSecondary,
+    lineHeight: 24,
+    marginBottom: 12,
+    textAlign: 'center',
+    paddingHorizontal: 20,
+  },
+  emptyStateSubtext: {
+    fontSize: 14,
+    color: HealthspanColors.textTertiary,
+    lineHeight: 20,
+    marginBottom: 32,
+    textAlign: 'center',
+    paddingHorizontal: 20,
   },
 });
 

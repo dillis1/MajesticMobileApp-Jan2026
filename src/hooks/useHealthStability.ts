@@ -81,7 +81,6 @@ export const useHealthStability = (): UseStabilityReturn => {
   const fetchStabilityData = useCallback(async (): Promise<void> => {
     const runId = `stability-${Date.now()}`;
     const start = Date.now();
-    console.log(`[Refresh][stability][${runId}] start`);
 
     if (!isMountedRef.current) return;
 
@@ -103,7 +102,6 @@ export const useHealthStability = (): UseStabilityReturn => {
           lastUpdated: new Date().toISOString(),
         }));
 
-        console.log(`[Refresh][stability][${runId}] using sample data in ${Date.now() - start}ms`);
         return;
       }
       
@@ -124,8 +122,6 @@ export const useHealthStability = (): UseStabilityReturn => {
         loading: false,
         lastUpdated: new Date().toISOString(),
       }));
-
-      console.log(`[Refresh][stability][${runId}] success in ${Date.now() - start}ms`);
       
     } catch (error) {
       if (!isMountedRef.current) return;
@@ -138,8 +134,6 @@ export const useHealthStability = (): UseStabilityReturn => {
         loading: false,
         error: errorMessage,
       }));
-
-      console.error(`[Refresh][stability][${runId}] failed in ${Date.now() - start}ms: ${errorMessage}`);
 
       // Show user-friendly error message
       Alert.alert(
@@ -154,7 +148,6 @@ export const useHealthStability = (): UseStabilityReturn => {
    * Refresh stability data (force refetch)
    */
   const refreshStabilityData = useCallback(async (): Promise<void> => {
-    console.log('[Refresh][stability] refresh requested');
     await fetchStabilityData();
   }, [fetchStabilityData]);
 

@@ -138,10 +138,6 @@ export const useFitnessData = () => {
   }, []);
 
   const fetchFitnessData = useCallback(async () => {
-    const runId = `fitness-${Date.now()}`;
-    const start = Date.now();
-    console.log(`[Refresh][fitness][${runId}] start`);
-
     setState(prev => ({ ...prev, loading: true, error: null }));
 
     try {
@@ -158,8 +154,6 @@ export const useFitnessData = () => {
         loading: false,
         error: null,
       }));
-
-      console.log(`[Refresh][fitness][${runId}] success in ${Date.now() - start}ms`);
     } catch (err: unknown) {
       console.error('❌ Error fetching fitness data:', err);
       const errorMessage = err instanceof Error ? err.message : 'Failed to fetch fitness data';
@@ -168,12 +162,10 @@ export const useFitnessData = () => {
         loading: false,
         error: errorMessage,
       }));
-      console.error(`[Refresh][fitness][${runId}] failed in ${Date.now() - start}ms: ${errorMessage}`);
     }
   }, [calculateFitnessScore]);
 
   const refreshFitnessData = useCallback(() => {
-    console.log('[Refresh][fitness] refresh requested');
     fetchFitnessData();
   }, [fetchFitnessData]);
 
