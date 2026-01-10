@@ -931,7 +931,7 @@ if (chartRange === 'all' && filteredHistory.length > CHART_DATA_RANGES.MONTHLY_A
         : sleepDetailData.sdnn;  // Fallback: neutral score (intentional)
     
     return {
-      totalSleep: totalSleepScore(actualTotalSleep),
+      totalSleep: totalSleepScore(sleepDetailData.totalSleepMinutes),
       coreSleep: gaussianScore(corePercent, STAGE_PERCENTAGE_TARGETS.CORE, STAGE_PERCENTAGE_TARGETS.CORE_SIGMA),
       deepSleep: gaussianScore(deepPercent, STAGE_PERCENTAGE_TARGETS.DEEP, STAGE_PERCENTAGE_TARGETS.DEEP_SIGMA),
       remSleep: gaussianScore(remPercent, STAGE_PERCENTAGE_TARGETS.REM, STAGE_PERCENTAGE_TARGETS.REM_SIGMA),
@@ -955,10 +955,8 @@ if (chartRange === 'all' && filteredHistory.length > CHART_DATA_RANGES.MONTHLY_A
     };
   }, [sleepDetailData]);
 
-  // Calculate actual total sleep (sum of stages)
-  const actualTotalSleepMinutes = sleepDetailData.lightSleepMinutes + 
-                                   sleepDetailData.deepSleepMinutes + 
-                                   sleepDetailData.remSleepMinutes;
+  // Use totalSleepMinutes which includes all sleep (core + deep + rem + asleep/unspecified)
+  const actualTotalSleepMinutes = sleepDetailData.totalSleepMinutes;
 
   // Get component color for calculations
   const getComponentColor = (value: number): string => {

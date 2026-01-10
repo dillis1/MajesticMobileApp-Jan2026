@@ -444,8 +444,9 @@ function fillGapsFromSource(
   let filledMinutes = 0;
 
   for (const gap of uncoveredIntervals) {
-    // Find samples that overlap with this gap
-    const overlapping: Array<{ start: number; end: number; sample: HealthKitSample }> = [];
+    // Separate actual stage samples from INBED
+    const actualStageSamples: Array<{ start: number; end: number; sample: HealthKitSample }> = [];
+    const inBedSamples: Array<{ start: number; end: number; sample: HealthKitSample }> = [];
 
     for (const sample of sourceSamples) {
       const sampleStart = new Date(sample.startDate).getTime();
@@ -453,39 +454,70 @@ function fillGapsFromSource(
 
       // Check if sample overlaps with gap
       if (sampleStart < gap.end && sampleEnd > gap.start) {
-        // Trim to fit within gap
         const trimmedStart = Math.max(sampleStart, gap.start);
         const trimmedEnd = Math.min(sampleEnd, gap.end);
-        overlapping.push({ start: trimmedStart, end: trimmedEnd, sample });
+        const stage = String(sample.value).toUpperCase();
+        
+        if (stage === 'INBED' || stage === '0') {
+          inBedSamples.push({ start: trimmedStart, end: trimmedEnd, sample });
+        } else {
+          actualStageSamples.push({ start: trimmedStart, end: trimmedEnd, sample });
+        }
       }
     }
 
-    // Merge overlapping intervals to avoid double-counting
-    const mergedGapIntervals = mergeIntervals(
-      overlapping.map(o => ({ start: o.start, end: o.end }))
-    );
-
-    // Create filler samples from merged intervals
-    for (const interval of mergedGapIntervals) {
-      // Find original sample for metadata
-      const original = overlapping.find(
-        o => o.start <= interval.start && o.end >= interval.end
-      )?.sample || overlapping[0]?.sample;
-
-      if (original) {
-        // Normalize the stage value for filler samples (INBED -> ASLEEP)
-        const normalizedValue = normalizeStageForFiller(original.value);
-        const durationMin = (interval.end - interval.start) / (1000 * 60);
+    // STEP 1: Create filler samples from actual stages (preserves DEEP, REM, LIGHT)
+    if (actualStageSamples.length > 0) {
+      // Merge intervals to avoid double-counting overlapping samples
+      const mergedStageIntervals = mergeIntervals(
+        actualStageSamples.map(s => ({ start: s.start, end: s.end }))
+      );
+      
+      // For each merged interval, find the best stage sample
+      for (const interval of mergedStageIntervals) {
+        // Find a stage sample that overlaps with this interval
+        const matchingSample = actualStageSamples.find(
+          s => s.start < interval.end && s.end > interval.start
+        );
         
-        console.log(`[Coverage] Filler sample: stage='${original.value}' -> '${normalizedValue}', duration=${Math.round(durationMin)} min`);
-        
-        fillerSamples.push({
-          ...original,
-          value: normalizedValue,
-          startDate: new Date(interval.start).toISOString(),
-          endDate: new Date(interval.end).toISOString(),
-        });
-        filledMinutes += durationMin;
+        if (matchingSample) {
+          const normalizedValue = normalizeStageForFiller(matchingSample.sample.value);
+          const durationMin = (interval.end - interval.start) / (1000 * 60);
+          
+          console.log(`[Coverage] Filler sample: stage='${matchingSample.sample.value}' -> '${normalizedValue}', duration=${Math.round(durationMin)} min`);
+          
+          fillerSamples.push({
+            ...matchingSample.sample,
+            value: normalizedValue,
+            startDate: new Date(interval.start).toISOString(),
+            endDate: new Date(interval.end).toISOString(),
+          });
+          filledMinutes += durationMin;
+        }
+      }
+    }
+
+    // STEP 2: If no actual stages, use INBED as fallback
+    if (actualStageSamples.length === 0 && inBedSamples.length > 0) {
+      // Merge INBED samples to avoid double-counting
+      const mergedInBed = mergeIntervals(inBedSamples.map(s => ({ start: s.start, end: s.end })));
+      
+      for (const interval of mergedInBed) {
+        const original = inBedSamples[0]?.sample;
+        if (original) {
+          const normalizedValue = normalizeStageForFiller(original.value);
+          const durationMin = (interval.end - interval.start) / (1000 * 60);
+          
+          console.log(`[Coverage] Filler sample: stage='${original.value}' -> '${normalizedValue}', duration=${Math.round(durationMin)} min`);
+          
+          fillerSamples.push({
+            ...original,
+            value: normalizedValue,
+            startDate: new Date(interval.start).toISOString(),
+            endDate: new Date(interval.end).toISOString(),
+          });
+          filledMinutes += durationMin;
+        }
       }
     }
   }
