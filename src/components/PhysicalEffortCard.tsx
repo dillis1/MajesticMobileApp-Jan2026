@@ -118,9 +118,12 @@ const PhysicalEffortCard: React.FC<PhysicalEffortCardProps> = memo(({
 
           {/* Center content */}
           <View style={styles.ringCenter}>
-            <Text style={styles.valueText}>
-              {data ? Math.round(data.todayValue) : '--'}
-            </Text>
+            <View style={styles.valueRow}>
+              <Text style={styles.valueText}>
+                {data ? Math.round(data.todayValue) : '--'}
+              </Text>
+              <Text style={styles.valueUnit}>cal</Text>
+            </View>
           </View>
         </View>
 
@@ -197,6 +200,16 @@ const styles = StyleSheet.create({
     fontWeight: '400',
     color: HEALTH_COLORS.text.primary,
     lineHeight: 56,
+  },
+  valueRow: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+  },
+  valueUnit: {
+    fontSize: 16,
+    fontWeight: '400',
+    color: 'rgba(255,255,255,0.5)',
+    marginLeft: 2,
   },
   statusChip: {
     backgroundColor: '#0A84FF',

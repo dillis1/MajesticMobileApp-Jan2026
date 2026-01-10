@@ -144,21 +144,36 @@ export class PhysicalEffortService {
         console.log('[PhysicalEffort] Error getting historical Physical Effort:', error);
       }
     } else {
-      // Active Energy - use real kcal from HealthKit daily totals
+      // Active Energy - get raw samples and aggregate by day
       try {
-        const dailyTotals = await this.healthKit.getDailyActiveEnergyTotals(days);
-        // dailyTotals is number[] from oldest to newest
-        // Convert to Map with date keys
-        // Note: Use actual array length, not 'days', in case fewer values returned
-        const today = new Date();
-        const actualDays = dailyTotals.length;
-        dailyTotals.forEach((value, index) => {
-          const date = new Date(today);
-          date.setDate(date.getDate() - (actualDays - 1 - index)); // index 0 = oldest
-          const dateStr = date.toISOString().split('T')[0];
-          dailyData.set(dateStr, value);
-        });
-        console.log(`[PhysicalEffort] Historical Active Energy: ${actualDays} days loaded`);
+        const samples = await this.healthKit.getActiveEnergySamples(startDate, endDate);
+        console.log(`[PhysicalEffort] Got ${samples.length} active energy samples`);
+        
+        if (samples.length > 0) {
+          // Aggregate samples by day (samples are normalized with startDate)
+          samples.forEach(sample => {
+            if (!sample.startDate) return;
+            const date = new Date(sample.startDate).toISOString().split('T')[0];
+            // Value already normalized to number in getActiveEnergySamples()
+            const current = dailyData.get(date) || 0;
+            dailyData.set(date, current + (sample.value as number));
+          });
+          console.log(`[PhysicalEffort] Historical Active Energy: ${dailyData.size} days with data`);
+        } else {
+          // Fallback: use step samples with rough kcal conversion (~0.04 kcal/step)
+          console.log('[PhysicalEffort] No energy samples, falling back to steps');
+          const stepSamples = await this.healthKit.getStepSamples(startDate, endDate);
+          stepSamples.forEach(sample => {
+            const dateStr = (sample as any).start || sample.startDate;
+            if (!dateStr) return;
+            const date = new Date(dateStr).toISOString().split('T')[0];
+            const steps = (sample as any).quantity ?? sample.value ?? 0;
+            const kcal = Number(steps) * 0.04; // Rough conversion
+            const current = dailyData.get(date) || 0;
+            dailyData.set(date, current + kcal);
+          });
+          console.log(`[PhysicalEffort] Fallback step-based: ${dailyData.size} days`);
+        }
       } catch (error) {
         console.log('[PhysicalEffort] Error getting historical Active Energy:', error);
       }

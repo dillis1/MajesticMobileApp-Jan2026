@@ -627,6 +627,42 @@ class HealthKitService {
     });
   }
 
+  /**
+   * Get raw active energy samples for aggregation by day
+   * Used for historical data when getActiveEnergyBurned() doesn't work for past dates
+   */
+  async getActiveEnergySamples(startDate: Date, endDate: Date): Promise<HealthKitSample[]> {
+    return new Promise((resolve) => {
+      if (!this.healthKit?.getSamples) {
+        console.log('[HealthKit] getSamples not available for ActiveEnergyBurned');
+        resolve([]);
+        return;
+      }
+      
+      const options = {
+        type: 'ActiveEnergyBurned',
+        startDate: startDate.toISOString(),
+        endDate: endDate.toISOString(),
+      };
+      
+      this.healthKit.getSamples(options, (error: string, results: any[]) => {
+        if (error) {
+          console.log('[HealthKit] Error getting active energy samples:', error);
+          resolve([]);
+        } else {
+          // Normalize samples to consistent format (handle both start/startDate)
+          const samples: HealthKitSample[] = (results || []).map((sample: any) => ({
+            value: typeof sample.value === 'number' ? sample.value : parseFloat(String(sample.value)) || 0,
+            startDate: sample.startDate || sample.start,
+            endDate: sample.endDate || sample.end,
+          }));
+          console.log(`[HealthKit] Got ${samples.length} active energy samples`);
+          resolve(samples);
+        }
+      });
+    });
+  }
+
   // ============================================================================
   // Heart Rate & HRV
   // ============================================================================
