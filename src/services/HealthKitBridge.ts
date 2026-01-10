@@ -1295,6 +1295,12 @@ class HealthKitService {
           sleepAnalysis.sourceType = sourceType;
           sleepAnalysis.sleepCompleteness = ingestionResult.completeness;
           sleepAnalysis.repairedMinutes = ingestionResult.repairedMinutes;
+          
+          // DEBUG: Log parsed sleep analysis
+          const totalSleepHours = sleepAnalysis.coreSleep + sleepAnalysis.asleepSleep + sleepAnalysis.deepSleep + sleepAnalysis.remSleep;
+          console.log(`[HealthKitBridge] Parsed sleep: core=${sleepAnalysis.coreSleep?.toFixed(2)}h, asleep=${sleepAnalysis.asleepSleep?.toFixed(2)}h, deep=${sleepAnalysis.deepSleep?.toFixed(2)}h, rem=${sleepAnalysis.remSleep?.toFixed(2)}h, awake=${sleepAnalysis.awakeTime?.toFixed(2)}h`);
+          console.log(`[HealthKitBridge] Total sleep: ${totalSleepHours?.toFixed(2)}h = ${Math.round(totalSleepHours * 60)} min`);
+          
           resolve(sleepAnalysis);
         }
       });

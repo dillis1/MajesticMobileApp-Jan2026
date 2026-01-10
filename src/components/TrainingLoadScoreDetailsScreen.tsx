@@ -246,15 +246,15 @@ const TrainingLoadScoreDetailsScreen: React.FC<TrainingLoadScoreDetailsScreenPro
             <View style={styles.dataGrid}>
               <View style={styles.dataItem}>
                 <Text style={styles.dataLabel}>Low Aerobic</Text>
-                <Text style={styles.dataValue}>{Math.round(loadFocus.lowAerobic)}%</Text>
+                <Text style={styles.dataValue}>{Math.round(loadFocus.lowAerobicPct)}%</Text>
               </View>
               <View style={styles.dataItem}>
                 <Text style={styles.dataLabel}>High Aerobic</Text>
-                <Text style={styles.dataValue}>{Math.round(loadFocus.highAerobic)}%</Text>
+                <Text style={styles.dataValue}>{Math.round(loadFocus.highAerobicPct)}%</Text>
               </View>
               <View style={styles.dataItem}>
                 <Text style={styles.dataLabel}>Anaerobic</Text>
-                <Text style={styles.dataValue}>{Math.round(loadFocus.anaerobic)}%</Text>
+                <Text style={styles.dataValue}>{Math.round(loadFocus.anaerobicPct)}%</Text>
               </View>
             </View>
           </View>

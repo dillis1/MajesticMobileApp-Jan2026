@@ -460,6 +460,9 @@ function fillGapsFromSource(
       if (original) {
         // Normalize the stage value to ensure it's recognized
         const normalizedValue = normalizeStageValue(original.value);
+        const durationMin = (interval.end - interval.start) / (1000 * 60);
+        
+        console.log(`[Coverage] Filler sample: stage='${original.value}' -> '${normalizedValue}', duration=${Math.round(durationMin)} min`);
         
         fillerSamples.push({
           ...original,
@@ -467,7 +470,7 @@ function fillGapsFromSource(
           startDate: new Date(interval.start).toISOString(),
           endDate: new Date(interval.end).toISOString(),
         });
-        filledMinutes += (interval.end - interval.start) / (1000 * 60);
+        filledMinutes += durationMin;
       }
     }
   }

@@ -424,4 +424,3 @@ export function getTrendPaceMonthOverMonth(
   if (paceChange > 0.02) return 'Elevated compared to last month';
   return 'Stable from last month';
 }
-

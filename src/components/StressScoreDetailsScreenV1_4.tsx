@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   View,
   Text,
@@ -7,24 +7,14 @@ import {
   TouchableOpacity,
   Modal,
   Dimensions,
-  Pressable,
-  LayoutAnimation,
-  Platform,
-  UIManager,
 } from 'react-native';
-
-// Enable LayoutAnimation on Android
-if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
-  UIManager.setLayoutAnimationEnabledExperimental(true);
-}
-import Svg, { Circle, Line, Path, Text as SvgText, Rect } from 'react-native-svg';
 import { HEALTH_COLORS } from '../constants/healthConstants';
 import Button from './ui/Button';
 import { ListSection, ListItem } from './ui/List';
 import { StressData } from '../services/StressService';
-import { StressServiceV1_4, StressV1_4State, StressV1_4Window } from '../services/StressServiceV1_4';
-import { StressTimeSeriesHistoryService, getLocalDateString, getTodayDateString } from '../services/StressTimeSeriesHistoryService';
-import HealthKitService, { HealthKitSample } from '../services/HealthKitBridge';
+import StressScoreChart from './StressScoreChart';
+import { StressScoreHistoryService, StressScoreHistoryEntry } from '../services/StressScoreHistoryService';
+import { StressServiceV1_4, StressV1_4State } from '../services/StressServiceV1_4';
 import InterpretationBlock from './ui/InterpretationBlock';
 import { getStressInterpretation } from '../services/SignalInterpretationService';
 import { SignalInterpretation } from '../types/signalInterpretation';
@@ -47,27 +37,25 @@ const StressScoreDetailsScreenV1_4: React.FC<StressScoreDetailsScreenV1_4Props> 
   onStateUpdate,
 }) => {
   const { stressScore, heartRate, hrv, temperature, steps, isRealData } = stressData;
+  const [history, setHistory] = useState<StressScoreHistoryEntry[]>([]);
   const [localV1_4State, setLocalV1_4State] = useState<StressV1_4State | null>(null);
   const lastUpdateRef = useRef<string>('');
   const [interpretation, setInterpretation] = useState<SignalInterpretation | null>(null);
   
-  // Intraday chart state
-  const [selectedDate, setSelectedDate] = useState<string>(getTodayDateString());
-  const [dayWindows, setDayWindows] = useState<StressV1_4Window[]>([]);
-  const [sleepPeriods, setSleepPeriods] = useState<HealthKitSample[]>([]);
-  const [availableDates, setAvailableDates] = useState<string[]>([]);
-  const [selectedPoint, setSelectedPoint] = useState<{
-    index: number;
-    x: number;
-    y: number;
-    score: number;
-    time: string;
-  } | null>(null);
-  const [showBreakdown, setShowBreakdown] = useState(false);
-  
   // Use prop state if provided, otherwise use local state
   const v1_4State = propV1_4State ?? localV1_4State;
   const setV1_4State = onStateUpdate ?? setLocalV1_4State;
+
+  // Load history when screen becomes visible
+  useEffect(() => {
+    if (visible) {
+      const loadHistory = async () => {
+        const historyData = await StressScoreHistoryService.getHistoryForRange(30);
+        setHistory(historyData);
+      };
+      loadHistory();
+    }
+  }, [visible]);
 
   // Initialize v1.4 state on mount (only if not provided as prop)
   useEffect(() => {
@@ -260,296 +248,6 @@ const StressScoreDetailsScreenV1_4: React.FC<StressScoreDetailsScreenV1_4Props> 
     return value > 0 ? '#FF3B30' : '#00FF88';
   };
 
-  // Load available dates index when screen becomes visible
-  useEffect(() => {
-    if (visible) {
-      StressTimeSeriesHistoryService.getAvailableDates().then(setAvailableDates);
-    }
-  }, [visible]);
-
-  // Load windows for selected date
-  useEffect(() => {
-    if (!visible) return;
-
-    const todayStr = getTodayDateString();
-    const isToday = selectedDate === todayStr;
-
-    const loadData = async () => {
-      let windows: StressV1_4Window[] = [];
-
-      if (isToday && v1_4State) {
-        // For today, use in-memory timeSeries filtered by LOCAL date
-        // Only show complete windows (not currently accumulating)
-        windows = v1_4State.timeSeries.filter(w => 
-          getLocalDateString(w.windowStart) === todayStr &&
-          w.stressScore !== null &&
-          w.isComplete === true
-        );
-      } else {
-        // For past days, load from storage (all stored windows are complete)
-        const storedWindows = await StressTimeSeriesHistoryService.getWindowsForDate(selectedDate);
-        windows = storedWindows.filter(w => w.stressScore !== null);
-      }
-
-      // Load sleep periods for the selected date
-      const dateObj = new Date(selectedDate + 'T12:00:00'); // Noon to avoid timezone issues
-      const sleepData = await HealthKitService.getSleepPeriodsForDate(dateObj);
-      setSleepPeriods(sleepData);
-
-      // Filter out windows that fall during sleep
-      if (sleepData.length > 0) {
-        windows = windows.filter(w => {
-          const windowTime = w.windowStart;
-          // Check if windowStart falls within any sleep period
-          for (const sleep of sleepData) {
-            const sleepStart = new Date(sleep.startDate).getTime();
-            const sleepEnd = new Date(sleep.endDate).getTime();
-            if (windowTime >= sleepStart && windowTime < sleepEnd) {
-              return false; // Exclude this window
-            }
-          }
-          return true; // Include this window
-        });
-      }
-
-      setDayWindows(windows);
-      setSelectedPoint(null); // Clear selection when date changes
-    };
-
-    loadData();
-  }, [visible, selectedDate, v1_4State]);
-
-  // Navigation helpers
-  const todayStr = getTodayDateString();
-  const isToday = selectedDate === todayStr;
-  const canGoNext = !isToday;
-  const canGoPrev = true; // Always allow going back
-
-  const goToPrevDay = useCallback(() => {
-    const currentDate = new Date(selectedDate + 'T12:00:00');
-    currentDate.setDate(currentDate.getDate() - 1);
-    setSelectedDate(getLocalDateString(currentDate.getTime()));
-  }, [selectedDate]);
-
-  const goToNextDay = useCallback(() => {
-    if (!canGoNext) return;
-    const currentDate = new Date(selectedDate + 'T12:00:00');
-    currentDate.setDate(currentDate.getDate() + 1);
-    const nextDate = getLocalDateString(currentDate.getTime());
-    if (nextDate <= todayStr) {
-      setSelectedDate(nextDate);
-    }
-  }, [selectedDate, canGoNext, todayStr]);
-
-  // Format date for display
-  const formatDateDisplay = (dateStr: string): string => {
-    const date = new Date(dateStr + 'T12:00:00');
-    const today = new Date();
-    const yesterday = new Date();
-    yesterday.setDate(yesterday.getDate() - 1);
-
-    if (dateStr === getTodayDateString()) {
-      return 'Today';
-    } else if (dateStr === getLocalDateString(yesterday.getTime())) {
-      return 'Yesterday';
-    } else {
-      return date.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
-    }
-  };
-
-  // Format time for chart labels
-  const formatTimeLabel = (timestamp: number): string => {
-    const date = new Date(timestamp);
-    const hours = date.getHours();
-    const minutes = date.getMinutes();
-    const ampm = hours >= 12 ? 'PM' : 'AM';
-    const displayHours = hours % 12 || 12;
-    return `${displayHours}:${minutes.toString().padStart(2, '0')} ${ampm}`;
-  };
-
-  // Stress band labels for Y-axis (user-specified names)
-  const BAND_LABELS = ['Recovered', 'Calm', 'Engaged', 'Stressed'];
-  const BAND_THRESHOLDS = [0, 25, 50, 75, 100];
-
-  // Render intraday chart
-  const renderIntradayChart = () => {
-    const chartWidth = width - 64;
-    const chartHeight = 200;
-    const padding = { top: 24, right: 16, bottom: 40, left: 72 };
-    const graphWidth = chartWidth - padding.left - padding.right;
-    const graphHeight = chartHeight - padding.top - padding.bottom;
-
-    // If no data
-    if (dayWindows.length === 0) {
-      const isToday = selectedDate === getTodayDateString();
-      return (
-        <View style={styles.emptyChartContainer}>
-          <Text style={styles.emptyChartText}>
-            {isToday ? 'Collecting stress readings...' : 'No stress data for this day'}
-          </Text>
-        </View>
-      );
-    }
-
-// Calculate points (compressed X-axis - evenly spaced with internal padding)
-    const horizontalPadding = 16; // Internal spacing from chart edges
-    const effectiveWidth = graphWidth - 2 * horizontalPadding;
-    const points = dayWindows.map((w, i) => {
-      const x = padding.left + horizontalPadding + (i / Math.max(dayWindows.length - 1, 1)) * effectiveWidth;
-      const y = padding.top + (1 - (w.stressScore || 0) / 100) * graphHeight;
-      return { x, y, score: w.stressScore || 0, time: formatTimeLabel(w.windowStart) };
-    });
-
-    // Create path
-    const pathD = points.length > 1
-      ? points.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x} ${p.y}`).join(' ')
-      : '';
-
-    // X-axis labels (first, middle, last)
-    const xLabels = [
-      { index: 0, label: formatTimeLabel(dayWindows[0].windowStart) },
-      ...(dayWindows.length > 2 ? [{ 
-        index: Math.floor(dayWindows.length / 2), 
-        label: formatTimeLabel(dayWindows[Math.floor(dayWindows.length / 2)].windowStart) 
-      }] : []),
-      ...(dayWindows.length > 1 ? [{ 
-        index: dayWindows.length - 1, 
-        label: formatTimeLabel(dayWindows[dayWindows.length - 1].windowStart) 
-      }] : []),
-    ];
-
-    return (
-      <View>
-        <Pressable
-          onPress={(event) => {
-            if (points.length === 0) return;
-            const touchX = event.nativeEvent.locationX;
-
-            let nearestIndex = 0;
-            let minDistance = Infinity;
-            points.forEach((p, i) => {
-              const distance = Math.abs(p.x - touchX);
-              if (distance < minDistance) {
-                minDistance = distance;
-                nearestIndex = i;
-              }
-            });
-
-            const nearest = points[nearestIndex];
-            setSelectedPoint(
-              selectedPoint?.index === nearestIndex
-                ? null
-                : { index: nearestIndex, x: nearest.x, y: nearest.y, score: nearest.score, time: nearest.time }
-            );
-          }}
-        >
-          <Svg width={chartWidth} height={chartHeight}>
-            {/* Y-axis band labels */}
-            {BAND_LABELS.map((label, i) => {
-              const midY = padding.top + graphHeight - ((BAND_THRESHOLDS[i] + BAND_THRESHOLDS[i + 1]) / 2 / 100) * graphHeight;
-              return (
-                <SvgText
-                  key={`y-label-${i}`}
-                  x={padding.left - 8}
-                  y={midY + 4}
-                  fontSize={10}
-                  fill={HEALTH_COLORS.text.muted}
-                  textAnchor="end"
-                >
-                  {label}
-                </SvgText>
-              );
-            })}
-
-            {/* Horizontal grid lines at band boundaries */}
-            {BAND_THRESHOLDS.slice(1, -1).map((threshold) => {
-              const y = padding.top + (1 - threshold / 100) * graphHeight;
-              return (
-                <Line
-                  key={`grid-${threshold}`}
-                  x1={padding.left}
-                  y1={y}
-                  x2={padding.left + graphWidth}
-                  y2={y}
-                  stroke={HEALTH_COLORS.cardBorder}
-                  strokeWidth={0.5}
-                  strokeDasharray="4,4"
-                />
-              );
-            })}
-
-            {/* X-axis labels */}
-            {xLabels.map((item, i) => (
-              <SvgText
-                key={`x-label-${i}`}
-                x={points[item.index]?.x || padding.left}
-                y={chartHeight - 8}
-                fontSize={9}
-                fill={HEALTH_COLORS.text.muted}
-                textAnchor="middle"
-              >
-                {item.label}
-              </SvgText>
-            ))}
-
-            {/* Data line */}
-            {pathD && (
-              <Path
-                d={pathD}
-                stroke="#0A84FF"
-                strokeWidth={2}
-                fill="none"
-              />
-            )}
-
-            {/* Data points */}
-            {points.map((p, i) => (
-              <Circle
-                key={`point-${i}`}
-                cx={p.x}
-                cy={p.y}
-                r={selectedPoint?.index === i ? 6 : 3}
-                fill="#0A84FF"
-              />
-            ))}
-
-            {/* Selected point indicator */}
-            {selectedPoint && (
-              <>
-                <Circle
-                  cx={selectedPoint.x}
-                  cy={selectedPoint.y}
-                  r={10}
-                  fill="transparent"
-                  stroke="#0A84FF"
-                  strokeWidth={2}
-                  opacity={0.5}
-                />
-                <Line
-                  x1={selectedPoint.x}
-                  y1={padding.top}
-                  x2={selectedPoint.x}
-                  y2={padding.top + graphHeight}
-                  stroke={HEALTH_COLORS.text.muted}
-                  strokeWidth={1}
-                  strokeDasharray="4,4"
-                />
-              </>
-            )}
-          </Svg>
-        </Pressable>
-
-        {/* Tooltip */}
-        {selectedPoint && (
-          <View style={styles.chartTooltip}>
-            <Text style={styles.chartTooltipScore}>{Math.round(selectedPoint.score)}</Text>
-            <Text style={styles.chartTooltipTime}>{selectedPoint.time}</Text>
-          </View>
-        )}
-      </View>
-    );
-  };
-
   return (
     <Modal
       visible={visible}
@@ -559,18 +257,21 @@ const StressScoreDetailsScreenV1_4: React.FC<StressScoreDetailsScreenV1_4Props> 
       <View style={styles.container}>
         {/* Header */}
         <View style={styles.header}>
-          <Text style={styles.title}>Stress</Text>
+          <Text style={styles.title}>Stress Score Details v1.4</Text>
           <Button title="Done" variant="secondary" onPress={onClose} />
         </View>
 
         <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
           {/* Current Score Display */}
           <View style={styles.scoreSection}>
-            <Text style={[styles.scoreValue, { marginBottom: 8 }]}>
-              {currentStressScore !== null ? Math.round(currentStressScore) : '--'}
-            </Text>
+            <View style={styles.scoreContainer}>
+              <Text style={styles.scoreValue}>
+                {currentStressScore !== null ? Math.round(currentStressScore) : '--'}
+              </Text>
+              <Text style={styles.scoreUnit}>/100</Text>
+            </View>
             {currentStressScore !== null && (
-              <Text style={[styles.scoreStatus, { color: '#0A84FF' }]}>
+              <Text style={[styles.scoreStatus, { color: getStressColor(currentStressScore) }]}>
                 {getStressStatus(currentStressScore)}
               </Text>
             )}
@@ -579,96 +280,28 @@ const StressScoreDetailsScreenV1_4: React.FC<StressScoreDetailsScreenV1_4Props> 
                 Provisional (within 2h of wake)
               </Text>
             )}
+            {getDataQualityBadge()}
           </View>
 
           {/* Interpretation Block */}
           {interpretation && (
             <InterpretationBlock
               interpretation={interpretation}
-              accentColor={currentStressScore !== null ? getStressColor(currentStressScore) : HEALTH_COLORS.text.secondary}
+              accentColor={currentStressScore !== null ? getStressColor(currentStressScore) : HEALTH_COLORS.neutral}
             />
           )}
 
-          {/* Stress Throughout Day - Intraday Chart */}
+          {/* Stress Score Trend */}
           <View style={styles.section}>
-            <Text style={styles.sectionTitle}>Stress Throughout Day</Text>
-            
-            {/* Day Navigation */}
-            <View style={styles.dayNavigator}>
-              <TouchableOpacity
-                onPress={goToPrevDay}
-                style={[styles.dayNavButton, !canGoPrev && styles.dayNavButtonDisabled]}
-                disabled={!canGoPrev}
-              >
-                <Text style={[styles.dayNavButtonText, !canGoPrev && styles.dayNavButtonTextDisabled]}>
-                  ← Prev
-                </Text>
-              </TouchableOpacity>
-              
-              <Text style={styles.dayNavDate}>{formatDateDisplay(selectedDate)}</Text>
-              
-              <TouchableOpacity
-                onPress={goToNextDay}
-                style={[styles.dayNavButton, !canGoNext && styles.dayNavButtonDisabled]}
-                disabled={!canGoNext}
-              >
-                <Text style={[styles.dayNavButtonText, !canGoNext && styles.dayNavButtonTextDisabled]}>
-                  Next →
-                </Text>
-              </TouchableOpacity>
-            </View>
-
-            {/* Intraday Chart */}
-            <View style={styles.intradayChartContainer}>
-              {renderIntradayChart()}
-            </View>
-
-            {/* Data summary */}
-            {dayWindows.length > 0 && (
-              <Text style={styles.chartSummary}>
-                {dayWindows.length} readings{sleepPeriods.length > 0 ? ' (waking hours only)' : ''}
-              </Text>
-            )}
+            <Text style={styles.sectionTitle}>Trend Over Time</Text>
+            <StressScoreChart history={history} showTrendline={true} />
           </View>
 
-          {/* Data Quality */}
+          {/* Input Data */}
           <View style={styles.section}>
-            <Text style={styles.sectionTitle}>Data Quality</Text>
-            <View style={styles.qualityContent}>
-              <Text style={styles.qualityText}>
-                {isRealData 
-                  ? "✅ This score is based on real physiological data from your device."
-                  : "⚠️ This score uses sample data as real measurements were not available."
-                }
-              </Text>
-              {!isRealData && (
-                <Text style={styles.qualityNote}>
-                  To get accurate stress scores, ensure your device has permission to access heart rate, HRV, and other health metrics.
-                </Text>
-              )}
-            </View>
-          </View>
-
-          {/* Breakdown Toggle */}
-          <TouchableOpacity 
-            style={styles.breakdownToggle}
-            onPress={() => {
-              LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
-              setShowBreakdown(!showBreakdown);
-            }}
-            activeOpacity={0.6}
-          >
-            <View style={[styles.breakdownChevron, showBreakdown && styles.breakdownChevronExpanded]} />
-          </TouchableOpacity>
-
-          {/* Collapsible Breakdown Section */}
-          {showBreakdown && (
-            <>
-              {/* Input Data */}
-              <View style={styles.section}>
-                <Text style={styles.sectionTitle}>Input Data</Text>
-                <ListSection>
-                  <ListItem label="Heart Rate" value={`${heartRate} bpm`} />
+            <Text style={styles.sectionTitle}>Input Data</Text>
+            <ListSection>
+              <ListItem label="Heart Rate" value={`${heartRate} bpm`} />
               <ListItem label="HRV" value={`${formatValue(hrv)} ms`} />
               <ListItem label="Temperature" value={`${formatValue(temperature, 1)}°C`} />
               <ListItem label="Steps" value={`${steps.toLocaleString()}`} />
@@ -1022,8 +655,24 @@ const StressScoreDetailsScreenV1_4: React.FC<StressScoreDetailsScreenV1_4Props> 
               </Text>
             </View>
           </View>
-            </>
-          )}
+
+          {/* Data Quality Note */}
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>Data Quality</Text>
+            <View style={styles.qualityContent}>
+              <Text style={styles.qualityText}>
+                {isRealData 
+                  ? "✅ This score is based on real physiological data from your device."
+                  : "⚠️ This score uses sample data as real measurements were not available."
+                }
+              </Text>
+              {!isRealData && (
+                <Text style={styles.qualityNote}>
+                  To get accurate stress scores, ensure your device has permission to access heart rate, HRV, and other health metrics.
+                </Text>
+              )}
+            </View>
+          </View>
         </ScrollView>
       </View>
     </Modal>
@@ -1071,7 +720,7 @@ const styles = StyleSheet.create({
   scoreSection: {
     alignItems: 'center',
     paddingVertical: 32,
-    paddingHorizontal: 16,
+    paddingHorizontal: 20,
   },
   scoreContainer: {
     flexDirection: 'row',
@@ -1080,7 +729,7 @@ const styles = StyleSheet.create({
   },
   scoreValue: {
     fontSize: 48,
-    fontWeight: '600', // Semibold per Majestic Design System
+    fontWeight: '800',
     color: HEALTH_COLORS.text.primary,
   },
   scoreUnit: {
@@ -1291,99 +940,6 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: HEALTH_COLORS.text.secondary,
     lineHeight: 16,
-  },
-  // Day Navigator styles
-  dayNavigator: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 16,
-    paddingHorizontal: 8,
-  },
-  dayNavButton: {
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-    borderRadius: 8,
-    backgroundColor: HEALTH_COLORS.cardBackground,
-  },
-  dayNavButtonDisabled: {
-    opacity: 0.4,
-  },
-  dayNavButtonText: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: '#0A84FF',
-  },
-  dayNavButtonTextDisabled: {
-    color: HEALTH_COLORS.text.muted,
-  },
-  dayNavDate: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: HEALTH_COLORS.text.primary,
-  },
-  // Intraday Chart styles
-  intradayChartContainer: {
-    backgroundColor: HEALTH_COLORS.cardBackground,
-    borderRadius: 12,
-    padding: 12,
-  },
-  emptyChartContainer: {
-    height: 200,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  emptyChartIcon: {
-    fontSize: 40,
-    marginBottom: 12,
-  },
-  emptyChartText: {
-    fontSize: 14,
-    color: HEALTH_COLORS.text.secondary,
-    textAlign: 'center',
-  },
-  chartTooltip: {
-    position: 'absolute',
-    top: 8,
-    right: 16,
-    backgroundColor: HEALTH_COLORS.cardBackground,
-    borderRadius: 8,
-    padding: 8,
-    borderWidth: 1,
-    borderColor: HEALTH_COLORS.cardBorder,
-  },
-  chartTooltipScore: {
-    fontSize: 18,
-    fontWeight: '700',
-    color: HEALTH_COLORS.text.primary,
-    textAlign: 'center',
-  },
-  chartTooltipTime: {
-    fontSize: 12,
-    color: HEALTH_COLORS.text.secondary,
-    textAlign: 'center',
-  },
-  chartSummary: {
-    fontSize: 12,
-    color: HEALTH_COLORS.text.muted,
-    textAlign: 'center',
-    marginTop: 8,
-  },
-  breakdownToggle: {
-    alignSelf: 'center',
-    paddingVertical: 16,
-    paddingHorizontal: 44,
-  },
-  breakdownChevron: {
-    width: 6,
-    height: 6,
-    borderRightWidth: 1.5,
-    borderBottomWidth: 1.5,
-    borderColor: '#2C2C2E',
-    transform: [{ rotate: '-45deg' }],
-  },
-  breakdownChevronExpanded: {
-    transform: [{ rotate: '45deg' }],
   },
 });
 
