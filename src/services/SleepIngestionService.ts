@@ -399,14 +399,29 @@ function findUncoveredIntervals(
 const KNOWN_SLEEP_STAGES = ['INBED', 'AWAKE', 'CORE', 'ASLEEP', 'DEEP', 'REM', '0', '1', '2', '3', '4', '5'];
 
 /**
- * Normalize a stage value to ensure it's recognized by calculateSleepEfficiency.
- * Unknown stages default to 'ASLEEP' (generic sleep).
+ * Normalize a stage value for filler samples.
+ * - INBED → ASLEEP (INBED doesn't count as sleep, but we're filling sleep gaps)
+ * - Unknown → ASLEEP (default to generic sleep)
  */
-function normalizeStageValue(value: string | number): string {
+function normalizeStageForFiller(value: string | number): string {
   const normalized = String(value).toUpperCase();
+  
+  // INBED doesn't count toward sleep duration in calculateSleepEfficiency
+  // Convert it to ASLEEP since we're filling gaps in actual sleep
+  if (normalized === 'INBED' || normalized === '0') {
+    return 'ASLEEP';
+  }
+  
+  // AWAKE should stay AWAKE (don't count as sleep)
+  if (normalized === 'AWAKE' || normalized === '2') {
+    return 'AWAKE';
+  }
+  
+  // Known sleep stages pass through
   if (KNOWN_SLEEP_STAGES.includes(normalized)) {
     return normalized;
   }
+  
   // Default unknown stages to ASLEEP (generic sleep)
   console.log(`[Coverage] Unknown stage '${value}' normalized to 'ASLEEP'`);
   return 'ASLEEP';
@@ -458,8 +473,8 @@ function fillGapsFromSource(
       )?.sample || overlapping[0]?.sample;
 
       if (original) {
-        // Normalize the stage value to ensure it's recognized
-        const normalizedValue = normalizeStageValue(original.value);
+        // Normalize the stage value for filler samples (INBED -> ASLEEP)
+        const normalizedValue = normalizeStageForFiller(original.value);
         const durationMin = (interval.end - interval.start) / (1000 * 60);
         
         console.log(`[Coverage] Filler sample: stage='${original.value}' -> '${normalizedValue}', duration=${Math.round(durationMin)} min`);
