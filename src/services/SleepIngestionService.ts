@@ -395,9 +395,27 @@ function findUncoveredIntervals(
   return uncovered;
 }
 
+// Known sleep stage values that calculateSleepEfficiency recognizes
+const KNOWN_SLEEP_STAGES = ['INBED', 'AWAKE', 'CORE', 'ASLEEP', 'DEEP', 'REM', '0', '1', '2', '3', '4', '5'];
+
+/**
+ * Normalize a stage value to ensure it's recognized by calculateSleepEfficiency.
+ * Unknown stages default to 'ASLEEP' (generic sleep).
+ */
+function normalizeStageValue(value: string | number): string {
+  const normalized = String(value).toUpperCase();
+  if (KNOWN_SLEEP_STAGES.includes(normalized)) {
+    return normalized;
+  }
+  // Default unknown stages to ASLEEP (generic sleep)
+  console.log(`[Coverage] Unknown stage '${value}' normalized to 'ASLEEP'`);
+  return 'ASLEEP';
+}
+
 /**
  * Fill gaps from a specific source's samples.
  * Returns samples trimmed to fit within uncovered intervals.
+ * Unknown stage values are normalized to 'ASLEEP' to ensure they count toward sleep duration.
  */
 function fillGapsFromSource(
   uncoveredIntervals: Array<{ start: number; end: number }>,
@@ -440,8 +458,12 @@ function fillGapsFromSource(
       )?.sample || overlapping[0]?.sample;
 
       if (original) {
+        // Normalize the stage value to ensure it's recognized
+        const normalizedValue = normalizeStageValue(original.value);
+        
         fillerSamples.push({
           ...original,
+          value: normalizedValue,
           startDate: new Date(interval.start).toISOString(),
           endDate: new Date(interval.end).toISOString(),
         });
