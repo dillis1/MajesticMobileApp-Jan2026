@@ -55,6 +55,12 @@ const SignalRingCompact: React.FC<SignalRingCompactProps> = memo(({
     return CIRCUMFERENCE * (1 - clampedPercent / 100);
   }, [fillPercent]);
 
+  // Dynamic font size for longer values (e.g., 4-digit kcal numbers)
+  const scoreFontSize = useMemo(() => {
+    if (displayValue.length >= 4) return 18;
+    return 22;
+  }, [displayValue]);
+
   const content = (
     <View style={styles.container}>
       {/* Ring SVG */}
@@ -93,7 +99,7 @@ const SignalRingCompact: React.FC<SignalRingCompactProps> = memo(({
             size={16} 
             color={COLORS.icon}
           />
-          <Text style={styles.scoreText}>{displayValue}</Text>
+          <Text style={[styles.scoreText, { fontSize: scoreFontSize }]}>{displayValue}</Text>
         </View>
       </View>
 

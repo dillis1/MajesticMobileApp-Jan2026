@@ -24,7 +24,7 @@ interface SignalRingRowProps {
   sleep?: { score: number; onPress?: () => void };
   readiness?: { score: number; onPress?: () => void };
   stress?: { score: number; onPress?: () => void };
-  physicalEffort?: { score: number; onPress?: () => void };
+  physicalEffort?: { displayValue: number; fillPercent: number; onPress?: () => void };
   
   // Extended signals
   trainingLoad?: { score: number; onPress?: () => void };
@@ -79,11 +79,11 @@ const SignalRingRow: React.FC<SignalRingRowProps> = memo(({
     });
   }
 
-  // Physical Effort
+  // Physical Effort - shows kcal as display value, % of baseline as ring fill
   if (physicalEffort) {
     signals.push({
-      displayValue: String(Math.round(physicalEffort.score)),
-      fillPercent: Math.min(Math.max(physicalEffort.score, 0), 100),
+      displayValue: String(Math.round(physicalEffort.displayValue)),
+      fillPercent: Math.min(Math.max(physicalEffort.fillPercent, 0), 100),
       icon: 'shoe.fill',
       label: 'Effort',
       onPress: physicalEffort.onPress,

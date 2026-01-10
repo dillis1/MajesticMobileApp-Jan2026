@@ -670,7 +670,7 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
               sleep={{ score: enhancedMetrics?.sleep || 0, onPress: () => setShowSleepDetails(true) }}
               readiness={{ score: enhancedMetrics?.readiness || 0, onPress: () => setShowReadinessDetailsV1_2(true) }}
               stress={{ score: stressV1_4Score, onPress: () => setShowStressDetailsV1_4(true) }}
-              physicalEffort={{ score: physicalEffortData?.todayPctOfBaseline ?? 0, onPress: () => setShowPhysicalEffortDetails(true) }}
+              physicalEffort={{ displayValue: physicalEffortData?.todayValue ?? 0, fillPercent: physicalEffortData?.todayPctOfBaseline ?? 0, onPress: () => setShowPhysicalEffortDetails(true) }}
               trainingLoad={{ score: calculateTrainingLoadRingFill(trainingLoadMetrics?.loadRatio || 0), onPress: () => setShowTrainingLoadDetails(true) }}
               aging={{ score: Math.round(majesticAgeV1_2Result?.ageNow?.ageYears || 0), onPress: () => setShowMajesticAgeDetailsV1_2(true) }}
               symptomRadar={{ score: symptomRadarData?.radarScore || 0, onPress: () => setShowSymptomRadarDetails(true) }}

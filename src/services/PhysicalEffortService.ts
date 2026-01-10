@@ -106,21 +106,15 @@ export class PhysicalEffortService {
       }
       return 0;
     } else {
-      // Active Energy fallback - use steps/100 to match historical calculation
+      // Active Energy - use real calories from HealthKit
+      // Note: getActiveCalories() is the same method used by getActivitySummaryToday()
+      // so the numbers will always match the Activity Summary
       try {
-        const samples = await this.healthKit.getStepSamples(today, new Date());
-        if (samples && samples.length > 0) {
-          // Sum all steps from today and convert to pseudo-effort (same as historical)
-          const totalSteps = samples.reduce((sum, s) => {
-            return sum + (Number(s.quantity || s.value) || 0);
-          }, 0);
-          // Convert steps to effort using same formula as historical data
-          const effort = totalSteps / 100;
-          console.log(`[PhysicalEffort] Today steps: ${totalSteps}, effort: ${effort}`);
-          return effort;
-        }
+        const calories = await this.healthKit.getActiveCalories();
+        console.log(`[PhysicalEffort] Today Active Energy: ${calories} kcal`);
+        return calories || 0;
       } catch (error) {
-        console.log('[PhysicalEffort] Error getting steps for Active Energy fallback:', error);
+        console.log('[PhysicalEffort] Error getting Active Energy:', error);
       }
       return 0;
     }
@@ -150,19 +144,21 @@ export class PhysicalEffortService {
         console.log('[PhysicalEffort] Error getting historical Physical Effort:', error);
       }
     } else {
-      // Active Energy - need to get daily summaries
-      // For now, get step samples as a proxy for activity
+      // Active Energy - use real kcal from HealthKit daily totals
       try {
-        const samples = await this.healthKit.getStepSamples(startDate, endDate);
-        // Convert steps to pseudo-effort (simplified - in production would use actual energy)
-        samples.forEach(sample => {
-          const date = new Date(sample.start || sample.startDate).toISOString().split('T')[0];
-          const value = Number(sample.quantity || sample.value) || 0;
-          // Roughly estimate effort from steps (simplified)
-          const effort = value / 100; // Very rough conversion
-          const current = dailyData.get(date) || 0;
-          dailyData.set(date, current + effort);
+        const dailyTotals = await this.healthKit.getDailyActiveEnergyTotals(days);
+        // dailyTotals is number[] from oldest to newest
+        // Convert to Map with date keys
+        // Note: Use actual array length, not 'days', in case fewer values returned
+        const today = new Date();
+        const actualDays = dailyTotals.length;
+        dailyTotals.forEach((value, index) => {
+          const date = new Date(today);
+          date.setDate(date.getDate() - (actualDays - 1 - index)); // index 0 = oldest
+          const dateStr = date.toISOString().split('T')[0];
+          dailyData.set(dateStr, value);
         });
+        console.log(`[PhysicalEffort] Historical Active Energy: ${actualDays} days loaded`);
       } catch (error) {
         console.log('[PhysicalEffort] Error getting historical Active Energy:', error);
       }
@@ -190,6 +186,14 @@ export class PhysicalEffortService {
       console.log('[PhysicalEffort] Source changed, resetting baseline');
       await this.clearBaseline();
       return null;
+    }
+
+    // Migration: Clear legacy steps-based baseline (steps/100 typically ~50-200)
+    // New kcal baselines are typically 500-2000
+    if (storedBaseline && storedBaseline.source === 'activeEnergy' && storedBaseline.mean28d < 500) {
+      console.log('[PhysicalEffort] Clearing legacy steps-based baseline (was:', storedBaseline.mean28d, ')');
+      await this.clearBaseline();
+      // Continue to recalculate with new kcal-based values
     }
 
     // Get historical data
