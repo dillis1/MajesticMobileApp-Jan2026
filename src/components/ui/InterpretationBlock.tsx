@@ -26,17 +26,35 @@ const InterpretationBlock: React.FC<InterpretationBlockProps> = memo(({
   accentColor = '#4A90D9', // Kept for backward compatibility (no-op)
   containerStyle,
 }) => {
-  const { headline, body, primaryDriver, secondaryDriver, deeperBreakdown, guidance, dataStatus } = interpretation;
+  const { headline, body, primaryDriver, secondaryDriver, deeperBreakdown, guidance, dataStatus, trendNarrative } = interpretation;
   const [showMore, setShowMore] = useState(false);
   
   // Use muted styling for collecting/provisional states
   const isMuted = dataStatus === 'collecting' || dataStatus === 'provisional';
+  
+  // If trend narrative available, show that INSTEAD of daily narrative
+  if (trendNarrative) {
+    return (
+      <View style={[styles.container, isMuted && styles.containerMuted, containerStyle]}>
+        <Text style={[styles.headline, isMuted && styles.textMuted]}>
+          {trendNarrative.headline}
+        </Text>
+        <Text style={[styles.body, isMuted && styles.textMuted]}>
+          {trendNarrative.body}
+        </Text>
+        <Text style={[styles.guidance, isMuted && styles.textMuted]}>
+          {trendNarrative.guidance}
+        </Text>
+      </View>
+    );
+  }
   
   const handleToggleMore = () => {
     LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
     setShowMore(!showMore);
   };
   
+  // Daily narrative (default)
   return (
     <View style={[styles.container, isMuted && styles.containerMuted, containerStyle]}>
       {/* Headline */}

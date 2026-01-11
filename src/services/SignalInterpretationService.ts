@@ -5,6 +5,7 @@
  * Each function returns a SignalInterpretation with headline, body, driver, and guidance.
  */
 
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   SignalInterpretation,
   DataStatus,
@@ -36,7 +37,69 @@ import {
   getTrendWeekVsMonth,
   getTrendPaceMonthOverMonth,
 } from './SignalHistoryService';
+import { getTrendNarrative } from './TrendNarrativeService';
 import { SLEEP_DURATION } from '../constants/sleepConstants';
+
+// ============================================================================
+// VARIANT SELECTION HELPERS (Per-User Deterministic Cycle)
+// ============================================================================
+
+const USER_SEED_KEY = '@majestic_variant_seed';
+let cachedUserSeed: number | null = null;
+
+/**
+ * Get or create a stable user seed (0-9999)
+ * Created once per device, persists forever (~15 bytes storage)
+ */
+async function getUserSeed(): Promise<number> {
+  if (cachedUserSeed !== null) return cachedUserSeed;
+  
+  try {
+    const stored = await AsyncStorage.getItem(USER_SEED_KEY);
+    if (stored !== null) {
+      const parsed = parseInt(stored, 10);
+      // Guard against corrupted storage returning NaN
+      if (!isNaN(parsed)) {
+        cachedUserSeed = parsed;
+        return cachedUserSeed;
+      }
+      // Fall through to generate new seed if corrupted
+    }
+    
+    // First time (or corrupted): generate random seed
+    cachedUserSeed = Math.floor(Math.random() * 10000);
+    await AsyncStorage.setItem(USER_SEED_KEY, String(cachedUserSeed));
+    return cachedUserSeed;
+  } catch {
+    return 0;  // Fallback: still works, just same as day-of-year
+  }
+}
+
+function getDayOfYear(): number {
+  const now = new Date();
+  const start = new Date(now.getFullYear(), 0, 0);
+  const diff = now.getTime() - start.getTime();
+  return Math.floor(diff / (1000 * 60 * 60 * 24));
+}
+
+/**
+ * Select variant using per-user deterministic cycle
+ * - Each user cycles through all variants in order
+ * - Different users start at different positions
+ * - No back-to-back repeats, all variants shown over time
+ */
+function selectVariant<T>(variants: T[], userSeed: number): T {
+  // Guard against empty arrays (config error)
+  if (variants.length === 0) {
+    console.error('[Variants] Empty array passed to selectVariant');
+    throw new Error('Variant array cannot be empty');
+  }
+  
+  const userOffset = userSeed % variants.length;
+  const dayIndex = getDayOfYear() % variants.length;
+  const finalIndex = (userOffset + dayIndex) % variants.length;
+  return variants[finalIndex];
+}
 
 // ============================================================================
 // READINESS INTERPRETATION
@@ -302,6 +365,9 @@ export async function getReadinessInterpretation(
     // Load history for baseline comparison and trend
     const history = await loadHistory('readiness');
     
+    // Check for weekly/monthly trend narrative (replaces daily narrative if eligible)
+    const trendNarrative = getTrendNarrative('readiness', history) ?? undefined;
+    
     // Get baseline comparison (with fallback)
     let relative: RelativePosition = 'typical';
     let relativeText = '';
@@ -382,6 +448,7 @@ export async function getReadinessInterpretation(
       body,
       trend,
       guidance: template.guidance,
+      trendNarrative,
     };
   } catch (error) {
     console.error('[Interpretation] Readiness interpretation failed:', error);
@@ -432,11 +499,111 @@ function getSleepBucket(score: number): SleepBucketKey {
   return 'excellent';
 }
 
-const SLEEP_TEMPLATES: Record<SleepBucketKey, { headline: string; guidance: string }> = {
-  poor: { headline: 'Sleep needs attention', guidance: 'Tonight, give yourself the gift of early rest. You deserve it.' },
-  fair: { headline: 'Room for improvement', guidance: "Small tweaks can make a big difference. You're on the right track." },
-  good: { headline: 'Solid sleep', guidance: 'Your sleep routine is mostly working — a few small adjustments could help you feel more refreshed.' },
-  excellent: { headline: 'Excellent sleep', guidance: 'Beautifully done. Your body recovered wonderfully.' },
+const SLEEP_TEMPLATES: Record<SleepBucketKey, { headline: string[]; guidance: string[] }> = {
+  poor: {
+    headline: [
+      'Sleep needs attention',
+      'Your body is asking for more rest',
+      'A gentler night ahead may help',
+      'Your sleep could use some extra care',
+      'Time to nurture your rest',
+      'Your body deserves more restorative sleep',
+      'Sleep is ready for some attention',
+      'A restorative night is within reach',
+      'Your rest needs a little support',
+      'Tomorrow can be a fresh start for sleep',
+    ],
+    guidance: [
+      'Tonight, give yourself the gift of early rest. You deserve it.',
+      'Be kind to yourself — an earlier bedtime tonight may help you feel more like yourself.',
+      'Your body is doing its best. A little extra rest tonight can support it.',
+      'Consider this a gentle nudge to prioritize rest. You deserve to feel restored.',
+      'Small steps matter — even getting to bed a bit earlier tonight can help.',
+      'Listen to what your body is telling you. It may be asking for more rest.',
+      'Tonight is a good opportunity to give yourself the care you need.',
+      'Rest is a form of self-care. Let tonight be about restoration.',
+      'Your body works hard for you — giving it extra sleep is a gift.',
+      'Be patient with yourself. Better sleep is something you can build toward.',
+    ],
+  },
+  fair: {
+    headline: [
+      'Room for improvement',
+      'Your sleep is finding its rhythm',
+      'A decent night with room to grow',
+      'Your rest is on the right track',
+      'Sleep is moving in a good direction',
+      'Your body got some rest last night',
+      'A foundation to build on',
+      'Your sleep is making progress',
+      'Rest that\'s getting better',
+      'Your sleep routine is developing',
+    ],
+    guidance: [
+      'Small tweaks can make a big difference. You\'re on the right track.',
+      'You\'re building toward better sleep. Keep noticing what helps.',
+      'Every night is a chance to learn what works for your body. You\'re getting there.',
+      'Trust the process — small improvements add up over time.',
+      'Your efforts are paying off. A few more adjustments may help you feel even better.',
+      'Progress isn\'t always linear, but you\'re moving in the right direction.',
+      'Keep paying attention to what supports your rest. You\'re doing well.',
+      'Your sleep is responding to your care. Stay curious about what helps.',
+      'You\'re learning your body\'s sleep needs. That awareness matters.',
+      'Good things are building. Keep supporting your rest in small ways.',
+    ],
+  },
+  good: {
+    headline: [
+      'Solid sleep',
+      'A restful night',
+      'Your body rested well',
+      'Sleep that served you',
+      'A night of good recovery',
+      'Restorative rest',
+      'Your sleep came through',
+      'A supportive night of sleep',
+      'Rest that did its job',
+      'Your body got what it needed',
+    ],
+    guidance: [
+      'Your sleep routine is mostly working — a few small adjustments could help you feel more refreshed.',
+      'You\'re doing something right. Keep listening to what your body responds to.',
+      'Your sleep is supporting you well. Enjoy how that feels.',
+      'Whatever you\'re doing is working. Trust your instincts and keep it up.',
+      'Your body is responding well to your sleep habits. Stay the course.',
+      'Good sleep is a gift you\'re giving yourself. Well done.',
+      'Your rest is paying off. Keep honoring what works for you.',
+      'You\'ve found a rhythm that supports you. That\'s worth celebrating.',
+      'Your sleep routine is serving you well. Small refinements can make it even better.',
+      'Keep doing what you\'re doing — it\'s clearly working.',
+    ],
+  },
+  excellent: {
+    headline: [
+      'Excellent sleep',
+      'A truly restorative night',
+      'Your body recovered beautifully',
+      'Sleep at its best',
+      'A wonderful night of rest',
+      'Deep restoration achieved',
+      'Your sleep was exceptional',
+      'A night of quality recovery',
+      'Rest that truly refreshed',
+      'Your body is grateful for last night',
+    ],
+    guidance: [
+      'Beautifully done. Your body recovered wonderfully.',
+      'You gave your body exactly what it needed. Enjoy this feeling.',
+      'This is what great sleep looks like. You\'ve earned it.',
+      'Your dedication to rest is paying off. Well done.',
+      'Savor this — your body is thriving.',
+      'You\'re giving yourself the foundation for a great day.',
+      'Everything aligned for wonderful rest. Celebrate that.',
+      'Your sleep is a reflection of how well you care for yourself.',
+      'This is the kind of night that sets you up for success.',
+      'You should feel proud — this is excellent self-care in action.',
+    ],
+  },
 };
 
 // Sleep component weights from formula (sum to 1.125, but approximation works for driver ranking)
@@ -451,69 +618,692 @@ const SLEEP_WEIGHTS: Record<string, number> = {
 
 const SLEEP_DRIVER_PRIORITY = ['duration', 'efficiency', 'restfulness', 'timing', 'restoration', 'stageBalance'] as const;
 
-const SLEEP_DRIVER_TEXT: Record<string, { negative: string; positive: string }> = {
+const SLEEP_DRIVER_TEXT: Record<string, { negative: string[]; positive: string[] }> = {
   duration: {
-    negative: 'You slept less than your body needed.',
-    positive: 'Your sleep duration was strong.',
+    negative: [
+      'You slept less than your body needed.',
+      'Your body could have used a bit more sleep time.',
+      'A little more sleep may have helped you feel more restored.',
+      'Your sleep was shorter than what tends to support you best.',
+      'Your body was asking for more rest than it received.',
+      'The night was a bit shorter than ideal for full recovery.',
+      'More time asleep would have given your body extra support.',
+      'Your sleep duration fell a little short of what you needed.',
+      'Your body may benefit from a bit more sleep when possible.',
+      'A longer sleep window could help you feel more refreshed.',
+    ],
+    positive: [
+      'Your sleep duration was strong.',
+      'You gave your body the sleep time it needed.',
+      'Your time asleep supported your recovery well.',
+      'You got a healthy amount of sleep.',
+      'Your sleep duration was just what your body needed.',
+      'You slept for a restorative amount of time.',
+      'Your body got plenty of time to rest and recover.',
+      'The length of your sleep was excellent.',
+      'You prioritized enough time for quality rest.',
+      'Your sleep duration set you up for a good day.',
+    ],
   },
   efficiency: {
-    negative: 'You spent more time awake in bed than usual.',
-    positive: 'Your sleep efficiency was excellent.',
+    negative: [
+      'You spent more time awake in bed than usual.',
+      'Your body had a harder time settling into sleep.',
+      'Some of your time in bed was spent awake.',
+      'Your sleep was interrupted more than usual.',
+      'Getting to sleep or staying asleep was a bit harder last night.',
+      'Your sleep efficiency was lower than your usual.',
+      'You experienced more wakefulness during the night.',
+      'Your body took longer to fully settle into rest.',
+      'Some restlessness affected your sleep efficiency.',
+      'Your time in bed wasn\'t fully used for sleep.',
+    ],
+    positive: [
+      'Your sleep efficiency was excellent.',
+      'Your body fell asleep and stayed asleep beautifully.',
+      'You made great use of your time in bed.',
+      'Your sleep was uninterrupted and efficient.',
+      'You slept through the night with ease.',
+      'Your body settled into sleep quickly and stayed there.',
+      'Your sleep efficiency was right where it should be.',
+      'You spent your time in bed actually sleeping — well done.',
+      'Your sleep was smooth and uninterrupted.',
+      'Getting to sleep and staying asleep came naturally.',
+    ],
   },
   restfulness: {
-    negative: 'Your sleep was more fragmented than usual.',
-    positive: 'Your sleep was very restful.',
+    negative: [
+      'Your sleep was more fragmented than usual.',
+      'Your rest was interrupted more than typical.',
+      'Brief awakenings may have affected how rested you feel.',
+      'Your sleep was a bit more broken up than usual.',
+      'You experienced more sleep disruptions last night.',
+      'Your sleep cycles were interrupted more than ideal.',
+      'Some fragmentation affected the quality of your rest.',
+      'Your sleep wasn\'t as continuous as it could be.',
+      'Waking moments during the night may have reduced restoration.',
+      'Your body had trouble maintaining unbroken sleep.',
+    ],
+    positive: [
+      'Your sleep was very restful.',
+      'You enjoyed uninterrupted rest throughout the night.',
+      'Your sleep was beautifully continuous.',
+      'You slept peacefully without disruption.',
+      'Your rest was smooth and undisturbed.',
+      'Your sleep cycles flowed naturally.',
+      'You experienced deep and unbroken rest.',
+      'Your body maintained peaceful sleep throughout.',
+      'Restfulness was a strength of your night.',
+      'You slept without interruption — a real gift.',
+    ],
   },
   stageBalance: {
-    negative: 'Your sleep stages were less balanced.',
-    positive: 'Your sleep stages were well-balanced.',
+    negative: [
+      'Your sleep stages were less balanced.',
+      'Your mix of sleep stages was a bit off.',
+      'Deep and REM sleep weren\'t quite in balance.',
+      'Your sleep architecture was less optimal than usual.',
+      'The balance between sleep stages wasn\'t ideal.',
+      'Your body didn\'t cycle through stages as evenly.',
+      'Some sleep stages were underrepresented.',
+      'Your sleep stage distribution was less balanced.',
+      'The variety of sleep stages was limited.',
+      'Your sleep stages could have been more evenly distributed.',
+    ],
+    positive: [
+      'Your sleep stages were well-balanced.',
+      'You cycled through sleep stages beautifully.',
+      'Your deep and REM sleep were nicely balanced.',
+      'Your sleep architecture was healthy.',
+      'You got a good mix of all sleep stages.',
+      'Your body moved through sleep stages naturally.',
+      'The variety of sleep stages supported full recovery.',
+      'Your sleep stage distribution was excellent.',
+      'All stages of sleep were well represented.',
+      'Your sleep stages worked together for great restoration.',
+    ],
   },
   timing: {
-    negative: 'Your bedtime was later than your usual pattern.',
-    positive: 'Your sleep timing was consistent.',
+    negative: [
+      'Your bedtime was later than your usual pattern.',
+      'Your sleep timing shifted from your usual rhythm.',
+      'You went to bed later than tends to work best for you.',
+      'Your sleep schedule was a bit off from your pattern.',
+      'The timing of your sleep wasn\'t quite aligned.',
+      'Your bedtime drifted from your typical routine.',
+      'Sleep timing was less consistent than usual.',
+      'Your circadian rhythm may have been slightly disrupted.',
+      'Going to bed later may have affected sleep quality.',
+      'Your sleep timing wasn\'t in sync with your body\'s preferences.',
+    ],
+    positive: [
+      'Your sleep timing was consistent.',
+      'You went to bed at a good time for your body.',
+      'Your sleep schedule aligned with your natural rhythm.',
+      'Your bedtime supported quality rest.',
+      'The timing of your sleep was well-aligned.',
+      'You honored your body\'s natural sleep window.',
+      'Your sleep timing was right on track.',
+      'Going to bed when you did supported good recovery.',
+      'Your circadian rhythm was well-supported.',
+      'Consistent timing helped your sleep quality.',
+    ],
   },
   restoration: {
-    negative: 'Your overnight recovery signals were weaker.',
-    positive: 'Your overnight recovery was strong.',
+    negative: [
+      'Your overnight recovery signals were weaker.',
+      'Your body\'s recovery during sleep was less complete.',
+      'Physiological restoration wasn\'t as strong as usual.',
+      'Your nervous system didn\'t fully settle into rest mode.',
+      'Recovery signals suggest your body was still working through something.',
+      'Your overnight restoration was a bit lower than typical.',
+      'Your body didn\'t reach its deepest state of recovery.',
+      'Recovery metrics indicate room for improvement.',
+      'Your sleep was less restorative than your body hoped for.',
+      'Your body\'s repair processes were less active than usual.',
+    ],
+    positive: [
+      'Your overnight recovery was strong.',
+      'Your body\'s recovery signals were excellent.',
+      'Physiological restoration was working well.',
+      'Your nervous system settled into deep recovery.',
+      'Your body made great use of sleep for repair.',
+      'Recovery metrics show your body recharged well.',
+      'Your sleep was deeply restorative.',
+      'Your body\'s repair processes were active and effective.',
+      'Overnight restoration was exactly what you needed.',
+      'Your recovery during sleep was excellent.',
+    ],
   },
 };
 
-// Level 1: Secondary driver templates (copy/why/guidance)
-const SLEEP_SUB_DRIVER_TEMPLATES: Record<string, { copy: string; why: string; guidance: string }> = {
+// Level 1: Secondary driver templates (copy/why/guidance) - 10 variants each
+const SLEEP_SUB_DRIVER_TEMPLATES: Record<string, { copy: string[]; why: string[]; guidance: string[] }> = {
   duration_under: {
-    copy: "You didn't get as much sleep as your body needed last night.",
-    why: "Sleep is the brain and body's primary window for repair. When sleep time is shortened, essential processes—such as immune regulation, metabolic balance, and memory consolidation—have less opportunity to complete.",
-    guidance: "Gently prioritizing an earlier bedtime tonight can help your body regain the full benefits of sleep.",
+    copy: [
+      "You didn't get as much sleep as your body needed last night.",
+      "Your body may have been asking for a bit more rest last night.",
+      "Last night's sleep was shorter than what tends to help you feel your best.",
+      "Your sleep time fell a little short of what supports full restoration.",
+      "Your body didn't quite get the sleep window it was hoping for.",
+      "The amount of sleep you got was less than your body typically needs.",
+      "You had less time for sleep than would support your best recovery.",
+      "Your sleep duration was shorter than what usually helps you feel refreshed.",
+      "Your body could have benefited from more time asleep.",
+      "Last night's rest was a bit shorter than ideal for full recovery.",
+    ],
+    why: [
+      "Sleep is the brain and body's primary window for repair. When sleep time is shortened, essential processes—such as immune regulation, metabolic balance, and memory consolidation—have less opportunity to complete.",
+      "During sleep, your body works to repair and restore itself. Less sleep means less time for these important processes.",
+      "Sleep is when your body does its most important restoration work. Shorter nights give it less time to complete that work.",
+      "Your body relies on sleep to heal, consolidate memories, and regulate hormones. Less time asleep means less opportunity for all of this.",
+      "Sleep duration matters because your body needs time to cycle through all the stages of restorative sleep.",
+      "When sleep is cut short, the body can't fully complete its nightly repair processes.",
+      "Adequate sleep time gives your brain and body the opportunity to fully recover and prepare for tomorrow.",
+      "Sleep is your body's time to restore. Less sleep simply means less restoration.",
+      "Your body has important work to do during sleep. Shorter nights limit how much it can accomplish.",
+      "The hours you sleep are hours your body uses for healing. Fewer hours means less healing time.",
+    ],
+    guidance: [
+      "Gently prioritizing an earlier bedtime tonight can help your body regain the full benefits of sleep.",
+      "When you can, giving yourself a little more time for sleep may help you feel more restored.",
+      "Being kind to yourself with an earlier bedtime tonight could support your recovery.",
+      "If possible, aim for a slightly earlier bedtime to give your body the rest it's asking for.",
+      "Consider winding down a bit earlier tonight to support better restoration.",
+      "Your body would likely appreciate a longer sleep window when you have the chance.",
+      "A gentle shift toward more sleep time can make a meaningful difference in how you feel.",
+      "Prioritizing rest tonight could help your body catch up on what it missed.",
+      "When life allows, giving yourself more time for sleep is a gift worth giving.",
+      "An earlier bedtime tonight could help restore balance to your rest.",
+    ],
   },
   duration_over: {
-    copy: "You slept longer than your body typically needs.",
-    why: "While sleep is restorative, oversleeping can sometimes leave you feeling groggy or indicate your body is working harder to recover from accumulated strain.",
-    guidance: "Maintaining a consistent wake time may help regulate your sleep cycle.",
+    copy: [
+      "You slept longer than your body typically needs.",
+      "Your sleep went a bit longer than usual last night.",
+      "You spent more time asleep than your body typically requires.",
+      "Last night's sleep extended beyond your usual duration.",
+      "Your body took extra time to rest last night.",
+      "You slept longer than what tends to be optimal for you.",
+      "Your sleep duration was on the longer side.",
+      "You gave yourself extra sleep time last night.",
+      "Your body held onto sleep longer than usual.",
+      "Sleep lasted longer than your typical pattern.",
+    ],
+    why: [
+      "While sleep is restorative, oversleeping can sometimes leave you feeling groggy or indicate your body is working harder to recover from accumulated strain.",
+      "Extended sleep can sometimes be your body's way of catching up, or it may leave you feeling less refreshed than expected.",
+      "Sleeping longer isn't always better — your body has an ideal window for restoration.",
+      "Extra sleep can sometimes signal that your body is working through something, or it may disrupt your natural rhythm.",
+      "While rest is valuable, too much sleep can sometimes interfere with feeling energized.",
+      "Your body has a sweet spot for sleep duration. Going past it can sometimes affect how refreshed you feel.",
+      "Oversleeping can occasionally make you feel groggier, even though it seems like it should help.",
+      "Extended sleep may indicate your body needed extra recovery, or it might just shift your rhythm.",
+      "More sleep isn't always more restorative — consistency often matters more than duration.",
+      "Sleeping longer than usual can sometimes leave you feeling off, even when well-intentioned.",
+    ],
+    guidance: [
+      "Maintaining a consistent wake time may help regulate your sleep cycle.",
+      "A steady wake time can help your body find its natural rhythm.",
+      "Try to keep your wake time consistent to support your body's internal clock.",
+      "Waking at the same time each day can help balance your sleep needs.",
+      "Consistency in your wake time may help you feel more refreshed.",
+      "Consider anchoring your wake time to help regulate your sleep.",
+      "A regular wake time can help your body optimize sleep duration naturally.",
+      "Keeping a consistent morning routine may help balance your rest.",
+      "Your body often benefits from predictable wake times more than extra hours.",
+      "Regularity in waking can help your body calibrate how much sleep it needs.",
+    ],
   },
   efficiency: {
-    copy: "Your sleep was less efficient than usual, with more time spent awake during the night.",
-    why: "Difficulty falling or staying asleep can make it harder for the brain to sustain deeper, more restorative sleep stages, even when time in bed is sufficient.",
-    guidance: "A calm, consistent wind-down routine may help your nervous system ease more smoothly into sleep.",
+    copy: [
+      "Your sleep was less efficient than usual, with more time spent awake during the night.",
+      "You spent more of your time in bed awake than is typical for you.",
+      "Getting to sleep or staying asleep was more challenging last night.",
+      "Your body had a harder time converting time in bed to actual sleep.",
+      "Some of your night was spent awake when you might have preferred to be sleeping.",
+      "Sleep didn't come as easily or stay as consistently as usual.",
+      "You experienced more wakefulness during your time in bed.",
+      "Your sleep efficiency was lower than what supports your best rest.",
+      "Falling asleep or staying asleep took more effort than usual.",
+      "Time in bed wasn't as fully used for sleep as it could be.",
+    ],
+    why: [
+      "Difficulty falling or staying asleep can make it harder for the brain to sustain deeper, more restorative sleep stages, even when time in bed is sufficient.",
+      "When sleep is interrupted or delayed, the body has less opportunity to complete its restorative cycles.",
+      "Sleep efficiency matters because time spent awake in bed isn't doing the restorative work your body needs.",
+      "Wakefulness during the night can fragment sleep cycles and reduce overall restoration.",
+      "The brain needs sustained sleep to reach the deeper stages that support recovery.",
+      "Interrupted sleep means your body has to restart its rest cycles more often.",
+      "Efficient sleep means your time in bed is well-spent — interruptions reduce that benefit.",
+      "When you're awake during the night, your body isn't in the recovery mode it needs.",
+      "Sleep quality depends not just on hours in bed, but on how much of that time is actually spent sleeping.",
+      "Wakeful periods during the night can prevent you from reaching the most restorative parts of sleep.",
+    ],
+    guidance: [
+      "A calm, consistent wind-down routine may help your nervous system ease more smoothly into sleep.",
+      "Creating a relaxing pre-sleep routine can help your body transition more easily into rest.",
+      "Winding down gently before bed may support better sleep efficiency.",
+      "A peaceful bedtime routine can signal to your body that it's time to rest.",
+      "Consider what helps you feel calm before bed — your body responds to those cues.",
+      "Reducing stimulation in the hour before bed may help you fall asleep more easily.",
+      "Consistent pre-sleep habits can train your body to settle into sleep more smoothly.",
+      "A gentle wind-down routine is a gift you can give yourself each night.",
+      "What you do in the hour before bed matters — make it calm and consistent.",
+      "Your nervous system appreciates predictability. A steady routine can help it relax.",
+    ],
   },
   restfulness: {
-    copy: "Your sleep was more fragmented than usual, which may have reduced how restorative it felt.",
-    why: "Brief awakenings interrupt sleep cycles and can limit the brain's ability to fully benefit from deep and REM sleep.",
-    guidance: "Small adjustments to your sleep environment—such as reducing light, noise, or temperature—can support more continuous rest.",
+    copy: [
+      "Your sleep was more fragmented than usual, which may have reduced how restorative it felt.",
+      "You experienced more brief awakenings than is typical for you.",
+      "Your sleep was interrupted several times during the night.",
+      "Fragmentation may have affected how refreshed you feel this morning.",
+      "Your rest was broken up more than usual last night.",
+      "You woke up more often during the night than is ideal.",
+      "Sleep continuity was disrupted more than your body prefers.",
+      "Brief awakenings punctuated your sleep more than usual.",
+      "Your sleep wasn't as continuous as it could have been.",
+      "Fragmented sleep may have limited how restorative the night felt.",
+    ],
+    why: [
+      "Brief awakenings interrupt sleep cycles and can limit the brain's ability to fully benefit from deep and REM sleep.",
+      "When sleep is fragmented, the brain can't complete its full restorative cycles.",
+      "Continuous sleep allows your body to cycle through all stages of rest properly.",
+      "Awakenings, even brief ones, can reset sleep cycles and reduce restoration.",
+      "The brain needs uninterrupted time to reach and sustain deep sleep.",
+      "Fragmented sleep means less time in the most restorative phases of rest.",
+      "Quality sleep requires continuity — interruptions reduce its benefits.",
+      "When you wake frequently, your body has to restart its recovery process each time.",
+      "Smooth, unbroken sleep supports your brain's ability to consolidate memories and repair.",
+      "Each awakening pulls you out of the deeper sleep your body needs.",
+    ],
+    guidance: [
+      "Small adjustments to your sleep environment—such as reducing light, noise, or temperature—can support more continuous rest.",
+      "Consider what might be waking you — small environmental changes can help.",
+      "Creating a darker, quieter, cooler sleep space may reduce awakenings.",
+      "Your sleep environment plays a big role in how continuously you rest.",
+      "Minimizing disruptions in your bedroom can help you sleep more soundly.",
+      "A comfortable, consistent sleep environment supports uninterrupted rest.",
+      "Small changes to temperature, light, or sound can make a meaningful difference.",
+      "Pay attention to what might be fragmenting your sleep — the solution may be simple.",
+      "Optimizing your bedroom for sleep can help you stay asleep through the night.",
+      "Your body sleeps better in a calm, controlled environment.",
+    ],
   },
   stageBalance: {
-    copy: "Your balance of deep and REM sleep was lower than usual last night.",
-    why: "Deep sleep supports physical repair, while REM sleep plays an important role in emotional and cognitive recovery. When either is reduced, overall restoration can be affected.",
-    guidance: "Protecting consistent sleep timing and minimizing late-evening disruptions may help these stages return naturally.",
+    copy: [
+      "Your balance of deep and REM sleep was lower than usual last night.",
+      "The mix of sleep stages wasn't quite optimal last night.",
+      "Deep and REM sleep weren't as present as your body typically needs.",
+      "Your sleep architecture was less balanced than usual.",
+      "Some important sleep stages were underrepresented.",
+      "Your sleep didn't cycle through stages as evenly as usual.",
+      "The distribution of sleep stages wasn't ideal for full restoration.",
+      "You got less deep or REM sleep than typically supports you best.",
+      "Your sleep stages weren't as well-balanced as they could be.",
+      "The variety of sleep stages was more limited than usual.",
+    ],
+    why: [
+      "Deep sleep supports physical repair, while REM sleep plays an important role in emotional and cognitive recovery. When either is reduced, overall restoration can be affected.",
+      "Each sleep stage serves a different purpose — your body needs a good balance of all of them.",
+      "Deep sleep repairs the body, while REM sleep supports the mind. Both matter.",
+      "When sleep stages are out of balance, you may not feel fully restored even after enough hours.",
+      "Your brain and body depend on cycling through different stages for complete recovery.",
+      "Sleep architecture matters because each stage does different restorative work.",
+      "Balanced sleep stages mean balanced recovery — physically and mentally.",
+      "Less deep or REM sleep can leave you feeling less than fully refreshed.",
+      "The quality of sleep depends on getting enough of each stage, not just total time.",
+      "Your body needs to cycle through all sleep stages for optimal restoration.",
+    ],
+    guidance: [
+      "Protecting consistent sleep timing and minimizing late-evening disruptions may help these stages return naturally.",
+      "Consistent bedtimes help your body optimize its sleep stage distribution.",
+      "Avoiding late-night disruptions can support better deep and REM sleep.",
+      "Your body often balances sleep stages better when your schedule is consistent.",
+      "Regularity and calm evenings tend to support healthier sleep architecture.",
+      "Minimizing stimulation before bed may help your brain access deeper sleep.",
+      "A steady routine can help restore balance to your sleep stages over time.",
+      "Your body naturally optimizes sleep stages when you give it consistent cues.",
+      "Focus on sleep hygiene basics — timing, environment, wind-down — and stages often follow.",
+      "Trust that your body will rebalance when you create the right conditions for rest.",
+    ],
   },
   timing: {
-    copy: "Your sleep timing was later or more variable than usual.",
-    why: "The brain's circadian rhythm benefits from regular timing. Shifts in bedtime can subtly reduce sleep quality, even if total sleep time feels adequate.",
-    guidance: "A steady bedtime—even within a small window—can help reinforce your natural sleep rhythm.",
+    copy: [
+      "Your sleep timing was later or more variable than usual.",
+      "You went to bed later than your body typically prefers.",
+      "Your bedtime shifted from your usual pattern.",
+      "The timing of your sleep was different from what works best for you.",
+      "Your sleep schedule was less consistent than usual.",
+      "Going to bed later may have affected your sleep quality.",
+      "Your sleep timing drifted from your typical rhythm.",
+      "Bedtime was later than optimal for your body's natural clock.",
+      "Your circadian rhythm may have been slightly disrupted by timing.",
+      "The shift in your bedtime may have affected how restorative sleep was.",
+    ],
+    why: [
+      "The brain's circadian rhythm benefits from regular timing. Shifts in bedtime can subtly reduce sleep quality, even if total sleep time feels adequate.",
+      "Your body has an internal clock that works best with consistency.",
+      "Circadian rhythms thrive on regularity — changes in timing can affect sleep quality.",
+      "When you go to bed matters almost as much as how long you sleep.",
+      "Your body prepares for sleep based on your usual schedule. Changes can throw it off.",
+      "Sleep quality depends partly on alignment with your internal clock.",
+      "Late or variable bedtimes can reduce the depth and restoration of your sleep.",
+      "Your circadian rhythm sets expectations — meeting them helps you sleep better.",
+      "Timing affects which sleep stages you access and how restorative they are.",
+      "Regular timing helps your body optimize sleep naturally.",
+    ],
+    guidance: [
+      "A steady bedtime—even within a small window—can help reinforce your natural sleep rhythm.",
+      "Try to keep your bedtime consistent — your body will thank you.",
+      "Even a roughly consistent bedtime can help your body settle into better sleep.",
+      "Regularity in when you go to bed supports your circadian rhythm.",
+      "A predictable bedtime helps your body know when to prepare for sleep.",
+      "Aim for a consistent sleep window — even 30 minutes of variability is better than hours.",
+      "Your body responds well to routine. Consistent timing is a simple but powerful tool.",
+      "Going to bed around the same time each night can improve sleep quality over time.",
+      "Honor your body's natural rhythm by keeping bedtime predictable.",
+      "Small improvements in timing consistency can lead to meaningful improvements in rest.",
+    ],
   },
   restoration: {
-    copy: "Your overnight recovery signals were slightly weaker than usual.",
-    why: "Heart rate and heart-rate variability during sleep reflect how fully the nervous system settles into recovery. When this process is delayed, the body may not fully recharge overnight.",
-    guidance: "Allowing yourself more time to unwind in the evening and easing late stimulation may help support deeper recovery.",
+    copy: [
+      "Your overnight recovery signals were slightly weaker than usual.",
+      "Your body's physiological recovery was less complete than typical.",
+      "Recovery metrics suggest your body didn't fully shift into rest mode.",
+      "Your nervous system didn't settle as deeply into recovery as usual.",
+      "Overnight restoration was lower than what supports your best day.",
+      "Your body's repair processes were less active than they could be.",
+      "Recovery signals indicate your body was still working through something.",
+      "Your sleep was less restorative physiologically than usual.",
+      "The depth of your overnight recovery was less than optimal.",
+      "Your body's restoration during sleep was somewhat reduced.",
+    ],
+    why: [
+      "Heart rate and heart-rate variability during sleep reflect how fully the nervous system settles into recovery. When this process is delayed, the body may not fully recharge overnight.",
+      "Recovery during sleep depends on your nervous system shifting into rest mode.",
+      "HRV and heart rate during sleep show how deeply your body is recovering.",
+      "When your body doesn't fully relax during sleep, restoration is incomplete.",
+      "Physiological recovery requires your nervous system to deeply relax.",
+      "Sleep quality isn't just about time — it's about how fully your body recovers.",
+      "Recovery metrics like HRV reflect how much your body is healing during sleep.",
+      "Your body needs to shift into parasympathetic mode to fully restore.",
+      "Heart rate variability increases when your body is truly at rest.",
+      "When restoration is limited, you may not feel as refreshed even after good sleep duration.",
+    ],
+    guidance: [
+      "Allowing yourself more time to unwind in the evening and easing late stimulation may help support deeper recovery.",
+      "Winding down earlier and reducing stimulation before bed can support better recovery.",
+      "A calm evening routine may help your nervous system settle more fully into rest.",
+      "Reducing stress and stimulation before bed can improve overnight restoration.",
+      "Your body recovers better when you give it time to transition into rest mode.",
+      "Consider what might be keeping your body in alert mode — and ease those factors.",
+      "A gentler evening can lead to deeper physiological recovery.",
+      "Reducing late-day strain — physical or mental — can support overnight restoration.",
+      "Your body appreciates a gradual transition into rest. Start winding down earlier.",
+      "Supporting your nervous system in the evening helps it recover more fully at night.",
+    ],
+  },
+};
+
+// Dynamic body patterns (function arrays for interpolation)
+const SLEEP_BODY_PATTERNS = {
+  withEfficiency: [
+    (d: string, e: number, r: string) => `You slept ${d} with ${e}% efficiency${r}.`,
+    (d: string, e: number, r: string) => `Last night you rested for ${d} at ${e}% efficiency${r}.`,
+    (d: string, e: number, r: string) => `Your body got ${d} of sleep with ${e}% efficiency${r}.`,
+    (d: string, e: number, r: string) => `You logged ${d} of sleep at ${e}% efficiency${r}.`,
+    (d: string, e: number, r: string) => `Sleep totaled ${d} with ${e}% efficiency${r}.`,
+    (d: string, e: number, r: string) => `Your night brought ${d} of sleep at ${e}% efficiency${r}.`,
+    (d: string, e: number, r: string) => `You achieved ${d} of sleep with ${e}% efficiency${r}.`,
+    (d: string, e: number, r: string) => `Last night's rest was ${d} at ${e}% efficiency${r}.`,
+    (d: string, e: number, r: string) => `Your sleep came in at ${d} with ${e}% efficiency${r}.`,
+    (d: string, e: number, r: string) => `You rested for ${d} with ${e}% efficiency${r}.`,
+  ],
+  withoutEfficiency: [
+    (d: string, r: string) => `You slept ${d}${r}.`,
+    (d: string, r: string) => `Your body rested for ${d}${r}.`,
+    (d: string, r: string) => `Last night brought you ${d} of sleep${r}.`,
+    (d: string, r: string) => `You logged ${d} of sleep${r}.`,
+    (d: string, r: string) => `Sleep totaled ${d}${r}.`,
+    (d: string, r: string) => `Your night included ${d} of rest${r}.`,
+    (d: string, r: string) => `You achieved ${d} of sleep${r}.`,
+    (d: string, r: string) => `Last night's sleep was ${d}${r}.`,
+    (d: string, r: string) => `Your rest came in at ${d}${r}.`,
+    (d: string, r: string) => `You got ${d} of sleep${r}.`,
+  ],
+  fallback: [
+    (b: string, r: string) => `Your sleep was ${b}${r}.`,
+    (b: string, r: string) => `Last night's rest was ${b}${r}.`,
+    (b: string, r: string) => `Your sleep quality came in as ${b}${r}.`,
+    (b: string, r: string) => `Sleep was ${b}${r}.`,
+    (b: string, r: string) => `Your night was ${b}${r}.`,
+    (b: string, r: string) => `Rest quality was ${b}${r}.`,
+    (b: string, r: string) => `Your sleep registered as ${b}${r}.`,
+    (b: string, r: string) => `Last night's sleep was ${b}${r}.`,
+    (b: string, r: string) => `Your rest came in as ${b}${r}.`,
+    (b: string, r: string) => `Sleep quality was ${b}${r}.`,
+  ],
+};
+
+// Softened driver pattern (for borderline scores with negative driver)
+const SLEEP_SOFTENED_DRIVER_PATTERNS = [
+  (name: string) => `${name} was slightly lower, but overall you slept well.`,
+  (name: string) => `${name} was a little off, though your sleep was still supportive overall.`,
+  (name: string) => `${name} dipped a bit, but your body still got good rest.`,
+  (name: string) => `${name} wasn't quite at its best, but you still had a solid night.`,
+  (name: string) => `${name} was slightly lower — nothing to worry about, you still slept well.`,
+  (name: string) => `${name} could have been stronger, but overall your sleep was restorative.`,
+  (name: string) => `${name} was a touch lower, though your sleep was still beneficial.`,
+  (name: string) => `${name} dipped slightly, but the rest of your sleep made up for it.`,
+  (name: string) => `${name} wasn't perfect, but your body still got what it needed.`,
+  (name: string) => `${name} was slightly off — still, your sleep did its job.`,
+];
+
+// Minor driver pattern (for when all factors are near baseline)
+const SLEEP_MINOR_DRIVER_PATTERNS = [
+  (name: string) => `${name} led slightly, but all factors were near baseline.`,
+  (name: string) => `${name} was the standout, though everything was fairly balanced.`,
+  (name: string) => `${name} showed a small lead, but your sleep factors were all close to typical.`,
+  (name: string) => `${name} edged ahead, though all components were near your usual range.`,
+  (name: string) => `${name} contributed most, but nothing was far from baseline.`,
+  (name: string) => `${name} led by a small margin — overall, a balanced night.`,
+  (name: string) => `${name} was the primary factor, though all were close to normal.`,
+  (name: string) => `${name} stood out slightly, but your sleep was well-rounded overall.`,
+  (name: string) => `${name} was a touch higher, with all other factors near baseline.`,
+  (name: string) => `${name} had a small edge, but your sleep was steady across the board.`,
+];
+
+// Deeper breakdown patterns (Level 2)
+const SLEEP_DEEPER_BREAKDOWN_PATTERNS = {
+  duration: {
+    metric: [
+      (h: number, m: number, diff: string, dir: string) => `You slept ${h}h ${m}m — about ${diff} ${dir} than the recommended 7h 45m.`,
+      (h: number, m: number, diff: string, dir: string) => `Your sleep totaled ${h}h ${m}m, which is ${diff} ${dir} than the ideal 7h 45m.`,
+      (h: number, m: number, diff: string, dir: string) => `Last night you got ${h}h ${m}m of sleep — about ${diff} ${dir} than the target of 7h 45m.`,
+      (h: number, m: number, diff: string, dir: string) => `You logged ${h}h ${m}m of sleep, roughly ${diff} ${dir} than the recommended duration.`,
+      (h: number, m: number, diff: string, dir: string) => `Your sleep came in at ${h}h ${m}m — ${diff} ${dir} than the 7h 45m guideline.`,
+      (h: number, m: number, diff: string, dir: string) => `Last night's sleep was ${h}h ${m}m, about ${diff} ${dir} than optimal.`,
+      (h: number, m: number, diff: string, dir: string) => `You slept for ${h}h ${m}m — that's ${diff} ${dir} than what typically supports full recovery.`,
+      (h: number, m: number, diff: string, dir: string) => `Your total sleep time was ${h}h ${m}m, ${diff} ${dir} than the recommended 7h 45m.`,
+      (h: number, m: number, diff: string, dir: string) => `You got ${h}h ${m}m of sleep — approximately ${diff} ${dir} than ideal.`,
+      (h: number, m: number, diff: string, dir: string) => `Last night you slept ${h}h ${m}m, which is ${diff} ${dir} than the target.`,
+    ],
+  },
+  efficiency: {
+    metric: [
+      (eff: number, awake: number) => `Your sleep efficiency was ${eff}% — meaning about ${awake}% of your time in bed was spent awake.`,
+      (eff: number, awake: number) => `About ${eff}% of your time in bed was spent sleeping, with ${awake}% spent awake.`,
+      (eff: number, awake: number) => `Your sleep efficiency came in at ${eff}%, which means roughly ${awake}% was wakeful time.`,
+      (eff: number, awake: number) => `You achieved ${eff}% sleep efficiency — ${awake}% of your night was spent awake.`,
+      (eff: number, awake: number) => `Sleep efficiency was ${eff}%, meaning you were awake for about ${awake}% of your time in bed.`,
+      (eff: number, awake: number) => `Your efficiency was ${eff}% — so approximately ${awake}% of your night wasn't spent sleeping.`,
+      (eff: number, awake: number) => `About ${eff}% of your time in bed translated to actual sleep. The remaining ${awake}% was spent awake.`,
+      (eff: number, awake: number) => `Your sleep efficiency measured ${eff}%, with ${awake}% of your night spent awake.`,
+      (eff: number, awake: number) => `You spent ${eff}% of your time in bed actually sleeping — ${awake}% was wakeful.`,
+      (eff: number, awake: number) => `Sleep efficiency reached ${eff}%, leaving ${awake}% of your night as awake time.`,
+    ],
+  },
+  restfulness: {
+    metric: [
+      (n: number) => `You had ${n} awakenings during the night — more fragmentation than typical for restorative sleep.`,
+      (n: number) => `There were ${n} brief awakenings during the night, which may have affected how rested you feel.`,
+      (n: number) => `Your sleep included ${n} awakenings — a bit more fragmentation than ideal.`,
+      (n: number) => `You woke ${n} times during the night — more interruptions than support the best rest.`,
+      (n: number) => `${n} awakenings punctuated your sleep, reducing its overall continuity.`,
+      (n: number) => `Your night included ${n} awakenings — more than typical for truly restorative sleep.`,
+      (n: number) => `You experienced ${n} brief awakenings, which can fragment sleep cycles.`,
+      (n: number) => `There were ${n} wake moments during your sleep — more interruption than ideal.`,
+      (n: number) => `Your sleep was broken by ${n} awakenings throughout the night.`,
+      (n: number) => `${n} awakenings during the night may have limited how continuous your rest felt.`,
+    ],
+  },
+  stageBalance_deep_below: {
+    metric: [
+      (pct: number) => `Deep sleep was ${pct}% of your night — below the typical 13-23% range for restorative sleep.`,
+      (pct: number) => `Your deep sleep came in at ${pct}%, which is below the usual 13-23% range.`,
+      (pct: number) => `Deep sleep made up ${pct}% of your night — a bit lower than the typical 13-23%.`,
+      (pct: number) => `You got ${pct}% deep sleep — below the 13-23% range that supports physical recovery.`,
+      (pct: number) => `${pct}% of your night was deep sleep, falling short of the typical 13-23%.`,
+      (pct: number) => `Deep sleep accounted for ${pct}% of your rest — less than the ideal 13-23%.`,
+      (pct: number) => `Your deep sleep was ${pct}%, below the 13-23% range your body typically needs.`,
+      (pct: number) => `At ${pct}%, deep sleep was lower than the restorative range of 13-23%.`,
+      (pct: number) => `Deep sleep came in at ${pct}% — under the 13-23% that supports best recovery.`,
+      (pct: number) => `Only ${pct}% of your night was deep sleep, which is below the typical range.`,
+    ],
+  },
+  stageBalance_deep_above: {
+    metric: [
+      (pct: number) => `Deep sleep was ${pct}% of your night — above the typical 13-23% range.`,
+      (pct: number) => `Your deep sleep reached ${pct}%, higher than the usual 13-23% range.`,
+      (pct: number) => `Deep sleep made up ${pct}% of your night — more than typically expected.`,
+      (pct: number) => `You got ${pct}% deep sleep — above the typical 13-23% range.`,
+      (pct: number) => `${pct}% of your night was deep sleep, exceeding the usual 13-23%.`,
+      (pct: number) => `Deep sleep accounted for ${pct}% of your rest — higher than the typical range.`,
+      (pct: number) => `Your deep sleep was ${pct}%, above the 13-23% range.`,
+      (pct: number) => `At ${pct}%, deep sleep exceeded the typical 13-23% range.`,
+      (pct: number) => `Deep sleep came in at ${pct}% — above the usual 13-23%.`,
+      (pct: number) => `${pct}% of your night was deep sleep, which is higher than typical.`,
+    ],
+    context: [
+      'Unusually high deep sleep can sometimes indicate the body is working harder to recover.',
+      'This may suggest your body needed extra physical recovery.',
+      'Sometimes elevated deep sleep reflects your body catching up on restoration.',
+      'Extra deep sleep can be your body\'s way of recovering from recent demands.',
+      'High deep sleep sometimes signals increased recovery needs.',
+      'Your body may have been prioritizing physical repair.',
+      'Elevated deep sleep can reflect a greater need for physical restoration.',
+      'This level of deep sleep sometimes indicates your body is working to recover.',
+      'Extra deep sleep may be your body\'s response to recent physical or mental strain.',
+      'Your body appears to have prioritized deep restorative work.',
+    ],
+  },
+  stageBalance_rem_below: {
+    metric: [
+      (pct: number) => `REM sleep was ${pct}% of your night — below the typical 20-25% range for cognitive restoration.`,
+      (pct: number) => `Your REM sleep came in at ${pct}%, which is below the usual 20-25% range.`,
+      (pct: number) => `REM sleep made up ${pct}% of your night — a bit lower than the typical 20-25%.`,
+      (pct: number) => `You got ${pct}% REM sleep — below the 20-25% range that supports mental recovery.`,
+      (pct: number) => `${pct}% of your night was REM sleep, falling short of the typical 20-25%.`,
+      (pct: number) => `REM sleep accounted for ${pct}% of your rest — less than the ideal 20-25%.`,
+      (pct: number) => `Your REM sleep was ${pct}%, below the 20-25% range that supports cognitive restoration.`,
+      (pct: number) => `At ${pct}%, REM sleep was lower than the restorative range of 20-25%.`,
+      (pct: number) => `REM sleep came in at ${pct}% — under the 20-25% that supports best mental recovery.`,
+      (pct: number) => `Only ${pct}% of your night was REM sleep, which is below the typical range.`,
+    ],
+  },
+  stageBalance_rem_above: {
+    metric: [
+      (pct: number) => `REM sleep was ${pct}% of your night — above the typical 20-25% range.`,
+      (pct: number) => `Your REM sleep reached ${pct}%, higher than the usual 20-25% range.`,
+      (pct: number) => `REM sleep made up ${pct}% of your night — more than typically expected.`,
+      (pct: number) => `You got ${pct}% REM sleep — above the typical 20-25% range.`,
+      (pct: number) => `${pct}% of your night was REM sleep, exceeding the usual 20-25%.`,
+      (pct: number) => `REM sleep accounted for ${pct}% of your rest — higher than the typical range.`,
+      (pct: number) => `Your REM sleep was ${pct}%, above the 20-25% range.`,
+      (pct: number) => `At ${pct}%, REM sleep exceeded the typical 20-25% range.`,
+      (pct: number) => `REM sleep came in at ${pct}% — above the usual 20-25%.`,
+      (pct: number) => `${pct}% of your night was REM sleep, which is higher than typical.`,
+    ],
+    context: [
+      'Elevated REM can sometimes reflect increased emotional processing or recovery needs.',
+      'This may reflect increased REM-related recovery or processing.',
+      'Sometimes extra REM sleep reflects emotional or mental processing needs.',
+      'Extra REM can be your brain\'s way of processing recent experiences.',
+      'High REM sleep sometimes signals increased cognitive processing.',
+      'Your brain may have been prioritizing emotional or memory work.',
+      'Elevated REM can reflect a greater need for mental restoration.',
+      'This level of REM sleep sometimes indicates your brain is processing more.',
+      'Extra REM may be your brain\'s response to recent emotional or mental demands.',
+      'Your brain appears to have prioritized cognitive restoration work.',
+    ],
+  },
+  timing: {
+    metric: [
+      (time: string) => `Your bedtime was ${time} — later than optimal for restorative sleep.`,
+      (time: string) => `You went to bed at ${time}, which is a bit later than ideal for deep rest.`,
+      (time: string) => `Your sleep started at ${time} — a later bedtime than supports your best recovery.`,
+      (time: string) => `Bedtime was ${time} — later than what tends to work best for your body.`,
+      (time: string) => `You fell asleep at ${time}, which is later than optimal for quality rest.`,
+      (time: string) => `Your bedtime of ${time} was later than supports your body's natural rhythm.`,
+      (time: string) => `Sleep began at ${time} — a bit later than ideal for full restoration.`,
+      (time: string) => `At ${time}, your bedtime was later than what typically supports the best sleep.`,
+      (time: string) => `Your bedtime was ${time}, later than the optimal window for restorative rest.`,
+      (time: string) => `Going to bed at ${time} may have affected your sleep quality.`,
+    ],
+  },
+  restoration_hrv: {
+    metric: [
+      (hrv: string, base: number) => `Heart rate variability was ${hrv} ms — lower than your baseline of ~${base} ms.`,
+      (hrv: string, base: number) => `Your HRV was ${hrv} ms overnight, compared to your usual ~${base} ms.`,
+      (hrv: string, base: number) => `Overnight HRV came in at ${hrv} ms — below your typical ~${base} ms.`,
+      (hrv: string, base: number) => `HRV measured ${hrv} ms during sleep, lower than your baseline of ~${base} ms.`,
+      (hrv: string, base: number) => `Your heart rate variability was ${hrv} ms — under your usual ~${base} ms.`,
+      (hrv: string, base: number) => `At ${hrv} ms, your HRV was below your typical baseline of ~${base} ms.`,
+      (hrv: string, base: number) => `Overnight HRV was ${hrv} ms, compared to your ~${base} ms baseline.`,
+      (hrv: string, base: number) => `Your HRV during sleep was ${hrv} ms — lower than your usual ~${base} ms.`,
+      (hrv: string, base: number) => `Heart rate variability came in at ${hrv} ms, below your baseline of ~${base} ms.`,
+      (hrv: string, base: number) => `Your overnight HRV of ${hrv} ms was lower than your typical ~${base} ms.`,
+    ],
+    context: [
+      'This suggests your nervous system may not have fully shifted into rest mode during sleep.',
+      'This may indicate your body was still processing some stress or strain.',
+      'Your nervous system may have had a harder time fully settling into recovery.',
+      'This can happen when your body doesn\'t fully transition into parasympathetic mode.',
+      'Lower HRV can reflect your nervous system staying somewhat alert during sleep.',
+      'Your body may not have reached its deepest state of recovery.',
+      'This suggests your autonomic nervous system was less relaxed than usual.',
+      'Lower HRV overnight can indicate incomplete physiological recovery.',
+      'Your body may have been processing something that affected its ability to fully rest.',
+      'This level of HRV suggests your body stayed somewhat vigilant during sleep.',
+    ],
+  },
+  restoration_hr: {
+    metric: [
+      (hr: string, base: number) => `Your lowest sleeping heart rate was ${hr} bpm — higher than your baseline of ~${base} bpm.`,
+      (hr: string, base: number) => `Overnight, your lowest heart rate reached ${hr} bpm, above your usual ~${base} bpm.`,
+      (hr: string, base: number) => `Your resting heart rate dipped to ${hr} bpm — higher than your typical ~${base} bpm.`,
+      (hr: string, base: number) => `The lowest your heart rate reached was ${hr} bpm, above your baseline of ~${base} bpm.`,
+      (hr: string, base: number) => `Your minimum heart rate during sleep was ${hr} bpm — above your usual ~${base} bpm.`,
+      (hr: string, base: number) => `At ${hr} bpm, your lowest heart rate was higher than your typical ~${base} bpm.`,
+      (hr: string, base: number) => `Your sleeping heart rate bottomed out at ${hr} bpm, compared to your ~${base} bpm baseline.`,
+      (hr: string, base: number) => `Your heart rate didn't drop below ${hr} bpm — higher than your usual ~${base} bpm.`,
+      (hr: string, base: number) => `The lowest heart rate recorded was ${hr} bpm, above your baseline of ~${base} bpm.`,
+      (hr: string, base: number) => `Your overnight low of ${hr} bpm was higher than your typical ~${base} bpm.`,
+    ],
+    context: [
+      'This can happen when the body is still processing stress or physical load.',
+      'Your body may have been working through some lingering stress or activity.',
+      'This sometimes reflects your body still recovering from recent demands.',
+      'Higher resting heart rate can indicate incomplete recovery.',
+      'This may suggest your body was still in a slightly elevated state.',
+      'Your cardiovascular system may not have fully settled into rest mode.',
+      'This can reflect recent physical or mental strain affecting recovery.',
+      'Higher overnight heart rate sometimes indicates the body is working harder to restore.',
+      'Your body may have been processing something that kept heart rate slightly elevated.',
+      'This level suggests your body stayed somewhat activated during sleep.',
+    ],
   },
 };
 
@@ -523,28 +1313,37 @@ const SLEEP_SUB_DRIVER_TEMPLATES: Record<string, { copy: string; why: string; gu
  */
 function getSleepSubDriver(
   driverKey: string,
-  rawData?: SleepInterpretationInput['rawData']
+  rawData?: SleepInterpretationInput['rawData'],
+  userSeed: number = 0
 ): { copy: string; why: string; guidance: string } | null {
   // Special case: Duration has two templates
+  let templateKey = driverKey;
   if (driverKey === 'duration') {
     if (rawData?.totalSleepMinutes) {
       const isOversleep = rawData.totalSleepMinutes > SLEEP_DURATION.TARGET_MINUTES;
-      return isOversleep
-        ? SLEEP_SUB_DRIVER_TEMPLATES.duration_over
-        : SLEEP_SUB_DRIVER_TEMPLATES.duration_under;
+      templateKey = isOversleep ? 'duration_over' : 'duration_under';
+    } else {
+      templateKey = 'duration_under';
     }
-    // Fallback: assume undersleep (more common) if data missing
-    return SLEEP_SUB_DRIVER_TEMPLATES.duration_under;
   }
-  return SLEEP_SUB_DRIVER_TEMPLATES[driverKey] ?? null;
+  
+  const template = SLEEP_SUB_DRIVER_TEMPLATES[templateKey];
+  if (!template) return null;
+  
+  return {
+    copy: selectVariant(template.copy, userSeed),
+    why: selectVariant(template.why, userSeed),
+    guidance: selectVariant(template.guidance, userSeed),
+  };
 }
 
 /**
- * Get sleep deeper breakdown (Level 2) - generates metric-specific text with values
+ * Get sleep deeper breakdown (Level 2) - generates metric-specific text with values using variant patterns
  */
 function getSleepDeeperBreakdown(
   driverKey: string,
-  rawData?: SleepInterpretationInput['rawData']
+  rawData?: SleepInterpretationInput['rawData'],
+  userSeed: number = 0
 ): { metric: string; context?: string } | null {
   if (!rawData) return null;
 
@@ -559,23 +1358,26 @@ function getSleepDeeperBreakdown(
       const direction = rawData.totalSleepMinutes < target ? 'less' : 'more';
       const sleepHours = Math.floor(rawData.totalSleepMinutes / 60);
       const sleepMins = rawData.totalSleepMinutes % 60;
+      const patternFn = selectVariant(SLEEP_DEEPER_BREAKDOWN_PATTERNS.duration.metric, userSeed);
       return {
-        metric: `You slept ${sleepHours}h ${sleepMins}m — about ${diffStr} ${direction} than the recommended 7h 45m.`,
+        metric: patternFn(sleepHours, sleepMins, diffStr, direction),
       };
     }
 
     case 'efficiency': {
       if (rawData.efficiencyPercent === undefined) return null;
       const awakePercent = Math.round(100 - rawData.efficiencyPercent);
+      const patternFn = selectVariant(SLEEP_DEEPER_BREAKDOWN_PATTERNS.efficiency.metric, userSeed);
       return {
-        metric: `Your sleep efficiency was ${Math.round(rawData.efficiencyPercent)}% — meaning about ${awakePercent}% of your time in bed was spent awake.`,
+        metric: patternFn(Math.round(rawData.efficiencyPercent), awakePercent),
       };
     }
 
     case 'restfulness': {
       if (rawData.awakenings === undefined || rawData.awakenings === 0) return null;
+      const patternFn = selectVariant(SLEEP_DEEPER_BREAKDOWN_PATTERNS.restfulness.metric, userSeed);
       return {
-        metric: `You had ${rawData.awakenings} awakenings during the night — more fragmentation than typical for restorative sleep.`,
+        metric: patternFn(rawData.awakenings),
       };
     }
 
@@ -594,26 +1396,22 @@ function getSleepDeeperBreakdown(
       if (deep !== undefined && (deepDev >= remDev || rem === undefined)) {
         const direction = deep < DEEP_TARGET ? 'below' : 'above';
         if (direction === 'below') {
-          return {
-            metric: `Deep sleep was ${deep}% of your night — below the typical 13-23% range for restorative sleep.`,
-          };
+          const patternFn = selectVariant(SLEEP_DEEPER_BREAKDOWN_PATTERNS.stageBalance_deep_below.metric, userSeed);
+          return { metric: patternFn(deep) };
         } else {
-          return {
-            metric: `Deep sleep was ${deep}% of your night — above the typical 13-23% range.`,
-            context: "Unusually high deep sleep can sometimes indicate the body is working harder to recover.",
-          };
+          const metricFn = selectVariant(SLEEP_DEEPER_BREAKDOWN_PATTERNS.stageBalance_deep_above.metric, userSeed);
+          const context = selectVariant(SLEEP_DEEPER_BREAKDOWN_PATTERNS.stageBalance_deep_above.context, userSeed);
+          return { metric: metricFn(deep), context };
         }
       } else if (rem !== undefined) {
         const direction = rem < REM_TARGET ? 'below' : 'above';
         if (direction === 'below') {
-          return {
-            metric: `REM sleep was ${rem}% of your night — below the typical 20-25% range for cognitive restoration.`,
-          };
+          const patternFn = selectVariant(SLEEP_DEEPER_BREAKDOWN_PATTERNS.stageBalance_rem_below.metric, userSeed);
+          return { metric: patternFn(rem) };
         } else {
-          return {
-            metric: `REM sleep was ${rem}% of your night — above the typical 20-25% range.`,
-            context: "Elevated REM can sometimes reflect increased emotional processing or recovery needs.",
-          };
+          const metricFn = selectVariant(SLEEP_DEEPER_BREAKDOWN_PATTERNS.stageBalance_rem_above.metric, userSeed);
+          const context = selectVariant(SLEEP_DEEPER_BREAKDOWN_PATTERNS.stageBalance_rem_above.context, userSeed);
+          return { metric: metricFn(rem), context };
         }
       }
       return null;
@@ -621,8 +1419,9 @@ function getSleepDeeperBreakdown(
 
     case 'timing': {
       if (!rawData.bedtimeFormatted || rawData.bedtimeFormatted === 'N/A') return null;
+      const patternFn = selectVariant(SLEEP_DEEPER_BREAKDOWN_PATTERNS.timing.metric, userSeed);
       return {
-        metric: `Your bedtime was ${rawData.bedtimeFormatted} — later than optimal for restorative sleep.`,
+        metric: patternFn(rawData.bedtimeFormatted),
       };
     }
 
@@ -641,14 +1440,18 @@ function getSleepDeeperBreakdown(
 
       // Pick whichever has larger positive badness
       if (hrvBadness >= hrBadness && hrvBase && hrv) {
+        const metricFn = selectVariant(SLEEP_DEEPER_BREAKDOWN_PATTERNS.restoration_hrv.metric, userSeed);
+        const context = selectVariant(SLEEP_DEEPER_BREAKDOWN_PATTERNS.restoration_hrv.context, userSeed);
         return {
-          metric: `Heart rate variability was ${hrv.toFixed(1)} ms — lower than your baseline of ~${Math.round(hrvBase)} ms.`,
-          context: "This suggests your nervous system may not have fully shifted into rest mode during sleep.",
+          metric: metricFn(hrv.toFixed(1), Math.round(hrvBase)),
+          context,
         };
       } else if (hrBase && hr) {
+        const metricFn = selectVariant(SLEEP_DEEPER_BREAKDOWN_PATTERNS.restoration_hr.metric, userSeed);
+        const context = selectVariant(SLEEP_DEEPER_BREAKDOWN_PATTERNS.restoration_hr.context, userSeed);
         return {
-          metric: `Your lowest sleeping heart rate was ${hr.toFixed(1)} bpm — higher than your baseline of ~${Math.round(hrBase)} bpm.`,
-          context: "This can happen when the body is still processing stress or physical load.",
+          metric: metricFn(hr.toFixed(1), Math.round(hrBase)),
+          context,
         };
       }
       return null;
@@ -669,7 +1472,8 @@ function getSleepDeeperBreakdown(
  */
 function getSleepDriver(
   components: SleepScoreComponents,
-  score?: number
+  score?: number,
+  userSeed: number = 0
 ): { driver: string; driverKey: string; isMinor: boolean } {
   const NEUTRAL = 75;
   const MINOR_THRESHOLD = 3;
@@ -708,15 +1512,18 @@ function getSleepDriver(
   const isMinor = maxAbs < MINOR_THRESHOLD;
   const isPositive = contributions[maxKey] > 0;
   
-  // Get driver text
+  // Get driver text with variant selection
   let driver: string;
   if (isMinor) {
     const driverName = maxKey.charAt(0).toUpperCase() + maxKey.slice(1);
-    driver = `${driverName} led slightly, but all factors were near baseline.`;
+    const patternFn = selectVariant(SLEEP_MINOR_DRIVER_PATTERNS, userSeed);
+    driver = patternFn(driverName);
   } else if (isPositive) {
-    driver = SLEEP_DRIVER_TEXT[maxKey]?.positive || DRIVER_FALLBACKS.sleep;
+    const variants = SLEEP_DRIVER_TEXT[maxKey]?.positive;
+    driver = variants ? selectVariant(variants, userSeed) : DRIVER_FALLBACKS.sleep;
   } else {
-    driver = SLEEP_DRIVER_TEXT[maxKey]?.negative || DRIVER_FALLBACKS.sleep;
+    const variants = SLEEP_DRIVER_TEXT[maxKey]?.negative;
+    driver = variants ? selectVariant(variants, userSeed) : DRIVER_FALLBACKS.sleep;
   }
   
   return { driver, driverKey: maxKey, isMinor };
@@ -738,12 +1545,19 @@ export async function getSleepInterpretation(
   const bucket = getSleepBucket(score);
   const template = SLEEP_TEMPLATES[bucket];
   
+  // Load user seed for variant selection (per-user deterministic cycle)
+  const userSeed = await getUserSeed();
+  
   const history = await loadHistory('sleep');
+  
+  // Check for weekly/monthly trend narrative (replaces daily narrative if eligible)
+  const trendNarrative = getTrendNarrative('sleep', history) ?? undefined;
+  
   const relative = getScoreRelativeToBaseline('sleep', score, history);
   const relativeText = getRelativeText(relative);
   
-  // Get driver with weighted contributions
-  const { driver, driverKey, isMinor } = getSleepDriver(components, score);
+  // Get driver with weighted contributions (with variant selection)
+  const { driver, driverKey, isMinor } = getSleepDriver(components, score, userSeed);
   
   // Apply contradiction softening for borderline range (60-79) with negative driver
   let finalDriver = driver;
@@ -756,32 +1570,41 @@ export async function getSleepInterpretation(
   
   if (isBorderlineRange && driverIsNegative && !isMinor) {
     const driverName = driverKey.charAt(0).toUpperCase() + driverKey.slice(1);
-    finalDriver = `${driverName} was slightly lower, but overall you slept well.`;
+    const patternFn = selectVariant(SLEEP_SOFTENED_DRIVER_PATTERNS, userSeed);
+    finalDriver = patternFn(driverName);
   }
   
-  // Build body text using rawData if available
+  // Build body text using rawData if available (with variant selection)
   let body: string;
   if (rawData?.totalSleepMinutes) {
+    const duration = formatHoursMinutes(rawData.totalSleepMinutes);
     if (rawData.efficiencyPercent !== undefined && rawData.efficiencyPercent > 0 && isFinite(rawData.efficiencyPercent)) {
-      body = `You slept ${formatHoursMinutes(rawData.totalSleepMinutes)} with ${Math.round(rawData.efficiencyPercent)}% efficiency${relativeText}.`;
+      const patternFn = selectVariant(SLEEP_BODY_PATTERNS.withEfficiency, userSeed);
+      body = patternFn(duration, Math.round(rawData.efficiencyPercent), relativeText);
     } else {
-      body = `You slept ${formatHoursMinutes(rawData.totalSleepMinutes)}${relativeText}.`;
+      const patternFn = selectVariant(SLEEP_BODY_PATTERNS.withoutEfficiency, userSeed);
+      body = patternFn(duration, relativeText);
     }
   } else {
-    body = `Your sleep was ${bucket}${relativeText}.`;
+    const patternFn = selectVariant(SLEEP_BODY_PATTERNS.fallback, userSeed);
+    body = patternFn(bucket, relativeText);
   }
   
   // Calculate trend (today vs previous 7 days)
   const trend = getTrendVsRecentWeek(score, history) ?? undefined;
   
-  // Get secondary driver and deeper breakdown when component is negative
+  // Get secondary driver and deeper breakdown when component is negative (with variant selection)
   let secondaryDriver: SignalInterpretation['secondaryDriver'] = undefined;
   let deeperBreakdown: SignalInterpretation['deeperBreakdown'] = undefined;
   
   if (!isMinor && driverIsNegative) {
-    secondaryDriver = getSleepSubDriver(driverKey, rawData) ?? undefined;
-    deeperBreakdown = getSleepDeeperBreakdown(driverKey, rawData) ?? undefined;
+    secondaryDriver = getSleepSubDriver(driverKey, rawData, userSeed) ?? undefined;
+    deeperBreakdown = getSleepDeeperBreakdown(driverKey, rawData, userSeed) ?? undefined;
   }
+  
+  // Select headline and guidance variants
+  const headline = selectVariant(template.headline, userSeed);
+  const guidance = selectVariant(template.guidance, userSeed);
   
   // Save to history (fire-and-forget)
   saveTodayScore('sleep', score, bucket, 'active').catch(() => {});
@@ -795,10 +1618,11 @@ export async function getSleepInterpretation(
     primaryDriver: finalDriver,
     secondaryDriver,
     deeperBreakdown,
-    headline: template.headline,
+    headline,
     body,
     trend,
-    guidance: template.guidance,
+    guidance,
+    trendNarrative,
   };
 }
 

@@ -1,0 +1,601 @@
+Category,Key,Field,Variant,Text
+SLEEP_TEMPLATES,poor,headline,1,Sleep needs attention
+SLEEP_TEMPLATES,poor,headline,2,Your body is asking for more rest
+SLEEP_TEMPLATES,poor,headline,3,A gentler night ahead may help
+SLEEP_TEMPLATES,poor,headline,4,Your sleep could use some extra care
+SLEEP_TEMPLATES,poor,headline,5,Time to nurture your rest
+SLEEP_TEMPLATES,poor,headline,6,Your body deserves more restorative sleep
+SLEEP_TEMPLATES,poor,headline,7,Sleep is ready for some attention
+SLEEP_TEMPLATES,poor,headline,8,A restorative night is within reach
+SLEEP_TEMPLATES,poor,headline,9,Your rest needs a little support
+SLEEP_TEMPLATES,poor,headline,10,Tomorrow can be a fresh start for sleep
+SLEEP_TEMPLATES,poor,guidance,1,"Tonight, give yourself the gift of early rest. You deserve it."
+SLEEP_TEMPLATES,poor,guidance,2,Be kind to yourself — an earlier bedtime tonight may help you feel more like yourself.
+SLEEP_TEMPLATES,poor,guidance,3,Your body is doing its best. A little extra rest tonight can support it.
+SLEEP_TEMPLATES,poor,guidance,4,Consider this a gentle nudge to prioritize rest. You deserve to feel restored.
+SLEEP_TEMPLATES,poor,guidance,5,Small steps matter — even getting to bed a bit earlier tonight can help.
+SLEEP_TEMPLATES,poor,guidance,6,Listen to what your body is telling you. It may be asking for more rest.
+SLEEP_TEMPLATES,poor,guidance,7,Tonight is a good opportunity to give yourself the care you need.
+SLEEP_TEMPLATES,poor,guidance,8,Rest is a form of self-care. Let tonight be about restoration.
+SLEEP_TEMPLATES,poor,guidance,9,Your body works hard for you — giving it extra sleep is a gift.
+SLEEP_TEMPLATES,poor,guidance,10,Be patient with yourself. Better sleep is something you can build toward.
+SLEEP_TEMPLATES,fair,headline,1,Room for improvement
+SLEEP_TEMPLATES,fair,headline,2,Your sleep is finding its rhythm
+SLEEP_TEMPLATES,fair,headline,3,A decent night with room to grow
+SLEEP_TEMPLATES,fair,headline,4,Your rest is on the right track
+SLEEP_TEMPLATES,fair,headline,5,Sleep is moving in a good direction
+SLEEP_TEMPLATES,fair,headline,6,Your body got some rest last night
+SLEEP_TEMPLATES,fair,headline,7,A foundation to build on
+SLEEP_TEMPLATES,fair,headline,8,Your sleep is making progress
+SLEEP_TEMPLATES,fair,headline,9,Rest that's getting better
+SLEEP_TEMPLATES,fair,headline,10,Your sleep routine is developing
+SLEEP_TEMPLATES,fair,guidance,1,"Small tweaks can make a big difference. You're on the right track."
+SLEEP_TEMPLATES,fair,guidance,2,You're building toward better sleep. Keep noticing what helps.
+SLEEP_TEMPLATES,fair,guidance,3,"Every night is a chance to learn what works for your body. You're getting there."
+SLEEP_TEMPLATES,fair,guidance,4,Trust the process — small improvements add up over time.
+SLEEP_TEMPLATES,fair,guidance,5,Your efforts are paying off. A few more adjustments may help you feel even better.
+SLEEP_TEMPLATES,fair,guidance,6,"Progress isn't always linear, but you're moving in the right direction."
+SLEEP_TEMPLATES,fair,guidance,7,Keep paying attention to what supports your rest. You're doing well.
+SLEEP_TEMPLATES,fair,guidance,8,Your sleep is responding to your care. Stay curious about what helps.
+SLEEP_TEMPLATES,fair,guidance,9,You're learning your body's sleep needs. That awareness matters.
+SLEEP_TEMPLATES,fair,guidance,10,Good things are building. Keep supporting your rest in small ways.
+SLEEP_TEMPLATES,good,headline,1,Solid sleep
+SLEEP_TEMPLATES,good,headline,2,A restful night
+SLEEP_TEMPLATES,good,headline,3,Your body rested well
+SLEEP_TEMPLATES,good,headline,4,Sleep that served you
+SLEEP_TEMPLATES,good,headline,5,A night of good recovery
+SLEEP_TEMPLATES,good,headline,6,Restorative rest
+SLEEP_TEMPLATES,good,headline,7,Your sleep came through
+SLEEP_TEMPLATES,good,headline,8,A supportive night of sleep
+SLEEP_TEMPLATES,good,headline,9,Rest that did its job
+SLEEP_TEMPLATES,good,headline,10,Your body got what it needed
+SLEEP_TEMPLATES,good,guidance,1,Your sleep routine is mostly working — a few small adjustments could help you feel more refreshed.
+SLEEP_TEMPLATES,good,guidance,2,"You're doing something right. Keep listening to what your body responds to."
+SLEEP_TEMPLATES,good,guidance,3,Your sleep is supporting you well. Enjoy how that feels.
+SLEEP_TEMPLATES,good,guidance,4,"Whatever you're doing is working. Trust your instincts and keep it up."
+SLEEP_TEMPLATES,good,guidance,5,Your body is responding well to your sleep habits. Stay the course.
+SLEEP_TEMPLATES,good,guidance,6,"Good sleep is a gift you're giving yourself. Well done."
+SLEEP_TEMPLATES,good,guidance,7,Your rest is paying off. Keep honoring what works for you.
+SLEEP_TEMPLATES,good,guidance,8,"You've found a rhythm that supports you. That's worth celebrating."
+SLEEP_TEMPLATES,good,guidance,9,"Your sleep routine is serving you well. Small refinements can make it even better."
+SLEEP_TEMPLATES,good,guidance,10,Keep doing what you're doing — it's clearly working.
+SLEEP_TEMPLATES,excellent,headline,1,Excellent sleep
+SLEEP_TEMPLATES,excellent,headline,2,A truly restorative night
+SLEEP_TEMPLATES,excellent,headline,3,Your body recovered beautifully
+SLEEP_TEMPLATES,excellent,headline,4,Sleep at its best
+SLEEP_TEMPLATES,excellent,headline,5,A wonderful night of rest
+SLEEP_TEMPLATES,excellent,headline,6,Deep restoration achieved
+SLEEP_TEMPLATES,excellent,headline,7,Your sleep was exceptional
+SLEEP_TEMPLATES,excellent,headline,8,A night of quality recovery
+SLEEP_TEMPLATES,excellent,headline,9,Rest that truly refreshed
+SLEEP_TEMPLATES,excellent,headline,10,Your body is grateful for last night
+SLEEP_TEMPLATES,excellent,guidance,1,Beautifully done. Your body recovered wonderfully.
+SLEEP_TEMPLATES,excellent,guidance,2,You gave your body exactly what it needed. Enjoy this feeling.
+SLEEP_TEMPLATES,excellent,guidance,3,This is what great sleep looks like. You've earned it.
+SLEEP_TEMPLATES,excellent,guidance,4,"Your dedication to rest is paying off. Well done."
+SLEEP_TEMPLATES,excellent,guidance,5,Savor this — your body is thriving.
+SLEEP_TEMPLATES,excellent,guidance,6,You're giving yourself the foundation for a great day.
+SLEEP_TEMPLATES,excellent,guidance,7,"Everything aligned for wonderful rest. Celebrate that."
+SLEEP_TEMPLATES,excellent,guidance,8,Your sleep is a reflection of how well you care for yourself.
+SLEEP_TEMPLATES,excellent,guidance,9,This is the kind of night that sets you up for success.
+SLEEP_TEMPLATES,excellent,guidance,10,You should feel proud — this is excellent self-care in action.
+SLEEP_DRIVER_TEXT,duration,negative,1,You slept less than your body needed.
+SLEEP_DRIVER_TEXT,duration,negative,2,Your body could have used a bit more sleep time.
+SLEEP_DRIVER_TEXT,duration,negative,3,A little more sleep may have helped you feel more restored.
+SLEEP_DRIVER_TEXT,duration,negative,4,Your sleep was shorter than what tends to support you best.
+SLEEP_DRIVER_TEXT,duration,negative,5,Your body was asking for more rest than it received.
+SLEEP_DRIVER_TEXT,duration,negative,6,The night was a bit shorter than ideal for full recovery.
+SLEEP_DRIVER_TEXT,duration,negative,7,More time asleep would have given your body extra support.
+SLEEP_DRIVER_TEXT,duration,negative,8,Your sleep duration fell a little short of what you needed.
+SLEEP_DRIVER_TEXT,duration,negative,9,Your body may benefit from a bit more sleep when possible.
+SLEEP_DRIVER_TEXT,duration,negative,10,A longer sleep window could help you feel more refreshed.
+SLEEP_DRIVER_TEXT,duration,positive,1,Your sleep duration was strong.
+SLEEP_DRIVER_TEXT,duration,positive,2,You gave your body the sleep time it needed.
+SLEEP_DRIVER_TEXT,duration,positive,3,Your time asleep supported your recovery well.
+SLEEP_DRIVER_TEXT,duration,positive,4,You got a healthy amount of sleep.
+SLEEP_DRIVER_TEXT,duration,positive,5,Your sleep duration was just what your body needed.
+SLEEP_DRIVER_TEXT,duration,positive,6,You slept for a restorative amount of time.
+SLEEP_DRIVER_TEXT,duration,positive,7,Your body got plenty of time to rest and recover.
+SLEEP_DRIVER_TEXT,duration,positive,8,The length of your sleep was excellent.
+SLEEP_DRIVER_TEXT,duration,positive,9,You prioritized enough time for quality rest.
+SLEEP_DRIVER_TEXT,duration,positive,10,Your sleep duration set you up for a good day.
+SLEEP_DRIVER_TEXT,efficiency,negative,1,You spent more time awake in bed than usual.
+SLEEP_DRIVER_TEXT,efficiency,negative,2,Your body had a harder time settling into sleep.
+SLEEP_DRIVER_TEXT,efficiency,negative,3,Some of your time in bed was spent awake.
+SLEEP_DRIVER_TEXT,efficiency,negative,4,Your sleep was interrupted more than usual.
+SLEEP_DRIVER_TEXT,efficiency,negative,5,Getting to sleep or staying asleep was a bit harder last night.
+SLEEP_DRIVER_TEXT,efficiency,negative,6,Your sleep efficiency was lower than your usual.
+SLEEP_DRIVER_TEXT,efficiency,negative,7,You experienced more wakefulness during the night.
+SLEEP_DRIVER_TEXT,efficiency,negative,8,Your body took longer to fully settle into rest.
+SLEEP_DRIVER_TEXT,efficiency,negative,9,Some restlessness affected your sleep efficiency.
+SLEEP_DRIVER_TEXT,efficiency,negative,10,Your time in bed wasn't fully used for sleep.
+SLEEP_DRIVER_TEXT,efficiency,positive,1,Your sleep efficiency was excellent.
+SLEEP_DRIVER_TEXT,efficiency,positive,2,Your body fell asleep and stayed asleep beautifully.
+SLEEP_DRIVER_TEXT,efficiency,positive,3,You made great use of your time in bed.
+SLEEP_DRIVER_TEXT,efficiency,positive,4,Your sleep was uninterrupted and efficient.
+SLEEP_DRIVER_TEXT,efficiency,positive,5,You slept through the night with ease.
+SLEEP_DRIVER_TEXT,efficiency,positive,6,Your body settled into sleep quickly and stayed there.
+SLEEP_DRIVER_TEXT,efficiency,positive,7,Your sleep efficiency was right where it should be.
+SLEEP_DRIVER_TEXT,efficiency,positive,8,You spent your time in bed actually sleeping — well done.
+SLEEP_DRIVER_TEXT,efficiency,positive,9,Your sleep was smooth and uninterrupted.
+SLEEP_DRIVER_TEXT,efficiency,positive,10,Getting to sleep and staying asleep came naturally.
+SLEEP_DRIVER_TEXT,restfulness,negative,1,Your sleep was more fragmented than usual.
+SLEEP_DRIVER_TEXT,restfulness,negative,2,Your rest was interrupted more than typical.
+SLEEP_DRIVER_TEXT,restfulness,negative,3,Brief awakenings may have affected how rested you feel.
+SLEEP_DRIVER_TEXT,restfulness,negative,4,Your sleep was a bit more broken up than usual.
+SLEEP_DRIVER_TEXT,restfulness,negative,5,You experienced more sleep disruptions last night.
+SLEEP_DRIVER_TEXT,restfulness,negative,6,Your sleep cycles were interrupted more than ideal.
+SLEEP_DRIVER_TEXT,restfulness,negative,7,Some fragmentation affected the quality of your rest.
+SLEEP_DRIVER_TEXT,restfulness,negative,8,Your sleep wasn't as continuous as it could be.
+SLEEP_DRIVER_TEXT,restfulness,negative,9,Waking moments during the night may have reduced restoration.
+SLEEP_DRIVER_TEXT,restfulness,negative,10,Your body had trouble maintaining unbroken sleep.
+SLEEP_DRIVER_TEXT,restfulness,positive,1,Your sleep was very restful.
+SLEEP_DRIVER_TEXT,restfulness,positive,2,You enjoyed uninterrupted rest throughout the night.
+SLEEP_DRIVER_TEXT,restfulness,positive,3,Your sleep was beautifully continuous.
+SLEEP_DRIVER_TEXT,restfulness,positive,4,You slept peacefully without disruption.
+SLEEP_DRIVER_TEXT,restfulness,positive,5,Your rest was smooth and undisturbed.
+SLEEP_DRIVER_TEXT,restfulness,positive,6,Your sleep cycles flowed naturally.
+SLEEP_DRIVER_TEXT,restfulness,positive,7,You experienced deep and unbroken rest.
+SLEEP_DRIVER_TEXT,restfulness,positive,8,Your body maintained peaceful sleep throughout.
+SLEEP_DRIVER_TEXT,restfulness,positive,9,Restfulness was a strength of your night.
+SLEEP_DRIVER_TEXT,restfulness,positive,10,You slept without interruption — a real gift.
+SLEEP_DRIVER_TEXT,stageBalance,negative,1,Your sleep stages were less balanced.
+SLEEP_DRIVER_TEXT,stageBalance,negative,2,Your mix of sleep stages was a bit off.
+SLEEP_DRIVER_TEXT,stageBalance,negative,3,Deep and REM sleep weren't quite in balance.
+SLEEP_DRIVER_TEXT,stageBalance,negative,4,Your sleep architecture was less optimal than usual.
+SLEEP_DRIVER_TEXT,stageBalance,negative,5,The balance between sleep stages wasn't ideal.
+SLEEP_DRIVER_TEXT,stageBalance,negative,6,Your body didn't cycle through stages as evenly.
+SLEEP_DRIVER_TEXT,stageBalance,negative,7,Some sleep stages were underrepresented.
+SLEEP_DRIVER_TEXT,stageBalance,negative,8,Your sleep stage distribution was less balanced.
+SLEEP_DRIVER_TEXT,stageBalance,negative,9,The variety of sleep stages was limited.
+SLEEP_DRIVER_TEXT,stageBalance,negative,10,Your sleep stages could have been more evenly distributed.
+SLEEP_DRIVER_TEXT,stageBalance,positive,1,Your sleep stages were well-balanced.
+SLEEP_DRIVER_TEXT,stageBalance,positive,2,You cycled through sleep stages beautifully.
+SLEEP_DRIVER_TEXT,stageBalance,positive,3,Your deep and REM sleep were nicely balanced.
+SLEEP_DRIVER_TEXT,stageBalance,positive,4,Your sleep architecture was healthy.
+SLEEP_DRIVER_TEXT,stageBalance,positive,5,You got a good mix of all sleep stages.
+SLEEP_DRIVER_TEXT,stageBalance,positive,6,Your body moved through sleep stages naturally.
+SLEEP_DRIVER_TEXT,stageBalance,positive,7,The variety of sleep stages supported full recovery.
+SLEEP_DRIVER_TEXT,stageBalance,positive,8,Your sleep stage distribution was excellent.
+SLEEP_DRIVER_TEXT,stageBalance,positive,9,All stages of sleep were well represented.
+SLEEP_DRIVER_TEXT,stageBalance,positive,10,Your sleep stages worked together for great restoration.
+SLEEP_DRIVER_TEXT,timing,negative,1,Your bedtime was later than your usual pattern.
+SLEEP_DRIVER_TEXT,timing,negative,2,Your sleep timing shifted from your usual rhythm.
+SLEEP_DRIVER_TEXT,timing,negative,3,You went to bed later than tends to work best for you.
+SLEEP_DRIVER_TEXT,timing,negative,4,Your sleep schedule was a bit off from your pattern.
+SLEEP_DRIVER_TEXT,timing,negative,5,The timing of your sleep wasn't quite aligned.
+SLEEP_DRIVER_TEXT,timing,negative,6,Your bedtime drifted from your typical routine.
+SLEEP_DRIVER_TEXT,timing,negative,7,Sleep timing was less consistent than usual.
+SLEEP_DRIVER_TEXT,timing,negative,8,Your circadian rhythm may have been slightly disrupted.
+SLEEP_DRIVER_TEXT,timing,negative,9,Going to bed later may have affected sleep quality.
+SLEEP_DRIVER_TEXT,timing,negative,10,Your sleep timing wasn't in sync with your body's preferences.
+SLEEP_DRIVER_TEXT,timing,positive,1,Your sleep timing was consistent.
+SLEEP_DRIVER_TEXT,timing,positive,2,You went to bed at a good time for your body.
+SLEEP_DRIVER_TEXT,timing,positive,3,Your sleep schedule aligned with your natural rhythm.
+SLEEP_DRIVER_TEXT,timing,positive,4,Your bedtime supported quality rest.
+SLEEP_DRIVER_TEXT,timing,positive,5,The timing of your sleep was well-aligned.
+SLEEP_DRIVER_TEXT,timing,positive,6,You honored your body's natural sleep window.
+SLEEP_DRIVER_TEXT,timing,positive,7,Your sleep timing was right on track.
+SLEEP_DRIVER_TEXT,timing,positive,8,Going to bed when you did supported good recovery.
+SLEEP_DRIVER_TEXT,timing,positive,9,Your circadian rhythm was well-supported.
+SLEEP_DRIVER_TEXT,timing,positive,10,Consistent timing helped your sleep quality.
+SLEEP_DRIVER_TEXT,restoration,negative,1,Your overnight recovery signals were weaker.
+SLEEP_DRIVER_TEXT,restoration,negative,2,Your body's recovery during sleep was less complete.
+SLEEP_DRIVER_TEXT,restoration,negative,3,Physiological restoration wasn't as strong as usual.
+SLEEP_DRIVER_TEXT,restoration,negative,4,Your nervous system didn't fully settle into rest mode.
+SLEEP_DRIVER_TEXT,restoration,negative,5,Recovery signals suggest your body was still working through something.
+SLEEP_DRIVER_TEXT,restoration,negative,6,Your overnight restoration was a bit lower than typical.
+SLEEP_DRIVER_TEXT,restoration,negative,7,Your body didn't reach its deepest state of recovery.
+SLEEP_DRIVER_TEXT,restoration,negative,8,Recovery metrics indicate room for improvement.
+SLEEP_DRIVER_TEXT,restoration,negative,9,Your sleep was less restorative than your body hoped for.
+SLEEP_DRIVER_TEXT,restoration,negative,10,Your body's repair processes were less active than usual.
+SLEEP_DRIVER_TEXT,restoration,positive,1,Your overnight recovery was strong.
+SLEEP_DRIVER_TEXT,restoration,positive,2,Your body's recovery signals were excellent.
+SLEEP_DRIVER_TEXT,restoration,positive,3,Physiological restoration was working well.
+SLEEP_DRIVER_TEXT,restoration,positive,4,Your nervous system settled into deep recovery.
+SLEEP_DRIVER_TEXT,restoration,positive,5,Your body made great use of sleep for repair.
+SLEEP_DRIVER_TEXT,restoration,positive,6,Recovery metrics show your body recharged well.
+SLEEP_DRIVER_TEXT,restoration,positive,7,Your sleep was deeply restorative.
+SLEEP_DRIVER_TEXT,restoration,positive,8,Your body's repair processes were active and effective.
+SLEEP_DRIVER_TEXT,restoration,positive,9,Overnight restoration was exactly what you needed.
+SLEEP_DRIVER_TEXT,restoration,positive,10,Your recovery during sleep was excellent.
+SLEEP_SUB_DRIVER,duration_under,copy,1,"You didn't get as much sleep as your body needed last night."
+SLEEP_SUB_DRIVER,duration_under,copy,2,Your body may have been asking for a bit more rest last night.
+SLEEP_SUB_DRIVER,duration_under,copy,3,Last night's sleep was shorter than what tends to help you feel your best.
+SLEEP_SUB_DRIVER,duration_under,copy,4,Your sleep time fell a little short of what supports full restoration.
+SLEEP_SUB_DRIVER,duration_under,copy,5,Your body didn't quite get the sleep window it was hoping for.
+SLEEP_SUB_DRIVER,duration_under,copy,6,The amount of sleep you got was less than your body typically needs.
+SLEEP_SUB_DRIVER,duration_under,copy,7,You had less time for sleep than would support your best recovery.
+SLEEP_SUB_DRIVER,duration_under,copy,8,Your sleep duration was shorter than what usually helps you feel refreshed.
+SLEEP_SUB_DRIVER,duration_under,copy,9,Your body could have benefited from more time asleep.
+SLEEP_SUB_DRIVER,duration_under,copy,10,Last night's rest was a bit shorter than ideal for full recovery.
+SLEEP_SUB_DRIVER,duration_under,why,1,"Sleep is the brain and body's primary window for repair. When sleep time is shortened, essential processes—such as immune regulation, metabolic balance, and memory consolidation—have less opportunity to complete."
+SLEEP_SUB_DRIVER,duration_under,why,2,"During sleep, your body works to repair and restore itself. Less sleep means less time for these important processes."
+SLEEP_SUB_DRIVER,duration_under,why,3,"Sleep is when your body does its most important restoration work. Shorter nights give it less time to complete that work."
+SLEEP_SUB_DRIVER,duration_under,why,4,"Your body relies on sleep to heal, consolidate memories, and regulate hormones. Less time asleep means less opportunity for all of this."
+SLEEP_SUB_DRIVER,duration_under,why,5,"Sleep duration matters because your body needs time to cycle through all the stages of restorative sleep."
+SLEEP_SUB_DRIVER,duration_under,why,6,"When sleep is cut short, the body can't fully complete its nightly repair processes."
+SLEEP_SUB_DRIVER,duration_under,why,7,"Adequate sleep time gives your brain and body the opportunity to fully recover and prepare for tomorrow."
+SLEEP_SUB_DRIVER,duration_under,why,8,"Sleep is your body's time to restore. Less sleep simply means less restoration."
+SLEEP_SUB_DRIVER,duration_under,why,9,"Your body has important work to do during sleep. Shorter nights limit how much it can accomplish."
+SLEEP_SUB_DRIVER,duration_under,why,10,"The hours you sleep are hours your body uses for healing. Fewer hours means less healing time."
+SLEEP_SUB_DRIVER,duration_under,guidance,1,Gently prioritizing an earlier bedtime tonight can help your body regain the full benefits of sleep.
+SLEEP_SUB_DRIVER,duration_under,guidance,2,"When you can, giving yourself a little more time for sleep may help you feel more restored."
+SLEEP_SUB_DRIVER,duration_under,guidance,3,Being kind to yourself with an earlier bedtime tonight could support your recovery.
+SLEEP_SUB_DRIVER,duration_under,guidance,4,If possible, aim for a slightly earlier bedtime to give your body the rest it's asking for.
+SLEEP_SUB_DRIVER,duration_under,guidance,5,Consider winding down a bit earlier tonight to support better restoration.
+SLEEP_SUB_DRIVER,duration_under,guidance,6,Your body would likely appreciate a longer sleep window when you have the chance.
+SLEEP_SUB_DRIVER,duration_under,guidance,7,A gentle shift toward more sleep time can make a meaningful difference in how you feel.
+SLEEP_SUB_DRIVER,duration_under,guidance,8,Prioritizing rest tonight could help your body catch up on what it missed.
+SLEEP_SUB_DRIVER,duration_under,guidance,9,When life allows, giving yourself more time for sleep is a gift worth giving.
+SLEEP_SUB_DRIVER,duration_under,guidance,10,An earlier bedtime tonight could help restore balance to your rest.
+SLEEP_SUB_DRIVER,duration_over,copy,1,You slept longer than your body typically needs.
+SLEEP_SUB_DRIVER,duration_over,copy,2,Your sleep went a bit longer than usual last night.
+SLEEP_SUB_DRIVER,duration_over,copy,3,You spent more time asleep than your body typically requires.
+SLEEP_SUB_DRIVER,duration_over,copy,4,Last night's sleep extended beyond your usual duration.
+SLEEP_SUB_DRIVER,duration_over,copy,5,Your body took extra time to rest last night.
+SLEEP_SUB_DRIVER,duration_over,copy,6,You slept longer than what tends to be optimal for you.
+SLEEP_SUB_DRIVER,duration_over,copy,7,Your sleep duration was on the longer side.
+SLEEP_SUB_DRIVER,duration_over,copy,8,You gave yourself extra sleep time last night.
+SLEEP_SUB_DRIVER,duration_over,copy,9,Your body held onto sleep longer than usual.
+SLEEP_SUB_DRIVER,duration_over,copy,10,Sleep lasted longer than your typical pattern.
+SLEEP_SUB_DRIVER,duration_over,why,1,"While sleep is restorative, oversleeping can sometimes leave you feeling groggy or indicate your body is working harder to recover from accumulated strain."
+SLEEP_SUB_DRIVER,duration_over,why,2,"Extended sleep can sometimes be your body's way of catching up, or it may leave you feeling less refreshed than expected."
+SLEEP_SUB_DRIVER,duration_over,why,3,"Sleeping longer isn't always better — your body has an ideal window for restoration."
+SLEEP_SUB_DRIVER,duration_over,why,4,"Extra sleep can sometimes signal that your body is working through something, or it may disrupt your natural rhythm."
+SLEEP_SUB_DRIVER,duration_over,why,5,"While rest is valuable, too much sleep can sometimes interfere with feeling energized."
+SLEEP_SUB_DRIVER,duration_over,why,6,"Your body has a sweet spot for sleep duration. Going past it can sometimes affect how refreshed you feel."
+SLEEP_SUB_DRIVER,duration_over,why,7,"Oversleeping can occasionally make you feel groggier, even though it seems like it should help."
+SLEEP_SUB_DRIVER,duration_over,why,8,"Extended sleep may indicate your body needed extra recovery, or it might just shift your rhythm."
+SLEEP_SUB_DRIVER,duration_over,why,9,"More sleep isn't always more restorative — consistency often matters more than duration."
+SLEEP_SUB_DRIVER,duration_over,why,10,"Sleeping longer than usual can sometimes leave you feeling off, even when well-intentioned."
+SLEEP_SUB_DRIVER,duration_over,guidance,1,Maintaining a consistent wake time may help regulate your sleep cycle.
+SLEEP_SUB_DRIVER,duration_over,guidance,2,A steady wake time can help your body find its natural rhythm.
+SLEEP_SUB_DRIVER,duration_over,guidance,3,Try to keep your wake time consistent to support your body's internal clock.
+SLEEP_SUB_DRIVER,duration_over,guidance,4,Waking at the same time each day can help balance your sleep needs.
+SLEEP_SUB_DRIVER,duration_over,guidance,5,Consistency in your wake time may help you feel more refreshed.
+SLEEP_SUB_DRIVER,duration_over,guidance,6,Consider anchoring your wake time to help regulate your sleep.
+SLEEP_SUB_DRIVER,duration_over,guidance,7,A regular wake time can help your body optimize sleep duration naturally.
+SLEEP_SUB_DRIVER,duration_over,guidance,8,Keeping a consistent morning routine may help balance your rest.
+SLEEP_SUB_DRIVER,duration_over,guidance,9,Your body often benefits from predictable wake times more than extra hours.
+SLEEP_SUB_DRIVER,duration_over,guidance,10,Regularity in waking can help your body calibrate how much sleep it needs.
+SLEEP_SUB_DRIVER,efficiency,copy,1,"Your sleep was less efficient than usual, with more time spent awake during the night."
+SLEEP_SUB_DRIVER,efficiency,copy,2,You spent more of your time in bed awake than is typical for you.
+SLEEP_SUB_DRIVER,efficiency,copy,3,Getting to sleep or staying asleep was more challenging last night.
+SLEEP_SUB_DRIVER,efficiency,copy,4,Your body had a harder time converting time in bed to actual sleep.
+SLEEP_SUB_DRIVER,efficiency,copy,5,Some of your night was spent awake when you might have preferred to be sleeping.
+SLEEP_SUB_DRIVER,efficiency,copy,6,Sleep didn't come as easily or stay as consistently as usual.
+SLEEP_SUB_DRIVER,efficiency,copy,7,You experienced more wakefulness during your time in bed.
+SLEEP_SUB_DRIVER,efficiency,copy,8,Your sleep efficiency was lower than what supports your best rest.
+SLEEP_SUB_DRIVER,efficiency,copy,9,Falling asleep or staying asleep took more effort than usual.
+SLEEP_SUB_DRIVER,efficiency,copy,10,Time in bed wasn't as fully used for sleep as it could be.
+SLEEP_SUB_DRIVER,efficiency,why,1,"Difficulty falling or staying asleep can make it harder for the brain to sustain deeper, more restorative sleep stages, even when time in bed is sufficient."
+SLEEP_SUB_DRIVER,efficiency,why,2,"When sleep is interrupted or delayed, the body has less opportunity to complete its restorative cycles."
+SLEEP_SUB_DRIVER,efficiency,why,3,"Sleep efficiency matters because time spent awake in bed isn't doing the restorative work your body needs."
+SLEEP_SUB_DRIVER,efficiency,why,4,"Wakefulness during the night can fragment sleep cycles and reduce overall restoration."
+SLEEP_SUB_DRIVER,efficiency,why,5,"The brain needs sustained sleep to reach the deeper stages that support recovery."
+SLEEP_SUB_DRIVER,efficiency,why,6,"Interrupted sleep means your body has to restart its rest cycles more often."
+SLEEP_SUB_DRIVER,efficiency,why,7,"Efficient sleep means your time in bed is well-spent — interruptions reduce that benefit."
+SLEEP_SUB_DRIVER,efficiency,why,8,"When you're awake during the night, your body isn't in the recovery mode it needs."
+SLEEP_SUB_DRIVER,efficiency,why,9,"Sleep quality depends not just on hours in bed, but on how much of that time is actually spent sleeping."
+SLEEP_SUB_DRIVER,efficiency,why,10,"Wakeful periods during the night can prevent you from reaching the most restorative parts of sleep."
+SLEEP_SUB_DRIVER,efficiency,guidance,1,"A calm, consistent wind-down routine may help your nervous system ease more smoothly into sleep."
+SLEEP_SUB_DRIVER,efficiency,guidance,2,Creating a relaxing pre-sleep routine can help your body transition more easily into rest.
+SLEEP_SUB_DRIVER,efficiency,guidance,3,Winding down gently before bed may support better sleep efficiency.
+SLEEP_SUB_DRIVER,efficiency,guidance,4,A peaceful bedtime routine can signal to your body that it's time to rest.
+SLEEP_SUB_DRIVER,efficiency,guidance,5,Consider what helps you feel calm before bed — your body responds to those cues.
+SLEEP_SUB_DRIVER,efficiency,guidance,6,Reducing stimulation in the hour before bed may help you fall asleep more easily.
+SLEEP_SUB_DRIVER,efficiency,guidance,7,Consistent pre-sleep habits can train your body to settle into sleep more smoothly.
+SLEEP_SUB_DRIVER,efficiency,guidance,8,A gentle wind-down routine is a gift you can give yourself each night.
+SLEEP_SUB_DRIVER,efficiency,guidance,9,What you do in the hour before bed matters — make it calm and consistent.
+SLEEP_SUB_DRIVER,efficiency,guidance,10,Your nervous system appreciates predictability. A steady routine can help it relax.
+SLEEP_SUB_DRIVER,restfulness,copy,1,"Your sleep was more fragmented than usual, which may have reduced how restorative it felt."
+SLEEP_SUB_DRIVER,restfulness,copy,2,You experienced more brief awakenings than is typical for you.
+SLEEP_SUB_DRIVER,restfulness,copy,3,Your sleep was interrupted several times during the night.
+SLEEP_SUB_DRIVER,restfulness,copy,4,Fragmentation may have affected how refreshed you feel this morning.
+SLEEP_SUB_DRIVER,restfulness,copy,5,Your rest was broken up more than usual last night.
+SLEEP_SUB_DRIVER,restfulness,copy,6,You woke up more often during the night than is ideal.
+SLEEP_SUB_DRIVER,restfulness,copy,7,Sleep continuity was disrupted more than your body prefers.
+SLEEP_SUB_DRIVER,restfulness,copy,8,Brief awakenings punctuated your sleep more than usual.
+SLEEP_SUB_DRIVER,restfulness,copy,9,Your sleep wasn't as continuous as it could have been.
+SLEEP_SUB_DRIVER,restfulness,copy,10,Fragmented sleep may have limited how restorative the night felt.
+SLEEP_SUB_DRIVER,restfulness,why,1,Brief awakenings interrupt sleep cycles and can limit the brain's ability to fully benefit from deep and REM sleep.
+SLEEP_SUB_DRIVER,restfulness,why,2,"When sleep is fragmented, the brain can't complete its full restorative cycles."
+SLEEP_SUB_DRIVER,restfulness,why,3,Continuous sleep allows your body to cycle through all stages of rest properly.
+SLEEP_SUB_DRIVER,restfulness,why,4,"Awakenings, even brief ones, can reset sleep cycles and reduce restoration."
+SLEEP_SUB_DRIVER,restfulness,why,5,The brain needs uninterrupted time to reach and sustain deep sleep.
+SLEEP_SUB_DRIVER,restfulness,why,6,"Fragmented sleep means less time in the most restorative phases of rest."
+SLEEP_SUB_DRIVER,restfulness,why,7,"Quality sleep requires continuity — interruptions reduce its benefits."
+SLEEP_SUB_DRIVER,restfulness,why,8,"When you wake frequently, your body has to restart its recovery process each time."
+SLEEP_SUB_DRIVER,restfulness,why,9,"Smooth, unbroken sleep supports your brain's ability to consolidate memories and repair."
+SLEEP_SUB_DRIVER,restfulness,why,10,Each awakening pulls you out of the deeper sleep your body needs.
+SLEEP_SUB_DRIVER,restfulness,guidance,1,"Small adjustments to your sleep environment—such as reducing light, noise, or temperature—can support more continuous rest."
+SLEEP_SUB_DRIVER,restfulness,guidance,2,"Consider what might be waking you — small environmental changes can help."
+SLEEP_SUB_DRIVER,restfulness,guidance,3,Creating a darker, quieter, cooler sleep space may reduce awakenings.
+SLEEP_SUB_DRIVER,restfulness,guidance,4,Your sleep environment plays a big role in how continuously you rest.
+SLEEP_SUB_DRIVER,restfulness,guidance,5,Minimizing disruptions in your bedroom can help you sleep more soundly.
+SLEEP_SUB_DRIVER,restfulness,guidance,6,A comfortable, consistent sleep environment supports uninterrupted rest.
+SLEEP_SUB_DRIVER,restfulness,guidance,7,Small changes to temperature, light, or sound can make a meaningful difference.
+SLEEP_SUB_DRIVER,restfulness,guidance,8,Pay attention to what might be fragmenting your sleep — the solution may be simple.
+SLEEP_SUB_DRIVER,restfulness,guidance,9,Optimizing your bedroom for sleep can help you stay asleep through the night.
+SLEEP_SUB_DRIVER,restfulness,guidance,10,Your body sleeps better in a calm, controlled environment.
+SLEEP_SUB_DRIVER,stageBalance,copy,1,Your balance of deep and REM sleep was lower than usual last night.
+SLEEP_SUB_DRIVER,stageBalance,copy,2,The mix of sleep stages wasn't quite optimal last night.
+SLEEP_SUB_DRIVER,stageBalance,copy,3,Deep and REM sleep weren't as present as your body typically needs.
+SLEEP_SUB_DRIVER,stageBalance,copy,4,Your sleep architecture was less balanced than usual.
+SLEEP_SUB_DRIVER,stageBalance,copy,5,Some important sleep stages were underrepresented.
+SLEEP_SUB_DRIVER,stageBalance,copy,6,Your sleep didn't cycle through stages as evenly as usual.
+SLEEP_SUB_DRIVER,stageBalance,copy,7,The distribution of sleep stages wasn't ideal for full restoration.
+SLEEP_SUB_DRIVER,stageBalance,copy,8,You got less deep or REM sleep than typically supports you best.
+SLEEP_SUB_DRIVER,stageBalance,copy,9,Your sleep stages weren't as well-balanced as they could be.
+SLEEP_SUB_DRIVER,stageBalance,copy,10,The variety of sleep stages was more limited than usual.
+SLEEP_SUB_DRIVER,stageBalance,why,1,"Deep sleep supports physical repair, while REM sleep plays an important role in emotional and cognitive recovery. When either is reduced, overall restoration can be affected."
+SLEEP_SUB_DRIVER,stageBalance,why,2,"Each sleep stage serves a different purpose — your body needs a good balance of all of them."
+SLEEP_SUB_DRIVER,stageBalance,why,3,"Deep sleep repairs the body, while REM sleep supports the mind. Both matter."
+SLEEP_SUB_DRIVER,stageBalance,why,4,"When sleep stages are out of balance, you may not feel fully restored even after enough hours."
+SLEEP_SUB_DRIVER,stageBalance,why,5,"Your brain and body depend on cycling through different stages for complete recovery."
+SLEEP_SUB_DRIVER,stageBalance,why,6,"Sleep architecture matters because each stage does different restorative work."
+SLEEP_SUB_DRIVER,stageBalance,why,7,"Balanced sleep stages mean balanced recovery — physically and mentally."
+SLEEP_SUB_DRIVER,stageBalance,why,8,"Less deep or REM sleep can leave you feeling less than fully refreshed."
+SLEEP_SUB_DRIVER,stageBalance,why,9,"The quality of sleep depends on getting enough of each stage, not just total time."
+SLEEP_SUB_DRIVER,stageBalance,why,10,"Your body needs to cycle through all sleep stages for optimal restoration."
+SLEEP_SUB_DRIVER,stageBalance,guidance,1,Protecting consistent sleep timing and minimizing late-evening disruptions may help these stages return naturally.
+SLEEP_SUB_DRIVER,stageBalance,guidance,2,Consistent bedtimes help your body optimize its sleep stage distribution.
+SLEEP_SUB_DRIVER,stageBalance,guidance,3,"Avoiding late-night disruptions can support better deep and REM sleep."
+SLEEP_SUB_DRIVER,stageBalance,guidance,4,Your body often balances sleep stages better when your schedule is consistent.
+SLEEP_SUB_DRIVER,stageBalance,guidance,5,Regularity and calm evenings tend to support healthier sleep architecture.
+SLEEP_SUB_DRIVER,stageBalance,guidance,6,Minimizing stimulation before bed may help your brain access deeper sleep.
+SLEEP_SUB_DRIVER,stageBalance,guidance,7,A steady routine can help restore balance to your sleep stages over time.
+SLEEP_SUB_DRIVER,stageBalance,guidance,8,Your body naturally optimizes sleep stages when you give it consistent cues.
+SLEEP_SUB_DRIVER,stageBalance,guidance,9,"Focus on sleep hygiene basics — timing, environment, wind-down — and stages often follow."
+SLEEP_SUB_DRIVER,stageBalance,guidance,10,Trust that your body will rebalance when you create the right conditions for rest.
+SLEEP_SUB_DRIVER,timing,copy,1,Your sleep timing was later or more variable than usual.
+SLEEP_SUB_DRIVER,timing,copy,2,You went to bed later than your body typically prefers.
+SLEEP_SUB_DRIVER,timing,copy,3,Your bedtime shifted from your usual pattern.
+SLEEP_SUB_DRIVER,timing,copy,4,The timing of your sleep was different from what works best for you.
+SLEEP_SUB_DRIVER,timing,copy,5,Your sleep schedule was less consistent than usual.
+SLEEP_SUB_DRIVER,timing,copy,6,Going to bed later may have affected your sleep quality.
+SLEEP_SUB_DRIVER,timing,copy,7,Your sleep timing drifted from your typical rhythm.
+SLEEP_SUB_DRIVER,timing,copy,8,Bedtime was later than optimal for your body's natural clock.
+SLEEP_SUB_DRIVER,timing,copy,9,Your circadian rhythm may have been slightly disrupted by timing.
+SLEEP_SUB_DRIVER,timing,copy,10,The shift in your bedtime may have affected how restorative sleep was.
+SLEEP_SUB_DRIVER,timing,why,1,"The brain's circadian rhythm benefits from regular timing. Shifts in bedtime can subtly reduce sleep quality, even if total sleep time feels adequate."
+SLEEP_SUB_DRIVER,timing,why,2,"Your body has an internal clock that works best with consistency."
+SLEEP_SUB_DRIVER,timing,why,3,"Circadian rhythms thrive on regularity — changes in timing can affect sleep quality."
+SLEEP_SUB_DRIVER,timing,why,4,"When you go to bed matters almost as much as how long you sleep."
+SLEEP_SUB_DRIVER,timing,why,5,"Your body prepares for sleep based on your usual schedule. Changes can throw it off."
+SLEEP_SUB_DRIVER,timing,why,6,"Sleep quality depends partly on alignment with your internal clock."
+SLEEP_SUB_DRIVER,timing,why,7,"Late or variable bedtimes can reduce the depth and restoration of your sleep."
+SLEEP_SUB_DRIVER,timing,why,8,"Your circadian rhythm sets expectations — meeting them helps you sleep better."
+SLEEP_SUB_DRIVER,timing,why,9,"Timing affects which sleep stages you access and how restorative they are."
+SLEEP_SUB_DRIVER,timing,why,10,"Regular timing helps your body optimize sleep naturally."
+SLEEP_SUB_DRIVER,timing,guidance,1,A steady bedtime—even within a small window—can help reinforce your natural sleep rhythm.
+SLEEP_SUB_DRIVER,timing,guidance,2,Try to keep your bedtime consistent — your body will thank you.
+SLEEP_SUB_DRIVER,timing,guidance,3,Even a roughly consistent bedtime can help your body settle into better sleep.
+SLEEP_SUB_DRIVER,timing,guidance,4,Regularity in when you go to bed supports your circadian rhythm.
+SLEEP_SUB_DRIVER,timing,guidance,5,A predictable bedtime helps your body know when to prepare for sleep.
+SLEEP_SUB_DRIVER,timing,guidance,6,Aim for a consistent sleep window — even 30 minutes of variability is better than hours.
+SLEEP_SUB_DRIVER,timing,guidance,7,Your body responds well to routine. Consistent timing is a simple but powerful tool.
+SLEEP_SUB_DRIVER,timing,guidance,8,Going to bed around the same time each night can improve sleep quality over time.
+SLEEP_SUB_DRIVER,timing,guidance,9,Honor your body's natural rhythm by keeping bedtime predictable.
+SLEEP_SUB_DRIVER,timing,guidance,10,Small improvements in timing consistency can lead to meaningful improvements in rest.
+SLEEP_SUB_DRIVER,restoration,copy,1,Your overnight recovery signals were slightly weaker than usual.
+SLEEP_SUB_DRIVER,restoration,copy,2,Your body's physiological recovery was less complete than typical.
+SLEEP_SUB_DRIVER,restoration,copy,3,Recovery metrics suggest your body didn't fully shift into rest mode.
+SLEEP_SUB_DRIVER,restoration,copy,4,Your nervous system didn't settle as deeply into recovery as usual.
+SLEEP_SUB_DRIVER,restoration,copy,5,Overnight restoration was lower than what supports your best day.
+SLEEP_SUB_DRIVER,restoration,copy,6,Your body's repair processes were less active than they could be.
+SLEEP_SUB_DRIVER,restoration,copy,7,Recovery signals indicate your body was still working through something.
+SLEEP_SUB_DRIVER,restoration,copy,8,Your sleep was less restorative physiologically than usual.
+SLEEP_SUB_DRIVER,restoration,copy,9,The depth of your overnight recovery was less than optimal.
+SLEEP_SUB_DRIVER,restoration,copy,10,Your body's restoration during sleep was somewhat reduced.
+SLEEP_SUB_DRIVER,restoration,why,1,"Heart rate and heart-rate variability during sleep reflect how fully the nervous system settles into recovery. When this process is delayed, the body may not fully recharge overnight."
+SLEEP_SUB_DRIVER,restoration,why,2,"Recovery during sleep depends on your nervous system shifting into rest mode."
+SLEEP_SUB_DRIVER,restoration,why,3,"HRV and heart rate during sleep show how deeply your body is recovering."
+SLEEP_SUB_DRIVER,restoration,why,4,"When your body doesn't fully relax during sleep, restoration is incomplete."
+SLEEP_SUB_DRIVER,restoration,why,5,"Physiological recovery requires your nervous system to deeply relax."
+SLEEP_SUB_DRIVER,restoration,why,6,"Sleep quality isn't just about time — it's about how fully your body recovers."
+SLEEP_SUB_DRIVER,restoration,why,7,"Recovery metrics like HRV reflect how much your body is healing during sleep."
+SLEEP_SUB_DRIVER,restoration,why,8,"Your body needs to shift into parasympathetic mode to fully restore."
+SLEEP_SUB_DRIVER,restoration,why,9,"Heart rate variability increases when your body is truly at rest."
+SLEEP_SUB_DRIVER,restoration,why,10,"When restoration is limited, you may not feel as refreshed even after good sleep duration."
+SLEEP_SUB_DRIVER,restoration,guidance,1,Allowing yourself more time to unwind in the evening and easing late stimulation may help support deeper recovery.
+SLEEP_SUB_DRIVER,restoration,guidance,2,Winding down earlier and reducing stimulation before bed can support better recovery.
+SLEEP_SUB_DRIVER,restoration,guidance,3,A calm evening routine may help your nervous system settle more fully into rest.
+SLEEP_SUB_DRIVER,restoration,guidance,4,Reducing stress and stimulation before bed can improve overnight restoration.
+SLEEP_SUB_DRIVER,restoration,guidance,5,Your body recovers better when you give it time to transition into rest mode.
+SLEEP_SUB_DRIVER,restoration,guidance,6,Consider what might be keeping your body in alert mode — and ease those factors.
+SLEEP_SUB_DRIVER,restoration,guidance,7,A gentler evening can lead to deeper physiological recovery.
+SLEEP_SUB_DRIVER,restoration,guidance,8,Reducing late-day strain — physical or mental — can support overnight restoration.
+SLEEP_SUB_DRIVER,restoration,guidance,9,Your body appreciates a gradual transition into rest. Start winding down earlier.
+SLEEP_SUB_DRIVER,restoration,guidance,10,Supporting your nervous system in the evening helps it recover more fully at night.
+SLEEP_DEEPER,duration,metric,1,"You slept {sleepHours}h {sleepMins}m — about {diffStr} {direction} than the recommended 7h 45m."
+SLEEP_DEEPER,duration,metric,2,"Your sleep totaled {sleepHours}h {sleepMins}m, which is {diffStr} {direction} than the ideal 7h 45m."
+SLEEP_DEEPER,duration,metric,3,"Last night you got {sleepHours}h {sleepMins}m of sleep — about {diffStr} {direction} than the target of 7h 45m."
+SLEEP_DEEPER,duration,metric,4,"You logged {sleepHours}h {sleepMins}m of sleep, roughly {diffStr} {direction} than the recommended duration."
+SLEEP_DEEPER,duration,metric,5,"Your sleep came in at {sleepHours}h {sleepMins}m — {diffStr} {direction} than the 7h 45m guideline."
+SLEEP_DEEPER,duration,metric,6,"Last night's sleep was {sleepHours}h {sleepMins}m, about {diffStr} {direction} than optimal."
+SLEEP_DEEPER,duration,metric,7,"You slept for {sleepHours}h {sleepMins}m — that's {diffStr} {direction} than what typically supports full recovery."
+SLEEP_DEEPER,duration,metric,8,"Your total sleep time was {sleepHours}h {sleepMins}m, {diffStr} {direction} than the recommended 7h 45m."
+SLEEP_DEEPER,duration,metric,9,"You got {sleepHours}h {sleepMins}m of sleep — approximately {diffStr} {direction} than ideal."
+SLEEP_DEEPER,duration,metric,10,"Last night you slept {sleepHours}h {sleepMins}m, which is {diffStr} {direction} than the target."
+SLEEP_DEEPER,efficiency,metric,1,"Your sleep efficiency was {efficiencyPercent}% — meaning about {awakePercent}% of your time in bed was spent awake."
+SLEEP_DEEPER,efficiency,metric,2,"About {efficiencyPercent}% of your time in bed was spent sleeping, with {awakePercent}% spent awake."
+SLEEP_DEEPER,efficiency,metric,3,"Your sleep efficiency came in at {efficiencyPercent}%, which means roughly {awakePercent}% was wakeful time."
+SLEEP_DEEPER,efficiency,metric,4,"You achieved {efficiencyPercent}% sleep efficiency — {awakePercent}% of your night was spent awake."
+SLEEP_DEEPER,efficiency,metric,5,"Sleep efficiency was {efficiencyPercent}%, meaning you were awake for about {awakePercent}% of your time in bed."
+SLEEP_DEEPER,efficiency,metric,6,"Your efficiency was {efficiencyPercent}% — so approximately {awakePercent}% of your night wasn't spent sleeping."
+SLEEP_DEEPER,efficiency,metric,7,"About {efficiencyPercent}% of your time in bed translated to actual sleep. The remaining {awakePercent}% was spent awake."
+SLEEP_DEEPER,efficiency,metric,8,"Your sleep efficiency measured {efficiencyPercent}%, with {awakePercent}% of your night spent awake."
+SLEEP_DEEPER,efficiency,metric,9,"You spent {efficiencyPercent}% of your time in bed actually sleeping — {awakePercent}% was wakeful."
+SLEEP_DEEPER,efficiency,metric,10,"Sleep efficiency reached {efficiencyPercent}%, leaving {awakePercent}% of your night as awake time."
+SLEEP_DEEPER,restfulness,metric,1,"You had {awakenings} awakenings during the night — more fragmentation than typical for restorative sleep."
+SLEEP_DEEPER,restfulness,metric,2,"There were {awakenings} brief awakenings during the night, which may have affected how rested you feel."
+SLEEP_DEEPER,restfulness,metric,3,"Your sleep included {awakenings} awakenings — a bit more fragmentation than ideal."
+SLEEP_DEEPER,restfulness,metric,4,"You woke {awakenings} times during the night — more interruptions than support the best rest."
+SLEEP_DEEPER,restfulness,metric,5,"{awakenings} awakenings punctuated your sleep, reducing its overall continuity."
+SLEEP_DEEPER,restfulness,metric,6,"Your night included {awakenings} awakenings — more than typical for truly restorative sleep."
+SLEEP_DEEPER,restfulness,metric,7,"You experienced {awakenings} brief awakenings, which can fragment sleep cycles."
+SLEEP_DEEPER,restfulness,metric,8,"There were {awakenings} wake moments during your sleep — more interruption than ideal."
+SLEEP_DEEPER,restfulness,metric,9,"Your sleep was broken by {awakenings} awakenings throughout the night."
+SLEEP_DEEPER,restfulness,metric,10,"{awakenings} awakenings during the night may have limited how continuous your rest felt."
+SLEEP_DEEPER,stageBalance_deep_below,metric,1,"Deep sleep was {deep}% of your night — below the typical 13-23% range for restorative sleep."
+SLEEP_DEEPER,stageBalance_deep_below,metric,2,"Your deep sleep came in at {deep}%, which is below the usual 13-23% range."
+SLEEP_DEEPER,stageBalance_deep_below,metric,3,"Deep sleep made up {deep}% of your night — a bit lower than the typical 13-23%."
+SLEEP_DEEPER,stageBalance_deep_below,metric,4,"You got {deep}% deep sleep — below the 13-23% range that supports physical recovery."
+SLEEP_DEEPER,stageBalance_deep_below,metric,5,"{deep}% of your night was deep sleep, falling short of the typical 13-23%."
+SLEEP_DEEPER,stageBalance_deep_below,metric,6,"Deep sleep accounted for {deep}% of your rest — less than the ideal 13-23%."
+SLEEP_DEEPER,stageBalance_deep_below,metric,7,"Your deep sleep was {deep}%, below the 13-23% range your body typically needs."
+SLEEP_DEEPER,stageBalance_deep_below,metric,8,"At {deep}%, deep sleep was lower than the restorative range of 13-23%."
+SLEEP_DEEPER,stageBalance_deep_below,metric,9,"Deep sleep came in at {deep}% — under the 13-23% that supports best recovery."
+SLEEP_DEEPER,stageBalance_deep_below,metric,10,"Only {deep}% of your night was deep sleep, which is below the typical range."
+SLEEP_DEEPER,stageBalance_deep_above,metric,1,"Deep sleep was {deep}% of your night — above the typical 13-23% range."
+SLEEP_DEEPER,stageBalance_deep_above,metric,2,"Your deep sleep reached {deep}%, higher than the usual 13-23% range."
+SLEEP_DEEPER,stageBalance_deep_above,metric,3,"Deep sleep made up {deep}% of your night — more than typically expected."
+SLEEP_DEEPER,stageBalance_deep_above,metric,4,"You got {deep}% deep sleep — above the typical 13-23% range."
+SLEEP_DEEPER,stageBalance_deep_above,metric,5,"{deep}% of your night was deep sleep, exceeding the usual 13-23%."
+SLEEP_DEEPER,stageBalance_deep_above,metric,6,"Deep sleep accounted for {deep}% of your rest — higher than the typical range."
+SLEEP_DEEPER,stageBalance_deep_above,metric,7,"Your deep sleep was {deep}%, above the 13-23% range."
+SLEEP_DEEPER,stageBalance_deep_above,metric,8,"At {deep}%, deep sleep exceeded the typical 13-23% range."
+SLEEP_DEEPER,stageBalance_deep_above,metric,9,"Deep sleep came in at {deep}% — above the usual 13-23%."
+SLEEP_DEEPER,stageBalance_deep_above,metric,10,"{deep}% of your night was deep sleep, which is higher than typical."
+SLEEP_DEEPER,stageBalance_deep_above,context,1,Unusually high deep sleep can sometimes indicate the body is working harder to recover.
+SLEEP_DEEPER,stageBalance_deep_above,context,2,This may suggest your body needed extra physical recovery.
+SLEEP_DEEPER,stageBalance_deep_above,context,3,Sometimes elevated deep sleep reflects your body catching up on restoration.
+SLEEP_DEEPER,stageBalance_deep_above,context,4,Extra deep sleep can be your body's way of recovering from recent demands.
+SLEEP_DEEPER,stageBalance_deep_above,context,5,High deep sleep sometimes signals increased recovery needs.
+SLEEP_DEEPER,stageBalance_deep_above,context,6,Your body may have been prioritizing physical repair.
+SLEEP_DEEPER,stageBalance_deep_above,context,7,Elevated deep sleep can reflect a greater need for physical restoration.
+SLEEP_DEEPER,stageBalance_deep_above,context,8,This level of deep sleep sometimes indicates your body is working to recover.
+SLEEP_DEEPER,stageBalance_deep_above,context,9,Extra deep sleep may be your body's response to recent physical or mental strain.
+SLEEP_DEEPER,stageBalance_deep_above,context,10,Your body appears to have prioritized deep restorative work.
+SLEEP_DEEPER,stageBalance_rem_below,metric,1,"REM sleep was {rem}% of your night — below the typical 20-25% range for cognitive restoration."
+SLEEP_DEEPER,stageBalance_rem_below,metric,2,"Your REM sleep came in at {rem}%, which is below the usual 20-25% range."
+SLEEP_DEEPER,stageBalance_rem_below,metric,3,"REM sleep made up {rem}% of your night — a bit lower than the typical 20-25%."
+SLEEP_DEEPER,stageBalance_rem_below,metric,4,"You got {rem}% REM sleep — below the 20-25% range that supports mental recovery."
+SLEEP_DEEPER,stageBalance_rem_below,metric,5,"{rem}% of your night was REM sleep, falling short of the typical 20-25%."
+SLEEP_DEEPER,stageBalance_rem_below,metric,6,"REM sleep accounted for {rem}% of your rest — less than the ideal 20-25%."
+SLEEP_DEEPER,stageBalance_rem_below,metric,7,"Your REM sleep was {rem}%, below the 20-25% range that supports cognitive restoration."
+SLEEP_DEEPER,stageBalance_rem_below,metric,8,"At {rem}%, REM sleep was lower than the restorative range of 20-25%."
+SLEEP_DEEPER,stageBalance_rem_below,metric,9,"REM sleep came in at {rem}% — under the 20-25% that supports best mental recovery."
+SLEEP_DEEPER,stageBalance_rem_below,metric,10,"Only {rem}% of your night was REM sleep, which is below the typical range."
+SLEEP_DEEPER,stageBalance_rem_above,metric,1,"REM sleep was {rem}% of your night — above the typical 20-25% range."
+SLEEP_DEEPER,stageBalance_rem_above,metric,2,"Your REM sleep reached {rem}%, higher than the usual 20-25% range."
+SLEEP_DEEPER,stageBalance_rem_above,metric,3,"REM sleep made up {rem}% of your night — more than typically expected."
+SLEEP_DEEPER,stageBalance_rem_above,metric,4,"You got {rem}% REM sleep — above the typical 20-25% range."
+SLEEP_DEEPER,stageBalance_rem_above,metric,5,"{rem}% of your night was REM sleep, exceeding the usual 20-25%."
+SLEEP_DEEPER,stageBalance_rem_above,metric,6,"REM sleep accounted for {rem}% of your rest — higher than the typical range."
+SLEEP_DEEPER,stageBalance_rem_above,metric,7,"Your REM sleep was {rem}%, above the 20-25% range."
+SLEEP_DEEPER,stageBalance_rem_above,metric,8,"At {rem}%, REM sleep exceeded the typical 20-25% range."
+SLEEP_DEEPER,stageBalance_rem_above,metric,9,"REM sleep came in at {rem}% — above the usual 20-25%."
+SLEEP_DEEPER,stageBalance_rem_above,metric,10,"{rem}% of your night was REM sleep, which is higher than typical."
+SLEEP_DEEPER,stageBalance_rem_above,context,1,Elevated REM can sometimes reflect increased emotional processing or recovery needs.
+SLEEP_DEEPER,stageBalance_rem_above,context,2,This may reflect increased REM-related recovery or processing.
+SLEEP_DEEPER,stageBalance_rem_above,context,3,Sometimes extra REM sleep reflects emotional or mental processing needs.
+SLEEP_DEEPER,stageBalance_rem_above,context,4,Extra REM can be your brain's way of processing recent experiences.
+SLEEP_DEEPER,stageBalance_rem_above,context,5,High REM sleep sometimes signals increased cognitive processing.
+SLEEP_DEEPER,stageBalance_rem_above,context,6,Your brain may have been prioritizing emotional or memory work.
+SLEEP_DEEPER,stageBalance_rem_above,context,7,Elevated REM can reflect a greater need for mental restoration.
+SLEEP_DEEPER,stageBalance_rem_above,context,8,This level of REM sleep sometimes indicates your brain is processing more.
+SLEEP_DEEPER,stageBalance_rem_above,context,9,Extra REM may be your brain's response to recent emotional or mental demands.
+SLEEP_DEEPER,stageBalance_rem_above,context,10,Your brain appears to have prioritized cognitive restoration work.
+SLEEP_DEEPER,timing,metric,1,"Your bedtime was {bedtimeFormatted} — later than optimal for restorative sleep."
+SLEEP_DEEPER,timing,metric,2,"You went to bed at {bedtimeFormatted}, which is a bit later than ideal for deep rest."
+SLEEP_DEEPER,timing,metric,3,"Your sleep started at {bedtimeFormatted} — a later bedtime than supports your best recovery."
+SLEEP_DEEPER,timing,metric,4,"Bedtime was {bedtimeFormatted} — later than what tends to work best for your body."
+SLEEP_DEEPER,timing,metric,5,"You fell asleep at {bedtimeFormatted}, which is later than optimal for quality rest."
+SLEEP_DEEPER,timing,metric,6,"Your bedtime of {bedtimeFormatted} was later than supports your body's natural rhythm."
+SLEEP_DEEPER,timing,metric,7,"Sleep began at {bedtimeFormatted} — a bit later than ideal for full restoration."
+SLEEP_DEEPER,timing,metric,8,"At {bedtimeFormatted}, your bedtime was later than what typically supports the best sleep."
+SLEEP_DEEPER,timing,metric,9,"Your bedtime was {bedtimeFormatted}, later than the optimal window for restorative rest."
+SLEEP_DEEPER,timing,metric,10,"Going to bed at {bedtimeFormatted} may have affected your sleep quality."
+SLEEP_DEEPER,restoration_hrv,metric,1,"Heart rate variability was {hrv} ms — lower than your baseline of ~{hrvBase} ms."
+SLEEP_DEEPER,restoration_hrv,metric,2,"Your HRV was {hrv} ms overnight, compared to your usual ~{hrvBase} ms."
+SLEEP_DEEPER,restoration_hrv,metric,3,"Overnight HRV came in at {hrv} ms — below your typical ~{hrvBase} ms."
+SLEEP_DEEPER,restoration_hrv,metric,4,"HRV measured {hrv} ms during sleep, lower than your baseline of ~{hrvBase} ms."
+SLEEP_DEEPER,restoration_hrv,metric,5,"Your heart rate variability was {hrv} ms — under your usual ~{hrvBase} ms."
+SLEEP_DEEPER,restoration_hrv,metric,6,"At {hrv} ms, your HRV was below your typical baseline of ~{hrvBase} ms."
+SLEEP_DEEPER,restoration_hrv,metric,7,"Overnight HRV was {hrv} ms, compared to your ~{hrvBase} ms baseline."
+SLEEP_DEEPER,restoration_hrv,metric,8,"Your HRV during sleep was {hrv} ms — lower than your usual ~{hrvBase} ms."
+SLEEP_DEEPER,restoration_hrv,metric,9,"Heart rate variability came in at {hrv} ms, below your baseline of ~{hrvBase} ms."
+SLEEP_DEEPER,restoration_hrv,metric,10,"Your overnight HRV of {hrv} ms was lower than your typical ~{hrvBase} ms."
+SLEEP_DEEPER,restoration_hrv,context,1,This suggests your nervous system may not have fully shifted into rest mode during sleep.
+SLEEP_DEEPER,restoration_hrv,context,2,This may indicate your body was still processing some stress or strain.
+SLEEP_DEEPER,restoration_hrv,context,3,Your nervous system may have had a harder time fully settling into recovery.
+SLEEP_DEEPER,restoration_hrv,context,4,This can happen when your body doesn't fully transition into parasympathetic mode.
+SLEEP_DEEPER,restoration_hrv,context,5,Lower HRV can reflect your nervous system staying somewhat alert during sleep.
+SLEEP_DEEPER,restoration_hrv,context,6,Your body may not have reached its deepest state of recovery.
+SLEEP_DEEPER,restoration_hrv,context,7,This suggests your autonomic nervous system was less relaxed than usual.
+SLEEP_DEEPER,restoration_hrv,context,8,Lower HRV overnight can indicate incomplete physiological recovery.
+SLEEP_DEEPER,restoration_hrv,context,9,Your body may have been working through something that affected its ability to fully rest.
+SLEEP_DEEPER,restoration_hrv,context,10,This level of HRV suggests your body stayed somewhat vigilant during sleep.
+SLEEP_DEEPER,restoration_hr,metric,1,"Your lowest sleeping heart rate was {hr} bpm — higher than your baseline of ~{hrBase} bpm."
+SLEEP_DEEPER,restoration_hr,metric,2,"Overnight, your lowest heart rate reached {hr} bpm, above your usual ~{hrBase} bpm."
+SLEEP_DEEPER,restoration_hr,metric,3,"Your resting heart rate dipped to {hr} bpm — higher than your typical ~{hrBase} bpm."
+SLEEP_DEEPER,restoration_hr,metric,4,"The lowest your heart rate reached was {hr} bpm, above your baseline of ~{hrBase} bpm."
+SLEEP_DEEPER,restoration_hr,metric,5,"Your minimum heart rate during sleep was {hr} bpm — above your usual ~{hrBase} bpm."
+SLEEP_DEEPER,restoration_hr,metric,6,"At {hr} bpm, your lowest heart rate was higher than your typical ~{hrBase} bpm."
+SLEEP_DEEPER,restoration_hr,metric,7,"Your sleeping heart rate bottomed out at {hr} bpm, compared to your ~{hrBase} bpm baseline."
+SLEEP_DEEPER,restoration_hr,metric,8,"Your heart rate didn't drop below {hr} bpm — higher than your usual ~{hrBase} bpm."
+SLEEP_DEEPER,restoration_hr,metric,9,"The lowest heart rate recorded was {hr} bpm, above your baseline of ~{hrBase} bpm."
+SLEEP_DEEPER,restoration_hr,metric,10,"Your overnight low of {hr} bpm was higher than your typical ~{hrBase} bpm."
+SLEEP_DEEPER,restoration_hr,context,1,This can happen when the body is still processing stress or physical load.
+SLEEP_DEEPER,restoration_hr,context,2,Your body may have been working through some lingering stress or activity.
+SLEEP_DEEPER,restoration_hr,context,3,This sometimes reflects your body still recovering from recent demands.
+SLEEP_DEEPER,restoration_hr,context,4,Higher resting heart rate can indicate incomplete recovery.
+SLEEP_DEEPER,restoration_hr,context,5,This may suggest your body was still in a slightly elevated state.
+SLEEP_DEEPER,restoration_hr,context,6,Your cardiovascular system may not have fully settled into rest mode.
+SLEEP_DEEPER,restoration_hr,context,7,This can reflect recent physical or mental strain affecting recovery.
+SLEEP_DEEPER,restoration_hr,context,8,Higher overnight heart rate sometimes indicates the body is working harder to restore.
+SLEEP_DEEPER,restoration_hr,context,9,Your body may have been processing something that kept heart rate slightly elevated.
+SLEEP_DEEPER,restoration_hr,context,10,This level suggests your body stayed somewhat activated during sleep.
+DYNAMIC,body_with_efficiency,pattern,1,"You slept {duration} with {efficiency}% efficiency{relativeText}."
+DYNAMIC,body_with_efficiency,pattern,2,"Last night you rested for {duration} at {efficiency}% efficiency{relativeText}."
+DYNAMIC,body_with_efficiency,pattern,3,"Your body got {duration} of sleep with {efficiency}% efficiency{relativeText}."
+DYNAMIC,body_with_efficiency,pattern,4,"You logged {duration} of sleep at {efficiency}% efficiency{relativeText}."
+DYNAMIC,body_with_efficiency,pattern,5,"Sleep totaled {duration} with {efficiency}% efficiency{relativeText}."
+DYNAMIC,body_with_efficiency,pattern,6,"Your night brought {duration} of sleep at {efficiency}% efficiency{relativeText}."
+DYNAMIC,body_with_efficiency,pattern,7,"You achieved {duration} of sleep with {efficiency}% efficiency{relativeText}."
+DYNAMIC,body_with_efficiency,pattern,8,"Last night's rest was {duration} at {efficiency}% efficiency{relativeText}."
+DYNAMIC,body_with_efficiency,pattern,9,"Your sleep came in at {duration} with {efficiency}% efficiency{relativeText}."
+DYNAMIC,body_with_efficiency,pattern,10,"You rested for {duration} with {efficiency}% efficiency{relativeText}."
+DYNAMIC,body_without_efficiency,pattern,1,"You slept {duration}{relativeText}."
+DYNAMIC,body_without_efficiency,pattern,2,"Your body rested for {duration}{relativeText}."
+DYNAMIC,body_without_efficiency,pattern,3,"Last night brought you {duration} of sleep{relativeText}."
+DYNAMIC,body_without_efficiency,pattern,4,"You logged {duration} of sleep{relativeText}."
+DYNAMIC,body_without_efficiency,pattern,5,"Sleep totaled {duration}{relativeText}."
+DYNAMIC,body_without_efficiency,pattern,6,"Your night included {duration} of rest{relativeText}."
+DYNAMIC,body_without_efficiency,pattern,7,"You achieved {duration} of sleep{relativeText}."
+DYNAMIC,body_without_efficiency,pattern,8,"Last night's sleep was {duration}{relativeText}."
+DYNAMIC,body_without_efficiency,pattern,9,"Your rest came in at {duration}{relativeText}."
+DYNAMIC,body_without_efficiency,pattern,10,"You got {duration} of sleep{relativeText}."
+DYNAMIC,body_fallback,pattern,1,"Your sleep was {bucket}{relativeText}."
+DYNAMIC,body_fallback,pattern,2,"Last night's rest was {bucket}{relativeText}."
+DYNAMIC,body_fallback,pattern,3,"Your sleep quality came in as {bucket}{relativeText}."
+DYNAMIC,body_fallback,pattern,4,"Sleep was {bucket}{relativeText}."
+DYNAMIC,body_fallback,pattern,5,"Your night was {bucket}{relativeText}."
+DYNAMIC,body_fallback,pattern,6,"Rest quality was {bucket}{relativeText}."
+DYNAMIC,body_fallback,pattern,7,"Your sleep registered as {bucket}{relativeText}."
+DYNAMIC,body_fallback,pattern,8,"Last night's sleep was {bucket}{relativeText}."
+DYNAMIC,body_fallback,pattern,9,"Your rest came in as {bucket}{relativeText}."
+DYNAMIC,body_fallback,pattern,10,"Sleep quality was {bucket}{relativeText}."
+DYNAMIC,softened_driver,pattern,1,"{Driver} was slightly lower, but overall you slept well."
+DYNAMIC,softened_driver,pattern,2,"{Driver} was a little off, though your sleep was still supportive overall."
+DYNAMIC,softened_driver,pattern,3,"{Driver} dipped a bit, but your body still got good rest."
+DYNAMIC,softened_driver,pattern,4,"{Driver} wasn't quite at its best, but you still had a solid night."
+DYNAMIC,softened_driver,pattern,5,"{Driver} was slightly lower — nothing to worry about, you still slept well."
+DYNAMIC,softened_driver,pattern,6,"{Driver} could have been stronger, but overall your sleep was restorative."
+DYNAMIC,softened_driver,pattern,7,"{Driver} was a touch lower, though your sleep was still beneficial."
+DYNAMIC,softened_driver,pattern,8,"{Driver} dipped slightly, but the rest of your sleep made up for it."
+DYNAMIC,softened_driver,pattern,9,"{Driver} wasn't perfect, but your body still got what it needed."
+DYNAMIC,softened_driver,pattern,10,"{Driver} was slightly off — still, your sleep did its job."
+DYNAMIC,minor_driver,pattern,1,"{Driver} led slightly, but all factors were near baseline."
+DYNAMIC,minor_driver,pattern,2,"{Driver} was the standout, though everything was fairly balanced."
+DYNAMIC,minor_driver,pattern,3,"{Driver} showed a small lead, but your sleep factors were all close to typical."
+DYNAMIC,minor_driver,pattern,4,"{Driver} edged ahead, though all components were near your usual range."
+DYNAMIC,minor_driver,pattern,5,"{Driver} contributed most, but nothing was far from baseline."
+DYNAMIC,minor_driver,pattern,6,"{Driver} led by a small margin — overall, a balanced night."
+DYNAMIC,minor_driver,pattern,7,"{Driver} was the primary factor, though all were close to normal."
+DYNAMIC,minor_driver,pattern,8,"{Driver} stood out slightly, but your sleep was well-rounded overall."
+DYNAMIC,minor_driver,pattern,9,"{Driver} was a touch higher, with all other factors near baseline."
+DYNAMIC,minor_driver,pattern,10,"{Driver} had a small edge, but your sleep was steady across the board."

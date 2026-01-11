@@ -47,6 +47,22 @@ export type RelativePosition = 'lower' | 'typical' | 'higher';
 export type DataStatus = 'collecting' | 'provisional' | 'active' | 'frozen';
 
 /**
+ * Trend narrative for weekly/monthly comparisons (Sleep, Readiness only)
+ * When present, UI shows this INSTEAD of the daily narrative
+ */
+export interface TrendNarrative {
+  type: '7day' | '30day';
+  direction: 'improving' | 'declining';
+  thisAvg: number;       // e.g., 73
+  prevAvg: number;       // e.g., 71
+  changePercent: number; // e.g., 2.8
+  changePoints: number;  // e.g., 2
+  headline: string;      // "Your sleep is improving this week"
+  body: string;          // "Your average Sleep Score..."
+  guidance: string;      // "What you're doing appears to be..."
+}
+
+/**
  * Complete interpretation for a signal
  */
 export interface SignalInterpretation {
@@ -67,8 +83,9 @@ export interface SignalInterpretation {
   };
   headline: string;
   body: string;
-  trend?: string;               // NEW: e.g., "Up 8% from your recent week"
+  trend?: string;               // e.g., "Up 8% from your recent week"
   guidance: string;
+  trendNarrative?: TrendNarrative; // If present, UI shows this INSTEAD of daily narrative
 }
 
 /**
