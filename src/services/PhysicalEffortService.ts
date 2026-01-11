@@ -373,6 +373,17 @@ export class PhysicalEffortService {
     // SINGLE FETCH: Get history for charts (30 days)
     const history = await this.getHistoricalData(source, MAX_HISTORY_DAYS);
 
+    // FIX: Ensure today's chart value matches todayValue (which comes from the correct API)
+    // This prevents discrepancy when getActiveEnergySamples returns 0 samples
+    // and the fallback step-based estimate differs from getActiveCalories()
+    const todayStr = new Date().toISOString().split('T')[0];
+    const todayIndex = history.findIndex(d => d.date === todayStr);
+    if (todayIndex >= 0) {
+      history[todayIndex].value = todayValue;
+    } else {
+      history.push({ date: todayStr, value: todayValue, source });
+    }
+
     // Calculate baseline FROM history (no separate fetch)
     const baseline = await this.calculateBaselineFromHistory(history, source);
     console.log('[PhysicalEffort] Baseline:', baseline);
