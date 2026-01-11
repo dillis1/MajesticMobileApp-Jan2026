@@ -22,6 +22,7 @@ import { FitnessData, FitnessBand } from '../types/health';
 import InterpretationBlock from './ui/InterpretationBlock';
 import { getFitnessInterpretation } from '../services/SignalInterpretationService';
 import { SignalInterpretation } from '../types/signalInterpretation';
+import Button from './ui/Button';
 
 interface FitnessDetailsScreenProps {
   fitnessData: FitnessData | null;
@@ -160,11 +161,8 @@ const FitnessDetailsScreen: React.FC<FitnessDetailsScreenProps> = ({
         <View style={styles.container}>
           {/* Header */}
           <View style={styles.header}>
-            <TouchableOpacity onPress={onClose} style={styles.closeButton}>
-              <Text style={styles.closeButtonText}>✕</Text>
-            </TouchableOpacity>
             <Text style={styles.title}>Fitness</Text>
-            <View style={styles.placeholder} />
+            <Button title="Done" variant="secondary" onPress={onClose} />
           </View>
 
           <View style={styles.loadingContainer}>
@@ -211,11 +209,8 @@ const FitnessDetailsScreen: React.FC<FitnessDetailsScreenProps> = ({
       <View style={styles.container}>
         {/* Header */}
         <View style={styles.header}>
-          <TouchableOpacity onPress={onClose} style={styles.closeButton}>
-            <Text style={styles.closeButtonText}>✕</Text>
-          </TouchableOpacity>
           <Text style={styles.title}>Fitness</Text>
-          <View style={styles.placeholder} />
+          <Button title="Done" variant="secondary" onPress={onClose} />
         </View>
 
         <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
@@ -420,26 +415,10 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: HEALTH_COLORS.cardBorder,
   },
-  closeButton: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: HEALTH_COLORS.cardBackground,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  closeButtonText: {
-    fontSize: 18,
-    color: HEALTH_COLORS.text.primary,
-    fontWeight: '600',
-  },
   title: {
-    fontSize: 18,
+    fontSize: 20,
     fontWeight: '700',
     color: HEALTH_COLORS.text.primary,
-  },
-  placeholder: {
-    width: 32,
   },
   content: {
     flex: 1,

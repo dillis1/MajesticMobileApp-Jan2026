@@ -87,18 +87,24 @@ const StressScoreDetailsScreenV1_4: React.FC<StressScoreDetailsScreenV1_4Props> 
     return StressServiceV1_4.getCurrentStressScore(v1_4State) || stressScore;
   }, [v1_4State, stressScore]);
 
-  // Get most recent window calculation
+  // Get most recent window with a valid score (for timestamp display)
   const latestWindow = useMemo(() => {
     if (!v1_4State || v1_4State.timeSeries.length === 0) return null;
-    // Find most recent window with a breakdown
+    // Find most recent window with a valid score
     for (let i = v1_4State.timeSeries.length - 1; i >= 0; i--) {
       const window = v1_4State.timeSeries[i];
-      if (window.stressScore !== null && window.raw) {
+      if (window.stressScore !== null) {
         return window;
       }
     }
     return null;
   }, [v1_4State]);
+
+  // Format timestamp for display (e.g., "3:53 pm")
+  const formatStressTime = (windowStart: number): string => {
+    const d = new Date(windowStart);
+    return d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }).toLowerCase();
+  };
 
   // Determine stress band from score
   const stressBand = useMemo((): 'Restored' | 'Relaxed' | 'Engaged' | 'Stressed' | null => {
@@ -566,9 +572,14 @@ const StressScoreDetailsScreenV1_4: React.FC<StressScoreDetailsScreenV1_4Props> 
         <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
           {/* Current Score Display */}
           <View style={styles.scoreSection}>
-            <Text style={[styles.scoreValue, { marginBottom: 8 }]}>
+            <Text style={styles.scoreValue}>
               {currentStressScore !== null ? Math.round(currentStressScore) : '--'}
             </Text>
+            {latestWindow && (
+              <Text style={styles.scoreTimestamp}>
+                {formatStressTime(latestWindow.windowStart)}
+              </Text>
+            )}
             {currentStressScore !== null && (
               <Text style={[styles.scoreStatus, { color: '#0A84FF' }]}>
                 {getStressStatus(currentStressScore)}
@@ -1082,6 +1093,13 @@ const styles = StyleSheet.create({
     fontSize: 48,
     fontWeight: '600', // Semibold per Majestic Design System
     color: HEALTH_COLORS.text.primary,
+  },
+  scoreTimestamp: {
+    fontSize: 12,
+    fontWeight: '400',
+    color: 'rgba(255,255,255,0.5)',
+    marginTop: 4,
+    marginBottom: 8,
   },
   scoreUnit: {
     fontSize: 24,

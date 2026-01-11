@@ -545,11 +545,31 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
     setStressV1_3State(newState);
   }, [stressData, stressV1_3State]);
 
-  // Calculate v1.4 stress score (interval-based)
-  const stressV1_4Score = React.useMemo(() => {
-    if (!stressData || !stressV1_4State) return stressData?.stressScore || 0;
-    return StressServiceV1_4.getCurrentStressScore(stressV1_4State) || stressData.stressScore || 0;
-  }, [stressData, stressV1_4State]);
+  // Helper to get last valid stress window (with actual HRV data)
+  const getLastValidStressWindow = (state: StressV1_4State | null) => {
+    if (!state?.timeSeries) return null;
+    for (let i = state.timeSeries.length - 1; i >= 0; i--) {
+      if (state.timeSeries[i].stressScore !== null) {
+        return state.timeSeries[i];
+      }
+    }
+    return null;
+  };
+
+  // Calculate v1.4 stress score and timestamp (from last valid window)
+  const { stressV1_4Score, stressV1_4Timestamp } = React.useMemo(() => {
+    const lastWindow = getLastValidStressWindow(stressV1_4State);
+    if (lastWindow && lastWindow.stressScore !== null) {
+      return {
+        stressV1_4Score: lastWindow.stressScore,
+        stressV1_4Timestamp: lastWindow.windowStart,
+      };
+    }
+    return {
+      stressV1_4Score: stressData?.stressScore || 0,
+      stressV1_4Timestamp: null as number | null,
+    };
+  }, [stressV1_4State, stressData]);
 
   // Update v1.4 state when stressData changes (throttled to avoid excessive updates)
   // v1.4 uses 15-minute intervals, so we update less frequently
@@ -719,6 +739,7 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
               <View style={styles.cardContainer}>
                 <StressCardV1_4 
                   stressScore={stressV1_4Score}
+                  timestamp={stressV1_4Timestamp}
                   isRealData={stressData.isRealData}
                   onPress={() => setShowStressDetailsV1_4(true)}
                 />

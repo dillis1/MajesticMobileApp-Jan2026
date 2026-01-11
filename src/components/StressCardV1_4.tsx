@@ -5,9 +5,16 @@ import { HEALTH_COLORS } from '../constants/healthConstants';
 
 interface StressCardV1_4Props {
   stressScore: number;
+  timestamp?: number | null;  // windowStart timestamp from last valid HRV window
   isRealData?: boolean;
   onPress?: () => void;
 }
+
+// Format timestamp for display (e.g., "3:53 pm")
+const formatStressTime = (windowStart: number): string => {
+  const d = new Date(windowStart);
+  return d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }).toLowerCase();
+};
 
 // Majestic Momentary Stress Advice Map
 const STRESS_ADVICE_MAP = [
@@ -39,6 +46,7 @@ const STRESS_ADVICE_MAP = [
 
 const StressCardV1_4: React.FC<StressCardV1_4Props> = memo(({
   stressScore,
+  timestamp,
   isRealData = false,
   onPress,
 }) => {
@@ -115,6 +123,10 @@ const StressCardV1_4: React.FC<StressCardV1_4Props> = memo(({
             <Text style={[styles.scoreValue, { color: HEALTH_COLORS.text.primary }]}>
               {stressScore.toFixed(0)}
             </Text>
+            {/* Timestamp inside ring, below score */}
+            {timestamp && (
+              <Text style={styles.timestampText}>{formatStressTime(timestamp)}</Text>
+            )}
           </View>
         </View>
 
@@ -210,6 +222,11 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontSize: 14,
     fontWeight: '500',
+  },
+  timestampText: {
+    fontSize: 14,
+    color: 'rgba(255,255,255,0.5)',
+    marginTop: 2,
   },
   secondaryLabel: {
     fontSize: 14,
