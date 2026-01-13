@@ -2532,7 +2532,7 @@ const styles = StyleSheet.create({
     fontStyle: 'italic',
   },
   qualityContent: {
-    paddingVertical: 16,
+    paddingBottom: 16,
   },
   qualityText: {
     fontSize: 16,
