@@ -2178,7 +2178,7 @@ const timelineStyles = StyleSheet.create({
 
 const breakdownStyles = StyleSheet.create({
   container: {
-    backgroundColor: HEALTH_COLORS.cardBackground,
+    backgroundColor: '#2C2C2E',
     borderRadius: 12,
     padding: 16,
   },
@@ -2224,7 +2224,7 @@ const styles = StyleSheet.create({
     width: 32,
     height: 32,
     borderRadius: 16,
-    backgroundColor: HEALTH_COLORS.cardBackground,
+    backgroundColor: '#2C2C2E',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -2264,7 +2264,7 @@ const styles = StyleSheet.create({
     width: 20,
     height: 20,
     borderRadius: 10,
-    backgroundColor: HEALTH_COLORS.cardBackground,
+    backgroundColor: '#2C2C2E',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -2417,7 +2417,7 @@ const styles = StyleSheet.create({
   },
   dataItem: {
     width: '48%',
-    backgroundColor: HEALTH_COLORS.cardBackground,
+    backgroundColor: '#2C2C2E',
     padding: 16,
     borderRadius: 12,
     marginBottom: 12,
@@ -2470,13 +2470,13 @@ const styles = StyleSheet.create({
     minWidth: 40,
   },
   totalItem: {
-    backgroundColor: HEALTH_COLORS.cardBackground,
+    backgroundColor: '#2C2C2E',
     borderRadius: 12,
     padding: 16,
     marginTop: 8,
   },
   finalItem: {
-    backgroundColor: HEALTH_COLORS.cardBackground,
+    backgroundColor: '#2C2C2E',
     borderRadius: 12,
     padding: 16,
     marginTop: 8,
@@ -2566,7 +2566,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: 16,
-    backgroundColor: HEALTH_COLORS.cardBackground,
+    backgroundColor: '#2C2C2E',
   },
   rangeButtonActive: {
     backgroundColor: SLEEP_SCORE_COLORS.PRIMARY,
@@ -2583,7 +2583,7 @@ const styles = StyleSheet.create({
     height: 180,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: HEALTH_COLORS.cardBackground,
+    backgroundColor: '#2C2C2E',
     borderRadius: 12,
   },
   emptyChartText: {
@@ -2623,7 +2623,7 @@ const styles = StyleSheet.create({
     height: 180,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: HEALTH_COLORS.cardBackground,
+    backgroundColor: '#2C2C2E',
     borderRadius: 12,
   },
   insufficientDataIcon: {

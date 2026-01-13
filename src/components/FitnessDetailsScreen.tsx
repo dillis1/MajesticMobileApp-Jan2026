@@ -549,7 +549,7 @@ const styles = StyleSheet.create({
     textAlign: 'right',
   },
   methodologyContent: {
-    backgroundColor: HEALTH_COLORS.cardBackground,
+    backgroundColor: '#2C2C2E',
     padding: 16,
     borderRadius: 12,
   },
@@ -578,7 +578,7 @@ const styles = StyleSheet.create({
     lineHeight: 16,
   },
   qualityContent: {
-    backgroundColor: HEALTH_COLORS.cardBackground,
+    backgroundColor: '#2C2C2E',
     padding: 16,
     borderRadius: 12,
   },
@@ -594,7 +594,7 @@ const styles = StyleSheet.create({
     lineHeight: 16,
   },
   verificationContent: {
-    backgroundColor: HEALTH_COLORS.cardBackground,
+    backgroundColor: '#2C2C2E',
     padding: 16,
     borderRadius: 12,
   },

@@ -737,7 +737,7 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   componentSection: {
-    backgroundColor: HEALTH_COLORS.cardBackground,
+    backgroundColor: '#2C2C2E',
     borderRadius: 12,
     padding: 16,
     marginTop: 12,
@@ -818,7 +818,7 @@ const styles = StyleSheet.create({
     textAlign: 'right',
   },
   methodologyContent: {
-    backgroundColor: HEALTH_COLORS.cardBackground,
+    backgroundColor: '#2C2C2E',
     borderRadius: 12,
     padding: 16,
   },

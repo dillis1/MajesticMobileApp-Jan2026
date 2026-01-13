@@ -1306,7 +1306,7 @@ const styles = StyleSheet.create({
     width: 32,
     height: 32,
     borderRadius: 16,
-    backgroundColor: HEALTH_COLORS.cardBackground,
+    backgroundColor: '#2C2C2E',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -1397,7 +1397,7 @@ const styles = StyleSheet.create({
   },
   dataItem: {
     width: (width - 60) / 2,
-    backgroundColor: HEALTH_COLORS.cardBackground,
+    backgroundColor: '#2C2C2E',
     padding: 16,
     borderRadius: 12,
     marginBottom: 12,
@@ -1424,7 +1424,7 @@ const styles = StyleSheet.create({
     marginBottom: 12,
     paddingHorizontal: 16,
     paddingVertical: 8,
-    backgroundColor: HEALTH_COLORS.cardBackground,
+    backgroundColor: '#2C2C2E',
     borderRadius: 8,
   },
   calculationItem: {
@@ -1436,7 +1436,7 @@ const styles = StyleSheet.create({
     borderBottomColor: HEALTH_COLORS.cardBorder,
   },
   subTotalItem: {
-    backgroundColor: HEALTH_COLORS.cardBackground,
+    backgroundColor: '#2C2C2E',
     marginHorizontal: -20,
     paddingHorizontal: 20,
     borderRadius: 0,
@@ -1497,7 +1497,7 @@ const styles = StyleSheet.create({
     textAlign: 'right',
   },
   methodologyContent: {
-    backgroundColor: HEALTH_COLORS.cardBackground,
+    backgroundColor: '#2C2C2E',
     padding: 16,
     borderRadius: 12,
   },
@@ -1526,7 +1526,7 @@ const styles = StyleSheet.create({
     lineHeight: 16,
   },
   qualityContent: {
-    backgroundColor: HEALTH_COLORS.cardBackground,
+    backgroundColor: '#2C2C2E',
     padding: 16,
     borderRadius: 12,
   },
@@ -1543,7 +1543,7 @@ const styles = StyleSheet.create({
   },
   // Chart styles
   chartContainer: {
-    backgroundColor: HEALTH_COLORS.cardBackground,
+    backgroundColor: '#2C2C2E',
     borderRadius: 12,
     padding: 16,
     marginTop: 8,

@@ -618,7 +618,7 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   todayContainer: {
-    backgroundColor: HEALTH_COLORS.cardBackground,
+    backgroundColor: '#2C2C2E',
     borderRadius: 12,
     padding: 20,
     alignItems: 'center',
@@ -668,7 +668,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 6,
     borderRadius: 8,
-    backgroundColor: HEALTH_COLORS.cardBackground,
+    backgroundColor: '#2C2C2E',
   },
   rangeButtonActive: {
     backgroundColor: HEALTH_COLORS.primary,
@@ -682,7 +682,7 @@ const styles = StyleSheet.create({
     color: HEALTH_COLORS.text.primary,
   },
   chartContainer: {
-    backgroundColor: HEALTH_COLORS.cardBackground,
+    backgroundColor: '#2C2C2E',
     borderRadius: 12,
     padding: 12,
   },
@@ -702,7 +702,7 @@ const styles = StyleSheet.create({
     marginTop: 8,
   },
   tooltip: {
-    backgroundColor: HEALTH_COLORS.cardBackground,
+    backgroundColor: '#2C2C2E',
     borderRadius: 8,
     padding: 12,
     marginTop: 8,
@@ -728,7 +728,7 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   methodologyCard: {
-    backgroundColor: HEALTH_COLORS.cardBackground,
+    backgroundColor: '#2C2C2E',
     borderRadius: 12,
     padding: 16,
   },
@@ -739,7 +739,7 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   statusCard: {
-    backgroundColor: HEALTH_COLORS.cardBackground,
+    backgroundColor: '#2C2C2E',
     borderRadius: 12,
     padding: 16,
     borderLeftWidth: 3,

@@ -86,7 +86,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 2,
   },
   sectionContainer: {
-    backgroundColor: HEALTH_COLORS.cardBackground,
+    backgroundColor: '#2C2C2E',
     borderRadius: 12,
     overflow: 'hidden',
     borderWidth: 1,
