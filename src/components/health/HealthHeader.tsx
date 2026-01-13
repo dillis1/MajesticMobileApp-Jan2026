@@ -1,5 +1,6 @@
 import React from 'react';
-import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
+import { View, StyleSheet, TouchableOpacity } from 'react-native';
+import { Menu } from 'lucide-react-native';
 import { HEALTH_COLORS } from '../../constants/healthConstants';
 
 interface HealthHeaderProps {
@@ -9,15 +10,13 @@ interface HealthHeaderProps {
 const HealthHeader: React.FC<HealthHeaderProps> = ({ onProfilePress }) => (
   <View style={styles.header}>
     <View style={styles.headerContent}>
-      <View style={styles.titleContainer}>
-        <Text style={styles.headerTitle}>Majestic</Text>
-      </View>
+      <View style={styles.titleContainer} />
       <TouchableOpacity 
         style={styles.profileIcon} 
         onPress={onProfilePress}
         activeOpacity={0.7}
       >
-        <View style={styles.profileIconInner} />
+        <Menu size={24} color="#FFFFFF" strokeWidth={2} />
       </TouchableOpacity>
     </View>
   </View>
@@ -28,7 +27,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 24,
     paddingTop: 60,
     paddingBottom: 20,
-    backgroundColor: HEALTH_COLORS.background,
+    backgroundColor: 'transparent',
   },
   headerContent: {
     flexDirection: 'row',
@@ -45,26 +44,10 @@ const styles = StyleSheet.create({
     letterSpacing: -0.5,
   },
   profileIcon: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: HEALTH_COLORS.cardBackground,
+    padding: 8,
+    backgroundColor: 'transparent',
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: '#000',
-    shadowOffset: {
-      width: 0,
-      height: 2,
-    },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
-    elevation: 3,
-  },
-  profileIconInner: {
-    width: 24,
-    height: 24,
-    borderRadius: 12,
-    backgroundColor: HEALTH_COLORS.text.secondary,
   },
 });
 

@@ -8,6 +8,7 @@
 import React from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator } from 'react-native';
 import { PaceOfAgingResult } from '../types/healthspanV1_2';
+import { HEALTH_COLORS, CARD_BORDER } from '../constants/healthConstants';
 
 // ============================================================================
 // DESIGN TOKENS
@@ -169,12 +170,11 @@ export function MajesticAgeScoreCardV1_2({
 
 const styles = StyleSheet.create({
   card: {
-    backgroundColor: Colors.cardBg,
+    backgroundColor: HEALTH_COLORS.cardBackground,
     borderRadius: 16,
-    borderWidth: 1,
-    borderColor: Colors.cardBorder,
     padding: 20,
     marginVertical: 8,
+    ...CARD_BORDER,
   },
 
   // Header

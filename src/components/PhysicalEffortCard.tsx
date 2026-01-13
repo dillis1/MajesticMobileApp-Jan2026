@@ -1,7 +1,7 @@
 import React, { memo, useMemo } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
-import { HEALTH_COLORS } from '../constants/healthConstants';
+import { HEALTH_COLORS, CARD_BORDER } from '../constants/healthConstants';
 import { 
   PhysicalEffortData,
   ACTIVITY_BAND_CONFIG,
@@ -162,8 +162,7 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     padding: 20,
     marginBottom: 16,
-    borderWidth: 1,
-    borderColor: HEALTH_COLORS.cardBorder,
+    ...CARD_BORDER,
   },
   content: {
     alignItems: 'center',

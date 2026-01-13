@@ -125,7 +125,7 @@ export const HEALTH_PERMISSIONS = {
 export const HEALTH_COLORS = {
   // Apple Developer Dark Mode aesthetic
   background: '#1C1C1E', // --bg-primary
-  cardBackground: '#2C2C2E', // --bg-surface
+  cardBackground: 'rgba(25, 28, 35, 0.35)', // Translucent for background image visibility
   cardBorder: '#3A3A3C', // subtle separation on dark surfaces
 
   // Primary accent
@@ -198,6 +198,12 @@ export const HEALTH_COLORS = {
     text: '#FFFFFF',
   },
 } as const;
+
+// Card border style for frosted edge effect
+export const CARD_BORDER = {
+  borderWidth: 1,
+  borderColor: 'rgba(255,255,255,0.06)',
+};
 
 // Health Stability Monitor Configuration
 export const STABILITY_CONFIG = {

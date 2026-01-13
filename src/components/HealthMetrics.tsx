@@ -1,5 +1,7 @@
 import React, { useState, useEffect, useCallback, useRef, ReactNode } from 'react';
-import { ScrollView, StyleSheet, Modal, TouchableOpacity, Text, View, Animated, Alert, LayoutAnimation, Platform, UIManager, AppState } from 'react-native';
+import { ScrollView, StyleSheet, Modal, TouchableOpacity, Text, View, Animated, Alert, LayoutAnimation, Platform, UIManager, AppState, Image } from 'react-native';
+import LinearGradient from 'react-native-linear-gradient';
+import { getBackgroundVariant, BACKGROUND_IMAGES } from '../utils/getBackgroundVariant';
 
 // Enable LayoutAnimation on Android
 if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
@@ -671,32 +673,53 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
     return <ErrorState error={error} onRetry={refetch} />;
   }
 
+  const variant = getBackgroundVariant();
+
   return (
     <>
-      <ScrollView 
-        style={styles.container} 
-        contentContainerStyle={styles.scrollContent}
-        showsVerticalScrollIndicator={false}
-        onScroll={Animated.event(
-          [{ nativeEvent: { contentOffset: { y: scrollY } } }],
-          { useNativeDriver: false }
-        )}
-        scrollEventThrottle={16}
-      >
-        <DebugRawTextGuard label="HealthMetrics.ScrollView">
-          <View>
-            <HealthHeader onProfilePress={() => setShowProfile(true)} />
-            <SignalRingRow
-              sleep={{ score: enhancedMetrics?.sleep || 0, onPress: () => setShowSleepDetails(true) }}
-              readiness={{ score: enhancedMetrics?.readiness || 0, onPress: () => setShowReadinessDetailsV1_2(true) }}
-              stress={{ score: stressV1_4Score, onPress: () => setShowStressDetailsV1_4(true) }}
-              physicalEffort={{ displayValue: physicalEffortData?.todayValue ?? 0, fillPercent: physicalEffortData?.todayPctOfBaseline ?? 0, onPress: () => setShowPhysicalEffortDetails(true) }}
-              trainingLoad={{ score: calculateTrainingLoadRingFill(trainingLoadMetrics?.loadRatio || 0), onPress: () => setShowTrainingLoadDetails(true) }}
-              aging={{ score: Math.round(majesticAgeV1_2Result?.ageNow?.ageYears || 0), onPress: () => setShowMajesticAgeDetailsV1_2(true) }}
-              symptomRadar={{ score: symptomRadarData?.radarScore || 0, onPress: () => setShowSymptomRadarDetails(true) }}
-              fitness={{ score: enhancedMetrics?.fitnessScore || 0, onPress: () => setShowFitnessDetails(true) }}
-            />
+      <View style={styles.container}>
+        <ScrollView 
+          style={styles.scrollView} 
+          contentContainerStyle={styles.scrollContent}
+          showsVerticalScrollIndicator={false}
+          onScroll={Animated.event(
+            [{ nativeEvent: { contentOffset: { y: scrollY } } }],
+            { useNativeDriver: false }
+          )}
+          scrollEventThrottle={16}
+        >
+          {/* Header section with background image */}
+          <View style={styles.headerSection}>
+            {/* Background container - absolute, doesn't affect layout */}
+            <View style={styles.backgroundContainer}>
+              <Image 
+                source={BACKGROUND_IMAGES[variant]}
+                style={styles.headerBackgroundImage}
+                resizeMode="cover"
+              />
+              <LinearGradient
+                colors={['transparent', '#000000']}
+                style={styles.gradientOverlay}
+              />
+            </View>
+            <DebugRawTextGuard label="HealthMetrics.Header">
+              <HealthHeader onProfilePress={() => setShowProfile(true)} />
+              <SignalRingRow
+                sleep={{ score: enhancedMetrics?.sleep || 0, onPress: () => setShowSleepDetails(true) }}
+                readiness={{ score: enhancedMetrics?.readiness || 0, onPress: () => setShowReadinessDetailsV1_2(true) }}
+                stress={{ score: stressV1_4Score, onPress: () => setShowStressDetailsV1_4(true) }}
+                physicalEffort={{ displayValue: physicalEffortData?.todayValue ?? 0, fillPercent: physicalEffortData?.todayPctOfBaseline ?? 0, onPress: () => setShowPhysicalEffortDetails(true) }}
+                trainingLoad={{ score: calculateTrainingLoadRingFill(trainingLoadMetrics?.loadRatio || 0), onPress: () => setShowTrainingLoadDetails(true) }}
+                aging={{ score: Math.round(majesticAgeV1_2Result?.ageNow?.ageYears || 0), onPress: () => setShowMajesticAgeDetailsV1_2(true) }}
+                symptomRadar={{ score: symptomRadarData?.radarScore || 0, onPress: () => setShowSymptomRadarDetails(true) }}
+                fitness={{ score: enhancedMetrics?.fitnessScore || 0, onPress: () => setShowFitnessDetails(true) }}
+              />
+            </DebugRawTextGuard>
+          </View>
           
+          {/* Cards on black, close to rings */}
+          <View style={styles.cardsSection}>
+            <DebugRawTextGuard label="HealthMetrics.Cards">
           {/* Symptom Radar at TOP when signs detected */}
             {symptomRadarData && 
              (symptomRadarData.status === 'active' || symptomRadarData.status === 'provisional') &&
@@ -889,9 +912,10 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
               <HealthFooter onUploadPress={onUploadPress} />
             </>
           )}
+            </DebugRawTextGuard>
           </View>
-        </DebugRawTextGuard>
-      </ScrollView>
+        </ScrollView>
+      </View>
 
       <Modal
         visible={showProfile}
@@ -1019,10 +1043,37 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: HEALTH_COLORS.background,
+    backgroundColor: '#000000',
+  },
+  scrollView: {
+    flex: 1,
   },
   scrollContent: {
     flexGrow: 1,
+  },
+  headerSection: {
+  },
+  backgroundContainer: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 900,
+  },
+  headerBackgroundImage: {
+    width: '100%',
+    height: '100%',
+  },
+  gradientOverlay: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    height: 270,
+  },
+  cardsSection: {
+    backgroundColor: 'transparent',
+    paddingTop: 8,
   },
   cardContainer: {
     paddingHorizontal: 20,
