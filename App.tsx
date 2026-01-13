@@ -1,17 +1,19 @@
 /**
- * Sample React Native App
+ * Majestic Health App
  * https://github.com/facebook/react-native
  *
  * @format
  */
 
 import React, { useState, useEffect } from 'react';
-import { StatusBar, useColorScheme, Modal } from 'react-native';
+import { StatusBar, useColorScheme, Modal, View, ActivityIndicator, StyleSheet } from 'react-native';
 import {
   SafeAreaProvider,
 } from 'react-native-safe-area-context';
 import HealthMetricsComponent from './src/components/HealthMetrics';
 import UploadTestResults from './src/components/UploadTestResults';
+import OnboardingFlow from './src/components/onboarding/OnboardingFlow';
+import OnboardingService from './src/services/OnboardingService';
 import { HEALTH_COLORS } from './src/constants/healthConstants';
 
 function App() {
@@ -21,6 +23,20 @@ function App() {
   
   const isDarkMode = useColorScheme() === 'dark';
   const [showUploadModal, setShowUploadModal] = useState(false);
+  
+  // Onboarding state
+  const [isLoading, setIsLoading] = useState(true);
+  const [showOnboarding, setShowOnboarding] = useState(false);
+
+  // Check onboarding status on mount
+  useEffect(() => {
+    const checkOnboarding = async () => {
+      const shouldShow = await OnboardingService.shouldShowOnboarding();
+      setShowOnboarding(shouldShow);
+      setIsLoading(false);
+    };
+    checkOnboarding();
+  }, []);
 
   useEffect(() => {
     console.log('[Theme] Apple Dark Mode tokens active:', {
@@ -36,6 +52,34 @@ function App() {
     });
   }, []);
 
+  // Handle onboarding completion
+  const handleOnboardingComplete = () => {
+    setShowOnboarding(false);
+  };
+
+  // Loading state while checking onboarding
+  if (isLoading) {
+    return (
+      <SafeAreaProvider>
+        <View style={styles.loadingContainer}>
+          <StatusBar barStyle="light-content" />
+          <ActivityIndicator size="large" color="#0A84FF" />
+        </View>
+      </SafeAreaProvider>
+    );
+  }
+
+  // Show onboarding if needed
+  if (showOnboarding) {
+    return (
+      <SafeAreaProvider>
+        <StatusBar barStyle="light-content" />
+        <OnboardingFlow onComplete={handleOnboardingComplete} />
+      </SafeAreaProvider>
+    );
+  }
+
+  // Main app
   return (
     <SafeAreaProvider>
       <StatusBar barStyle={isDarkMode ? 'light-content' : 'dark-content'} />
@@ -51,5 +95,14 @@ function App() {
     </SafeAreaProvider>
   );
 }
+
+const styles = StyleSheet.create({
+  loadingContainer: {
+    flex: 1,
+    backgroundColor: '#000000',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+});
 
 export default App;
