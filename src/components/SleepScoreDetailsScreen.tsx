@@ -11,6 +11,7 @@ import {
   LayoutAnimation,
   Platform,
   UIManager,
+  Alert,
 } from 'react-native';
 
 // Enable LayoutAnimation on Android
@@ -28,6 +29,7 @@ import InterpretationBlock from './ui/InterpretationBlock';
 import { getSleepInterpretation } from '../services/SignalInterpretationService';
 import { SignalInterpretation } from '../types/signalInterpretation';
 import { getSourceDetectionMessage, getDeeperInsightsPrompt, SleepSourceType } from '../utils/SleepSourceMessages';
+import OnboardingService from '../services/OnboardingService';
 import {
   SLEEP_SCORE_THRESHOLDS,
   COMPONENT_SCORE_THRESHOLDS,
@@ -551,6 +553,7 @@ const SleepScoreDetailsScreen: React.FC<SleepScoreDetailsScreenProps> = ({
   const [hrSamples, setHrSamples] = useState<Array<{timestamp: number; value: number}>>([]);
   const [spo2Samples, setSpo2Samples] = useState<Array<{timestamp: number; value: number}>>([]);
   const [chartsLoading, setChartsLoading] = useState(false);
+  const [bloodOxygenTaps, setBloodOxygenTaps] = useState(0);
 
   // Calculate lowest SpO2 from samples (with format detection)
   const lowestSpo2 = useMemo(() => {
@@ -1198,6 +1201,18 @@ if (chartRange === 'all' && filteredHistory.length > CHART_DATA_RANGES.MONTHLY_A
     );
   };
 
+  // Secret dev feature: tap Blood Oxygen 5 times to enable forceShowOnboarding
+  const handleBloodOxygenTap = async () => {
+    const newCount = bloodOxygenTaps + 1;
+    if (newCount >= 5) {
+      await OnboardingService.setForceShowOnboarding(true);
+      Alert.alert('Dev Mode', 'Onboarding will show on every app launch');
+      setBloodOxygenTaps(0);
+    } else {
+      setBloodOxygenTaps(newCount);
+    }
+  };
+
   return (
     <Modal
       visible={visible}
@@ -1379,7 +1394,9 @@ if (chartRange === 'all' && filteredHistory.length > CHART_DATA_RANGES.MONTHLY_A
           {/* Blood Oxygen Timeline */}
           {sleepDetailData.sleepStartDate && sleepDetailData.sleepEndDate && (
             <View style={[styles.section, { marginTop: 12 }]}>
-              <Text style={styles.sectionTitle}>Blood Oxygen</Text>
+              <TouchableOpacity onPress={handleBloodOxygenTap} activeOpacity={1}>
+                <Text style={styles.sectionTitle}>Blood Oxygen</Text>
+              </TouchableOpacity>
               <Text style={styles.spo2Subtext}>
                 Reflects how consistently your body receives oxygen during sleep.
               </Text>

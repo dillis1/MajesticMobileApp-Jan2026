@@ -111,7 +111,6 @@ const ProfileScreen: React.FC<ProfileScreenProps> = ({
       </View>
       
       <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
-        <Text style={styles.label}>Profile</Text>
         <Text style={styles.description}>
           Update your profile information to get accurate health insights and calculations.
         </Text>
