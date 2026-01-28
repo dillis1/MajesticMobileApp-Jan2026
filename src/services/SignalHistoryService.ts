@@ -218,9 +218,9 @@ export function getScoreRelativeToBaseline(
 export function getRelativeText(position: RelativePosition): string {
   switch (position) {
     case 'lower':
-      return ' and lower than your typical range';
+      return ', lower than your typical range';
     case 'higher':
-      return ' and higher than your typical range';
+      return ', higher than your typical range';
     case 'typical':
     default:
       return '';

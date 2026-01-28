@@ -2126,7 +2126,9 @@ export async function getSymptomRadarInterpretation(
     body = `No unusual deviations detected${relativeText}.`;
   } else if (drivers.length > 0) {
     // List top 1-2 drivers for minor/major signs
-    const driverLabels = drivers.slice(0, 2).map(d => RADAR_DRIVER_TEXT[d] || d);
+    const driverLabels = drivers.slice(0, 2).map(d => 
+      (RADAR_DRIVER_TEXT[d] || d).replace(/\.$/, '')
+    );
     body = `Elevated: ${driverLabels.join(', ')}${relativeText}.`;
   } else {
     body = radarLevel === 'minor_signs' 
