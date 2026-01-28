@@ -1473,7 +1473,8 @@ function getSleepDeeperBreakdown(
 function getSleepDriver(
   components: SleepScoreComponents,
   score?: number,
-  userSeed: number = 0
+  userSeed: number = 0,
+  rawData?: SleepInterpretationInput['rawData']
 ): { driver: string; driverKey: string; isMinor: boolean } {
   const NEUTRAL = 75;
   const MINOR_THRESHOLD = 3;
@@ -1522,8 +1523,21 @@ function getSleepDriver(
     const variants = SLEEP_DRIVER_TEXT[maxKey]?.positive;
     driver = variants ? selectVariant(variants, userSeed) : DRIVER_FALLBACKS.sleep;
   } else {
-    const variants = SLEEP_DRIVER_TEXT[maxKey]?.negative;
-    driver = variants ? selectVariant(variants, userSeed) : DRIVER_FALLBACKS.sleep;
+    // Added special case check for duration driver
+    if (maxKey === 'duration' && rawData?.totalSleepMinutes) {
+      const isOversleep = rawData.totalSleepMinutes > SLEEP_DURATION.TARGET_MINUTES;
+      if (isOversleep) {
+        // Use neutral text: "Duration led slightly, but all factors were near baseline"
+        driver = selectVariant(SLEEP_MINOR_DRIVER_PATTERNS, userSeed)('Duration');
+      } else {
+        // Use specific undersleep text: "You slept less than needed"
+        driver = selectVariant(SLEEP_DRIVER_TEXT.duration.negative, userSeed);
+      }
+    } else {
+      // Default negative handling for other drivers
+      const variants = SLEEP_DRIVER_TEXT[maxKey]?.negative;
+      driver = variants ? selectVariant(variants, userSeed) : DRIVER_FALLBACKS.sleep;
+    }
   }
   
   return { driver, driverKey: maxKey, isMinor };
@@ -1557,7 +1571,7 @@ export async function getSleepInterpretation(
   const relativeText = getRelativeText(relative);
   
   // Get driver with weighted contributions (with variant selection)
-  const { driver, driverKey, isMinor } = getSleepDriver(components, score, userSeed);
+  const { driver, driverKey, isMinor } = getSleepDriver(components, score, userSeed, rawData);
   
   // Apply contradiction softening for borderline range (60-79) with negative driver
   let finalDriver = driver;
