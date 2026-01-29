@@ -12,6 +12,7 @@ import { ReadinessScoreHistoryService } from '../services/ReadinessScoreHistoryS
 import { ReadinessBaselineService } from '../services/ReadinessBaselineService';
 import { HEALTH_PERMISSIONS } from '../constants/healthConstants';
 import HealthKitDataMapper from '../utils/HealthKitDataMapper';
+import AnalyticsService from '../services/AnalyticsService';
 
 export type PermissionState = 'checking' | 'granted' | 'denied' | 'not_requested';
 
@@ -267,6 +268,20 @@ export const useHealthDataConsolidated = (): UseHealthDataReturn => {
         HealthKitService.getRespirationRate(),
       ]);
 
+      // Log raw HealthKit data BEFORE calculation (for diagnostics)
+      const heartRateValueRaw = heartRate.status === 'fulfilled' ? heartRate.value : 0;
+      const hrvValueRaw = heartRateVariability.status === 'fulfilled' ? heartRateVariability.value : 0;
+      const stepsValueRaw = steps.status === 'fulfilled' ? steps.value : 0;
+      
+      AnalyticsService.trackHealthKitRaw({
+        heartRateBpm: heartRateValueRaw,
+        hrvMs: hrvValueRaw,
+        stepsCount: stepsValueRaw,
+        activeEnergyKcal: caloriesValue,
+        hasError: heartRate.status === 'rejected' || heartRateVariability.status === 'rejected',
+        errorMessage: heartRate.status === 'rejected' ? String(heartRate.reason) : undefined,
+      });
+
       // Calculate complex metrics
       const [readinessComponentsResult, sleepScoreResult, stressData] = await Promise.all([
         HealthKitService.getReadinessComponents(),
@@ -275,6 +290,12 @@ export const useHealthDataConsolidated = (): UseHealthDataReturn => {
       ]);
       const { components: sleepScoreComponents, detailedSleepData } = sleepScoreResult;
       const totalSleepHours = detailedSleepData.coreSleep + detailedSleepData.asleepSleep + detailedSleepData.deepSleep + detailedSleepData.remSleep;
+      
+      // Log sleep-specific raw data after sleep is calculated
+      AnalyticsService.trackHealthKitRaw({
+        sleepMinutes: Math.round(totalSleepHours * 60),
+        hasError: false,
+      });
 
       // Save sleep score to history (fire-and-forget, don't block main flow)
       if (
