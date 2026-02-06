@@ -2056,7 +2056,7 @@ class HealthKitService {
       // Check if the method exists on the native module (iOS 17+ only)
       if (typeof this.healthKit!.getPhysicalEffortSamples !== 'function') {
         console.log('[HealthKit] ❌ getPhysicalEffortSamples method not found - likely iOS < 17');
-        reject(new HealthKitNoDataError('Physical Effort not available - requires iOS 17+'));
+        resolve([]);  // Return empty array instead of rejecting
         return;
       }
 

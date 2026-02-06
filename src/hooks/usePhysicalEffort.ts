@@ -52,11 +52,11 @@ export function usePhysicalEffort(): UsePhysicalEffortResult {
       setActivitySummary(summary);
     } catch (err) {
       if (err instanceof HealthKitNotInitializedError) {
-        setError('HealthKit not initialized');
+        setError('Unable to load data');
         setData(null);
         setActivitySummary(DEFAULT_ACTIVITY_SUMMARY);
       } else {
-        setError(err instanceof Error ? err.message : 'Unknown error');
+        setError('Unable to load data');
         // Set default data on error
         setData(null);
         setActivitySummary(DEFAULT_ACTIVITY_SUMMARY);

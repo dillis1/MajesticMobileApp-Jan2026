@@ -62,6 +62,10 @@ import MajesticAgeScoreCardV1_2 from './MajesticAgeScoreCardV1_2';
 import MajesticAgeDetailsScreenV1_2 from './MajesticAgeDetailsScreenV1_2';
 import { StressStatePersistenceService } from '../services/StressStatePersistenceService';
 import HealthKitService, { HealthKitSample } from '../services/HealthKitBridge';
+import { SleepScoreComponents, ReadinessComponents, StabilityBand, HealthMetrics as HealthMetricsType } from '../types/health';
+import { TrainingLoadMetrics } from '../types/trainingLoad';
+import { CardState, EmptyReason, deriveCardState, getEmptyReason, PermissionState } from '../types/cardState';
+import { CardLoadingSkeleton, CardEmptyState } from './ui/CardShell';
 
 interface HealthMetricsComponentProps {
   onUploadPress?: () => void;
@@ -132,7 +136,14 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
     permissionState,
   } = useHealthDataConsolidated();
   console.log('Metrics >>>', metrics);
-  const { metrics: trainingLoadMetrics, initialize: initializeTrainingLoad, initialized: trainingLoadInitialized, forceRefresh: forceRefreshTrainingLoad, refresh: refreshTrainingLoad } = useTrainingLoad();
+  const { 
+    metrics: trainingLoadMetrics, 
+    initialize: initializeTrainingLoad, 
+    initialized: trainingLoadInitialized, 
+    refresh: refreshTrainingLoad,
+    loading: trainingLoadLoading,
+    error: trainingLoadError
+  } = useTrainingLoad();
   const { 
     stabilityState, 
     stabilityScore, 
@@ -147,10 +158,10 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
     instabilityScores, 
     instabilityIndex, 
     ewmaInstability, 
-    loading: stabilityLoading, 
-    error: stabilityError, 
+    isLoading: stabilityLoading,  // FIX: was 'loading'
     refreshStabilityData 
   } = useHealthStability();
+  // Note: Use stabilityState.error throughout (not a direct return)
   
   const {
     fitnessData,
@@ -170,7 +181,9 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
   const { 
     data: physicalEffortData, 
     activitySummary: physicalEffortActivitySummary, 
-    isLoading: physicalEffortLoading 
+    isLoading: physicalEffortLoading,
+    error: physicalEffortError,
+    refresh: refreshPhysicalEffort
   } = usePhysicalEffort();
   
   // Majestic Age v1.2 hook
@@ -178,6 +191,7 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
     paceResult: majesticAgeV1_2Result,
     loading: majesticAgeV1_2Loading,
     error: majesticAgeV1_2Error,
+    refresh: refreshMajesticAge,
   } = useHealthspanV1_2();
   
   // Create enhanced metrics with stability and fitness scores
@@ -196,6 +210,9 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
   
   // Data status tracking - check for watch-quality data
   const [dataStatus, setDataStatus] = useState<'checking' | 'available' | 'missing'>('checking');
+  
+  // Permission state for CardState system (simplified - always 'granted' since Architecture B removed blocking)
+  const [permissionState, setPermissionState] = useState<PermissionState>('granted');
   
   // Check if user has WATCH-QUALITY data for core signals
   // CRITICAL: Don't just check presence - check quality
@@ -228,6 +245,9 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
     }
   }, [loading, hasUsableData]);
   
+  // Training Load timeout state
+  const [trainingLoadTimedOut, setTrainingLoadTimedOut] = useState(false);
+  
   // Retry data fetch
   
   const [showProfile, setShowProfile] = useState(false);
@@ -247,6 +267,8 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
   const [showFitnessDetails, setShowFitnessDetails] = useState(false);
   const [showSymptomRadarDetails, setShowSymptomRadarDetails] = useState(false);
   const [symptomRadarData, setSymptomRadarData] = useState<SymptomRadarData | null>(null);
+  const [symptomRadarLoading, setSymptomRadarLoading] = useState(false);
+  const [symptomRadarError, setSymptomRadarError] = useState<string | null>(null);
   const [showPhysicalEffortDetails, setShowPhysicalEffortDetails] = useState(false);
   const [showMajesticAgeDetailsV1_2, setShowMajesticAgeDetailsV1_2] = useState(false);
   const [showAdvanced, setShowAdvanced] = useState(false);
@@ -443,6 +465,24 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
       });
     }
   }, [trainingLoadInitialized, initializeTrainingLoad, profileLoading, profileAge, profileSex]);
+
+  // Training Load timeout - prevent infinite loading
+  useEffect(() => {
+    // Reset timeout when loading starts or initialization succeeds
+    if (trainingLoadLoading || trainingLoadInitialized) {
+      setTrainingLoadTimedOut(false);
+      return;
+    }
+    
+    // Start timeout if not initialized, no error, not loading, and not already timed out
+    if (!trainingLoadInitialized && !trainingLoadError && !trainingLoadLoading && !trainingLoadTimedOut) {
+      const timeoutId = setTimeout(() => {
+        setTrainingLoadTimedOut(true);
+      }, 10000);
+      
+      return () => clearTimeout(timeoutId);
+    }
+  }, [trainingLoadInitialized, trainingLoadError, trainingLoadLoading, trainingLoadTimedOut]);
 
   // Initialize v1.2 stress state
   useEffect(() => {
@@ -652,6 +692,8 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
     const calculateSymptomRadar = async () => {
       console.log('🔵 [SymptomRadar] Starting calculation (using pre-fetched stability data)...');
       const startTime = Date.now();
+      setSymptomRadarLoading(true);
+      setSymptomRadarError(null);
       
       try {
         // Add timeout to prevent infinite hanging
@@ -681,6 +723,8 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
           lastCalculated: new Date().toISOString(),
           calculationVersion: '1.4.0',
         });
+      } finally {
+        setSymptomRadarLoading(false);
       }
     };
     calculateSymptomRadar();
@@ -792,12 +836,20 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
           <View style={styles.cardsSection}>
             <DebugRawTextGuard label="HealthMetrics.Cards">
           
-          {/* No Data Banner - Show when required signals missing */}
+          {/* Data availability checks for CardState and Banner */}
+          {/* CRITICAL: Define these before banner so both banner and cards use same logic */}
           {(() => {
-            // Check if we have actual data (not just default/fallback values)
-            const hasSleepData = sleepScoreComponents && sleepScoreComponents.final !== undefined;
-            const hasReadinessData = readinessComponents && readinessComponents.final !== undefined;
-            const hasStressData = stressV1_4Score !== undefined && stressV1_4Score !== null && stressV1_4Score > 0;
+            // Data availability checks for required signals
+            const hasSleepData = sleepScoreComponents && 
+              sleepScoreComponents.final !== undefined &&
+              sleepScoreComponents.final !== null;
+            
+            const hasReadinessData = readinessComponents && 
+              readinessComponents.final !== undefined && 
+              readinessComponents.final !== null &&
+              !isNaN(readinessComponents.final);
+            
+            const hasStressData = stressV1_4Score > 0;
             
             const requiredSignals = [
               hasSleepData,
