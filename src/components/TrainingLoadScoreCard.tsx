@@ -5,8 +5,9 @@ import { HEALTH_COLORS, CARD_BORDER } from '../constants/healthConstants';
 import { TrainingLoadMetrics } from '../types/trainingLoad';
 
 interface TrainingLoadScoreCardProps {
-  trainingLoadMetrics: TrainingLoadMetrics;
+  trainingLoadMetrics: TrainingLoadMetrics | null;
   onPress?: () => void;
+  locked?: boolean;
 }
 
 // Training Load Level Mapping and Advice
@@ -82,7 +83,24 @@ export const calculateTrainingLoadRingFill = (ratio: number): number => {
 const TrainingLoadScoreCard: React.FC<TrainingLoadScoreCardProps> = memo(({
   trainingLoadMetrics,
   onPress,
+  locked = false,
 }) => {
+  // Locked state - show placeholder
+  if (locked || !trainingLoadMetrics) {
+    return (
+      <View style={styles.container}>
+        <View style={styles.header}>
+          <Text style={styles.title}>Training Load</Text>
+        </View>
+        <View style={styles.lockedState}>
+          <Text style={styles.lockIcon}>🔒</Text>
+          <Text style={styles.lockedTitle}>No workout data</Text>
+          <Text style={styles.lockedSubtext}>Sync workouts from Apple Watch</Text>
+        </View>
+      </View>
+    );
+  }
+  
   const { loadRatio, acuteLoad, chronicLoad } = trainingLoadMetrics;
 
   // Check for empty state (no qualifying workouts)
@@ -352,6 +370,28 @@ const styles = StyleSheet.create({
     height: 30,
     backgroundColor: HEALTH_COLORS.circular.background,
     marginHorizontal: 8,
+  },
+  lockedState: {
+    alignItems: 'center',
+    paddingVertical: 60,
+    paddingHorizontal: 20,
+  },
+  lockIcon: {
+    fontSize: 32,
+    marginBottom: 12,
+    opacity: 0.5,
+  },
+  lockedTitle: {
+    fontSize: 17,
+    fontWeight: '600',
+    color: HEALTH_COLORS.text.primary,
+    marginBottom: 4,
+    textAlign: 'center',
+  },
+  lockedSubtext: {
+    fontSize: 14,
+    color: HEALTH_COLORS.text.secondary,
+    textAlign: 'center',
   },
 });
 

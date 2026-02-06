@@ -22,7 +22,6 @@ import OnboardingService from '../../services/OnboardingService';
 
 // Permission flow screens (part of onboarding)
 import PermissionExplanationScreen from '../PermissionExplanationScreen';
-import PermissionBlockedScreen from '../PermissionBlockedScreen';
 import DataHydrationScreen from '../DataHydrationScreen';
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
@@ -34,7 +33,6 @@ const nightBackground = require('../../assets/backgrounds/night.png');
 type OnboardingPhase = 
   | 'swipeable_screens'   // Regular onboarding
   | 'permissions'         // Permission explanation + request
-  | 'permissions_blocked' // Permissions denied (with retry)
   | 'data_hydration';     // Waiting for data
 
 interface OnboardingFlowProps {
@@ -64,15 +62,8 @@ const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ onComplete }) => {
 
   // Permission flow callbacks
   const handlePermissionsGranted = useCallback(() => {
+    console.log('✅ Permissions requested, proceeding to hydration');
     setPhase('data_hydration');
-  }, []);
-
-  const handlePermissionsDenied = useCallback(() => {
-    setPhase('permissions_blocked');
-  }, []);
-
-  const handleRetryPermissions = useCallback(() => {
-    setPhase('permissions');
   }, []);
 
   const handleDataReady = useCallback(async () => {
@@ -157,24 +148,12 @@ const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ onComplete }) => {
         <Image source={nightBackground} style={styles.backgroundImage} resizeMode="cover" />
         <PermissionExplanationScreen 
           onPermissionsGranted={handlePermissionsGranted}
-          onPermissionsDenied={handlePermissionsDenied}
         />
       </View>
     );
   }
 
-  // PHASE 3: Permissions blocked (with star background)
-  if (phase === 'permissions_blocked') {
-    console.log('🚫 Rendering permissions blocked screen');
-    return (
-      <View style={styles.container}>
-        <Image source={nightBackground} style={styles.backgroundImage} resizeMode="cover" />
-        <PermissionBlockedScreen onRetry={handleRetryPermissions} />
-      </View>
-    );
-  }
-
-  // PHASE 4: Data hydration (with star background)
+  // PHASE 3: Data hydration (with star background)
   if (phase === 'data_hydration') {
     console.log('⏳ Rendering data hydration screen');
     return (

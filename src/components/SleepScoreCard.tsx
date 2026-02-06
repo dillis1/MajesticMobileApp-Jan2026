@@ -20,7 +20,7 @@ interface SleepCardData {
 }
 
 interface SleepScoreCardProps {
-  sleepScoreComponents: SleepScoreComponents;
+  sleepScoreComponents: SleepScoreComponents | null;
   isRealData?: boolean;
   sleepMetrics?: Pick<
     HealthMetrics,
@@ -35,6 +35,7 @@ interface SleepScoreCardProps {
     | 'sleepStages'
   > | null;
   onPress?: () => void;
+  locked?: boolean;
 }
 
 const SleepScoreCard: React.FC<SleepScoreCardProps> = memo(({
@@ -42,7 +43,24 @@ const SleepScoreCard: React.FC<SleepScoreCardProps> = memo(({
   isRealData = false,
   sleepMetrics = null,
   onPress,
+  locked = false,
 }) => {
+  // Locked state - show placeholder
+  if (locked || !sleepScoreComponents) {
+    return (
+      <View style={styles.container}>
+        <View style={styles.header}>
+          <Text style={styles.title}>Sleep</Text>
+        </View>
+        <View style={styles.lockedState}>
+          <Text style={styles.lockIcon}>🔒</Text>
+          <Text style={styles.lockedTitle}>No sleep data yet</Text>
+          <Text style={styles.lockedSubtext}>Wear Apple Watch overnight</Text>
+        </View>
+      </View>
+    );
+  }
+  
   const { final } = sleepScoreComponents;
 
   // Convert hours to minutes safely
@@ -568,6 +586,28 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '500',
     color: HEALTH_COLORS.text.primary,
+  },
+  lockedState: {
+    alignItems: 'center',
+    paddingVertical: 60,
+    paddingHorizontal: 20,
+  },
+  lockIcon: {
+    fontSize: 32,
+    marginBottom: 12,
+    opacity: 0.5,
+  },
+  lockedTitle: {
+    fontSize: 17,
+    fontWeight: '600',
+    color: HEALTH_COLORS.text.primary,
+    marginBottom: 4,
+    textAlign: 'center',
+  },
+  lockedSubtext: {
+    fontSize: 14,
+    color: HEALTH_COLORS.text.secondary,
+    textAlign: 'center',
   },
 });
 

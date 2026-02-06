@@ -22,7 +22,7 @@ if (__DEV__) {
 }
 
 function App() {
-  console.log('🚀🚀🚀 LATEST CODE VERSION 3.0 - App started with PERMISSION FLOW! 🚀🚀🚀');
+  console.log('🚀🚀🚀 LATEST CODE VERSION 3.1 - App started with PERMISSION FLOW! 🚀🚀🚀');
   console.log('📱 Majestic Health App with onboarding-integrated permissions');
   console.log('🔧 DEV: Auto-resetting onboarding for testing');
   

@@ -784,6 +784,45 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
           {/* Cards on black, close to rings */}
           <View style={styles.cardsSection}>
             <DebugRawTextGuard label="HealthMetrics.Cards">
+          
+          {/* No Data Banner - Show when required signals missing */}
+          {(() => {
+            const requiredSignals = [
+              sleepScoreComponents,
+              readinessComponents,
+              stressV1_4Score !== undefined && stressV1_4Score !== null,
+            ];
+            const anyRequiredSignalMissing = requiredSignals.some(s => !s);
+            
+            return anyRequiredSignalMissing ? (
+              <View style={styles.noDataBanner}>
+                <Text style={styles.bannerTitle}>Health data not available yet</Text>
+                <Text style={styles.bannerText}>
+                  This can happen if your Apple Watch hasn't recorded data yet or if Health permissions aren't enabled.
+                </Text>
+                <View style={styles.bannerButtons}>
+                  <TouchableOpacity 
+                    style={styles.primaryBannerButton}
+                    onPress={() => {
+                      const { Linking } = require('react-native');
+                      Linking.openURL('x-apple-health://').catch(() => {
+                        console.log('[HealthMetrics] Could not open Health app');
+                      });
+                    }}
+                  >
+                    <Text style={styles.primaryBannerButtonText}>Enable Health Access</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity 
+                    style={styles.secondaryBannerButton}
+                    onPress={refetch}
+                  >
+                    <Text style={styles.secondaryBannerButtonText}>Check Again</Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+            ) : null;
+          })()}
+          
           {/* Symptom Radar at TOP when signs detected */}
             {symptomRadarData && 
              (symptomRadarData.status === 'active' || symptomRadarData.status === 'provisional') &&
@@ -798,28 +837,26 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
             )}
           
           {/* Rank 1: Sleep / Recharge */}
-            {sleepScoreComponents && (
-              <View style={styles.cardContainer}>
-                <SleepScoreCard 
-                  sleepScoreComponents={sleepScoreComponents}
-                  isRealData={isSleepScoreRealData}
-                  sleepMetrics={metrics}
-                  onPress={() => setShowSleepDetails(true)}
-                />
-              </View>
-            )}
+          <View style={styles.cardContainer}>
+            <SleepScoreCard 
+              sleepScoreComponents={sleepScoreComponents}
+              isRealData={isSleepScoreRealData}
+              sleepMetrics={metrics}
+              locked={!sleepScoreComponents}
+              onPress={() => setShowSleepDetails(true)}
+            />
+          </View>
           
           {/* Rank 2: Readiness / Recovery Capacity v1.2 */}
-            {readinessComponents && (
-              <View style={styles.cardContainer}>
-                <ReadinessScoreCardV1_2 
-                  readinessComponents={readinessComponents}
-                  readinessData={readinessData}
-                  isRealData={isReadinessRealData}
-                  onPress={() => setShowReadinessDetailsV1_2(true)}
-                />
-              </View>
-            )}
+          <View style={styles.cardContainer}>
+            <ReadinessScoreCardV1_2 
+              readinessComponents={readinessComponents}
+              readinessData={readinessData}
+              isRealData={isReadinessRealData}
+              locked={!readinessComponents}
+              onPress={() => setShowReadinessDetailsV1_2(true)}
+            />
+          </View>
           
           {/* Rank 3: Stress v1.4 */}
             {stressData && stressData.stressScore !== undefined && (
@@ -843,23 +880,23 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
             </View>
           
           {/* 5. Training Load */}
-            {trainingLoadMetrics && (
-              <View style={styles.cardContainer}>
-                <TrainingLoadScoreCard 
-                  trainingLoadMetrics={trainingLoadMetrics}
-                  onPress={() => setShowTrainingLoadDetails(true)}
-                />
-              </View>
-            )}
+          <View style={styles.cardContainer}>
+            <TrainingLoadScoreCard 
+              trainingLoadMetrics={trainingLoadMetrics}
+              locked={!trainingLoadMetrics}
+              onPress={() => setShowTrainingLoadDetails(true)}
+            />
+          </View>
           
           {/* 6. Majestic Age v1.2 / Pace of Aging */}
-            <View style={styles.cardContainer}>
-              <MajesticAgeScoreCardV1_2
-                paceResult={majesticAgeV1_2Result}
-                loading={majesticAgeV1_2Loading}
-                onPress={() => setShowMajesticAgeDetailsV1_2(true)}
-              />
-            </View>
+          <View style={styles.cardContainer}>
+            <MajesticAgeScoreCardV1_2
+              paceResult={majesticAgeV1_2Result}
+              loading={majesticAgeV1_2Loading}
+              locked={!majesticAgeV1_2Result}
+              onPress={() => setShowMajesticAgeDetailsV1_2(true)}
+            />
+          </View>
           
           {/* 7. Symptom Radar - only here when no signs detected */}
             {symptomRadarData && 
@@ -1142,6 +1179,59 @@ const styles = StyleSheet.create({
   cardContainer: {
     paddingHorizontal: 20,
     paddingVertical: 8,
+  },
+  noDataBanner: {
+    backgroundColor: 'rgba(255, 159, 10, 0.15)',
+    borderRadius: 16,
+    padding: 20,
+    marginHorizontal: 20,
+    marginBottom: 16,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 159, 10, 0.3)',
+  },
+  bannerIcon: {
+    fontSize: 24,
+    marginBottom: 8,
+  },
+  bannerTitle: {
+    fontSize: 17,
+    fontWeight: '600',
+    color: '#FF9F0A',
+    marginBottom: 8,
+  },
+  bannerText: {
+    fontSize: 15,
+    color: 'rgba(255, 255, 255, 0.8)',
+    lineHeight: 21,
+    marginBottom: 16,
+  },
+  bannerButtons: {
+    flexDirection: 'row',
+    gap: 12,
+  },
+  primaryBannerButton: {
+    flex: 1,
+    backgroundColor: '#0A84FF',
+    paddingVertical: 12,
+    borderRadius: 10,
+    alignItems: 'center',
+  },
+  primaryBannerButtonText: {
+    color: '#FFFFFF',
+    fontSize: 15,
+    fontWeight: '600',
+  },
+  secondaryBannerButton: {
+    flex: 1,
+    backgroundColor: 'rgba(255, 255, 255, 0.1)',
+    paddingVertical: 12,
+    borderRadius: 10,
+    alignItems: 'center',
+  },
+  secondaryBannerButtonText: {
+    color: '#FFFFFF',
+    fontSize: 15,
+    fontWeight: '600',
   },
   advancedToggle: {
     alignSelf: 'center',

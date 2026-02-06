@@ -6,10 +6,11 @@ import { ReadinessComponents, ReadinessData } from '../types/health';
 import { clamp } from '../services/ReadinessService';
 
 interface ReadinessScoreCardV1_2Props {
-  readinessComponents: ReadinessComponents;
+  readinessComponents: ReadinessComponents | null;
   readinessData?: ReadinessData | null;
   isRealData?: boolean;
   onPress?: () => void;
+  locked?: boolean;
 }
 
 // Majestic Readiness Advice Map based on the provided table
@@ -84,7 +85,24 @@ const ReadinessScoreCardV1_2: React.FC<ReadinessScoreCardV1_2Props> = memo(({
   readinessData,
   isRealData = false,
   onPress,
+  locked = false,
 }) => {
+  // Locked state - show placeholder
+  if (locked || !readinessComponents) {
+    return (
+      <View style={styles.container}>
+        <View style={styles.header}>
+          <Text style={styles.title}>Readiness</Text>
+        </View>
+        <View style={styles.lockedState}>
+          <Text style={styles.lockIcon}>🔒</Text>
+          <Text style={styles.lockedTitle}>Calculating readiness</Text>
+          <Text style={styles.lockedSubtext}>Needs sleep & HR data</Text>
+        </View>
+      </View>
+    );
+  }
+  
   // Calculate v1.3 readiness score
   const readinessScoreV1_3 = useMemo(() => {
     if (!readinessData) {
@@ -395,6 +413,28 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     marginBottom: 8,
     paddingHorizontal: 10,
+  },
+  lockedState: {
+    alignItems: 'center',
+    paddingVertical: 60,
+    paddingHorizontal: 20,
+  },
+  lockIcon: {
+    fontSize: 32,
+    marginBottom: 12,
+    opacity: 0.5,
+  },
+  lockedTitle: {
+    fontSize: 17,
+    fontWeight: '600',
+    color: HEALTH_COLORS.text.primary,
+    marginBottom: 4,
+    textAlign: 'center',
+  },
+  lockedSubtext: {
+    fontSize: 14,
+    color: HEALTH_COLORS.text.secondary,
+    textAlign: 'center',
   },
 });
 

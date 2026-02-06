@@ -11,19 +11,18 @@ import { HEALTH_PERMISSIONS } from '../constants/healthConstants';
 
 interface PermissionExplanationScreenProps {
   onPermissionsGranted: () => void;
-  onPermissionsDenied: () => void;
 }
 
 const PermissionExplanationScreen: React.FC<PermissionExplanationScreenProps> = ({
   onPermissionsGranted,
-  onPermissionsDenied,
 }) => {
   const [isRequesting, setIsRequesting] = useState(false);
   
-  console.log('🎯 PermissionExplanationScreen MOUNTED');
+  console.log('🎯 PermissionExplanationScreen MOUNTED - VERSION 3.1');
+  console.log('🔧 Architecture B: No validation, always proceed after permission request');
   
   /**
-   * Request permissions and validate via functional test
+   * Request permissions - no validation due to iOS HealthKit READ permission opacity
    */
   const handleContinue = async () => {
     console.log('👆 Continue button pressed');
@@ -31,55 +30,21 @@ const PermissionExplanationScreen: React.FC<PermissionExplanationScreenProps> = 
     
     try {
       // Request HealthKit permissions
+      console.log('[Permissions v3.1] Requesting HealthKit permissions...');
       await HealthKitService.initialize(HEALTH_PERMISSIONS);
       
       // Wait for user to complete iOS permission dialog
       await new Promise(resolve => setTimeout(resolve, 2000));
       
-      // Validate permissions with functional data fetch
-      const isValid = await validatePermissionsWithDataFetch();
-      
-      if (isValid) {
-        onPermissionsGranted();
-      } else {
-        onPermissionsDenied();
-      }
+      // Always proceed - cannot reliably validate READ permissions
+      console.log('[Permissions v3.1] Permission request completed, proceeding to hydration');
+      onPermissionsGranted();
     } catch (error) {
       console.error('[Permissions] Request failed:', error);
-      onPermissionsDenied();
+      // Even on error, proceed (iOS may return error for privacy reasons)
+      onPermissionsGranted();
     } finally {
       setIsRequesting(false);
-    }
-  };
-  
-  /**
-   * Validate permissions by attempting to fetch data
-   * iOS doesn't expose read permission status, so we test functionality
-   */
-  const validatePermissionsWithDataFetch = async (): Promise<boolean> => {
-    try {
-      // Test with promise-based methods only (getSleepSamples is callback-based)
-      const testPromises = [
-        HealthKitService.getSteps().catch(() => 0),
-        HealthKitService.getHeartRate().catch(() => 0),
-        HealthKitService.getHeartRateVariability().catch(() => 0),
-      ];
-      
-      const results = await Promise.allSettled(testPromises);
-      
-      // Check if any fetch succeeded without error
-      const hasAnySuccess = results.some(r => r.status === 'fulfilled');
-      
-      if (!hasAnySuccess) {
-        console.log('[Permissions] All data fetches failed - permissions likely denied');
-        return false;
-      }
-      
-      console.log('[Permissions] Functional validation passed');
-      return true;
-    } catch (error) {
-      console.error('[Permissions] Validation error:', error);
-      return false;
     }
   };
   
@@ -87,10 +52,8 @@ const PermissionExplanationScreen: React.FC<PermissionExplanationScreenProps> = 
     <View style={styles.container}>
       <Text style={styles.title}>Health Access Required</Text>
       <Text style={styles.body}>
-        Majestic uses your Apple Watch data to compute recovery, 
-        training load, sleep quality, and daily health insights.
-        {'\n\n'}
-        Health access is required to continue.
+        Majestic requires health permissions to continue. These permissions 
+        allow Majestic to calculate your health scores and insights.
       </Text>
       
       <TouchableOpacity 

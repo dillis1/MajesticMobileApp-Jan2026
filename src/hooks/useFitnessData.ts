@@ -103,10 +103,10 @@ export const useFitnessData = () => {
         console.log(`✅ Using ${vo2MaxSamples.length} real HealthKit VO₂ max samples`);
         
       } catch (error: unknown) {
-        console.error('🔴 Actual VO2Max fetch error:', error);
-        console.error('🔴 Error type:', error?.constructor?.name);
-        console.error('🔴 Error message:', error instanceof Error ? error.message : String(error));
+        console.log('[Fitness] VO2Max fetch failed:', error?.constructor?.name);
+        console.log('[Fitness] Message:', error instanceof Error ? error.message : String(error));
         
+        // Don't throw - return graceful error message for card to display
         if (error instanceof HealthKitAuthorizationError) {
           throw new Error('HealthKit authorization required for fitness data');
         } else if (error instanceof HealthKitNoDataError) {
@@ -132,7 +132,7 @@ export const useFitnessData = () => {
       return { fitnessData, isRealData };
 
     } catch (error: unknown) {
-      console.error('❌ Error calculating fitness score:', error);
+      console.log('[Fitness] Error calculating fitness score:', error);
       throw error;
     }
   }, []);
@@ -155,7 +155,7 @@ export const useFitnessData = () => {
         error: null,
       }));
     } catch (err: unknown) {
-      console.error('❌ Error fetching fitness data:', err);
+      console.log('[Fitness] Error fetching fitness data:', err);
       const errorMessage = err instanceof Error ? err.message : 'Failed to fetch fitness data';
       setState(prev => ({
         ...prev,

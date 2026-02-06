@@ -4,10 +4,11 @@ import Svg, { Circle } from 'react-native-svg';
 import { HEALTH_COLORS, CARD_BORDER } from '../constants/healthConstants';
 
 interface StressCardV1_4Props {
-  stressScore: number;
+  stressScore: number | undefined | null;
   timestamp?: number | null;  // windowStart timestamp from last valid HRV window
   isRealData?: boolean;
   onPress?: () => void;
+  locked?: boolean;
 }
 
 // Format timestamp for display (e.g., "3:53 pm")
@@ -49,7 +50,24 @@ const StressCardV1_4: React.FC<StressCardV1_4Props> = memo(({
   timestamp,
   isRealData = false,
   onPress,
+  locked = false,
 }) => {
+  // Locked state - show placeholder
+  if (locked || stressScore === undefined || stressScore === null) {
+    return (
+      <View style={styles.container}>
+        <View style={styles.header}>
+          <Text style={styles.title}>Stress</Text>
+        </View>
+        <View style={styles.lockedState}>
+          <Text style={styles.lockIcon}>🔒</Text>
+          <Text style={styles.lockedTitle}>No stress data</Text>
+          <Text style={styles.lockedSubtext}>Requires HRV data</Text>
+        </View>
+      </View>
+    );
+  }
+  
   // Find the corresponding stress level from the map
   const stressLevel = useMemo(() => {
     return STRESS_ADVICE_MAP.find(
@@ -244,6 +262,28 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     marginBottom: 8,
     paddingHorizontal: 10,
+  },
+  lockedState: {
+    alignItems: 'center',
+    paddingVertical: 60,
+    paddingHorizontal: 20,
+  },
+  lockIcon: {
+    fontSize: 32,
+    marginBottom: 12,
+    opacity: 0.5,
+  },
+  lockedTitle: {
+    fontSize: 17,
+    fontWeight: '600',
+    color: HEALTH_COLORS.text.primary,
+    marginBottom: 4,
+    textAlign: 'center',
+  },
+  lockedSubtext: {
+    fontSize: 14,
+    color: HEALTH_COLORS.text.secondary,
+    textAlign: 'center',
   },
 });
 

@@ -40,13 +40,31 @@ interface MajesticAgeScoreCardV1_2Props {
   paceResult: PaceOfAgingResult | null;
   loading?: boolean;
   onPress?: () => void;
+  locked?: boolean;
 }
 
 export function MajesticAgeScoreCardV1_2({
   paceResult,
   loading = false,
   onPress,
+  locked = false,
 }: MajesticAgeScoreCardV1_2Props) {
+  
+  // Locked state - show placeholder
+  if (locked || (!paceResult && !loading)) {
+    return (
+      <TouchableOpacity style={styles.card} disabled activeOpacity={1}>
+        <View style={styles.header}>
+          <Text style={styles.title}>Majestic Age</Text>
+        </View>
+        <View style={styles.lockedState}>
+          <Text style={styles.lockIcon}>🔒</Text>
+          <Text style={styles.lockedTitle}>Calibrating baseline</Text>
+          <Text style={styles.lockedSubtext}>Needs more health data</Text>
+        </View>
+      </TouchableOpacity>
+    );
+  }
   
   // Loading state
   if (loading) {
@@ -275,6 +293,28 @@ const styles = StyleSheet.create({
   emptySubtext: {
     fontSize: 12,
     color: Colors.textTertiary,
+  },
+  lockedState: {
+    alignItems: 'center',
+    paddingVertical: 60,
+    paddingHorizontal: 20,
+  },
+  lockIcon: {
+    fontSize: 32,
+    marginBottom: 12,
+    opacity: 0.5,
+  },
+  lockedTitle: {
+    fontSize: 17,
+    fontWeight: '600',
+    color: HEALTH_COLORS.text.primary,
+    marginBottom: 4,
+    textAlign: 'center',
+  },
+  lockedSubtext: {
+    fontSize: 14,
+    color: HEALTH_COLORS.text.secondary,
+    textAlign: 'center',
   },
 });
 

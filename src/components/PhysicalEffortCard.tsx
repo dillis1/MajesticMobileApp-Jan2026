@@ -9,15 +9,33 @@ import {
 
 interface PhysicalEffortCardProps {
   data: PhysicalEffortData | null;
-  isLoading: boolean;
+  isLoading?: boolean;
   onPress?: () => void;
+  locked?: boolean;
 }
 
 const PhysicalEffortCard: React.FC<PhysicalEffortCardProps> = memo(({
   data,
-  isLoading,
+  isLoading = false,
   onPress,
+  locked = false,
 }) => {
+  // Locked state - show placeholder
+  if (locked || (!data && !isLoading)) {
+    return (
+      <View style={styles.container}>
+        <View style={styles.header}>
+          <Text style={styles.title}>Physical Effort</Text>
+        </View>
+        <View style={styles.lockedState}>
+          <Text style={styles.lockIcon}>🔒</Text>
+          <Text style={styles.lockedTitle}>Building baseline</Text>
+          <Text style={styles.lockedSubtext}>Needs several days of activity</Text>
+        </View>
+      </View>
+    );
+  }
+  
   // SVG progress ring constants
   const RING_SIZE = 180;
   const STROKE_WIDTH = 12;
@@ -244,6 +262,28 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: HEALTH_COLORS.text.secondary,
     marginTop: 12,
+  },
+  lockedState: {
+    alignItems: 'center',
+    paddingVertical: 60,
+    paddingHorizontal: 20,
+  },
+  lockIcon: {
+    fontSize: 32,
+    marginBottom: 12,
+    opacity: 0.5,
+  },
+  lockedTitle: {
+    fontSize: 17,
+    fontWeight: '600',
+    color: HEALTH_COLORS.text.primary,
+    marginBottom: 4,
+    textAlign: 'center',
+  },
+  lockedSubtext: {
+    fontSize: 14,
+    color: HEALTH_COLORS.text.secondary,
+    textAlign: 'center',
   },
 });
 
