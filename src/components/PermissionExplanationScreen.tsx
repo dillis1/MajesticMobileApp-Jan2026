@@ -85,11 +85,6 @@ const PermissionExplanationScreen: React.FC<PermissionExplanationScreenProps> = 
   
   return (
     <View style={styles.container}>
-      {/* Debug indicator */}
-      <View style={styles.debugIndicator}>
-        <Text style={styles.debugText}>PERMISSION SCREEN VISIBLE ✅</Text>
-      </View>
-      
       <Text style={styles.title}>Health Access Required</Text>
       <Text style={styles.body}>
         Majestic uses your Apple Watch data to compute recovery, 
@@ -119,18 +114,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     paddingHorizontal: 32,
-  },
-  debugIndicator: {
-    position: 'absolute',
-    top: 60,
-    backgroundColor: 'rgba(0,255,0,0.8)',
-    padding: 12,
-    borderRadius: 8,
-  },
-  debugText: {
-    color: '#000',
-    fontWeight: 'bold',
-    fontSize: 14,
   },
   title: {
     fontSize: 28,
