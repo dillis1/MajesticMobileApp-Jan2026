@@ -24,6 +24,8 @@ interface SignalRingCompactProps {
   label: string;
   /** Optional press handler */
   onPress?: () => void;
+  /** If true, shows locked state (dashed circle icon, gray styling, no interaction) */
+  locked?: boolean;
 }
 
 // Ring dimensions (matching Oura more closely)
@@ -48,6 +50,7 @@ const SignalRingCompact: React.FC<SignalRingCompactProps> = memo(({
   icon,
   label,
   onPress,
+  locked = false,
 }) => {
   // Calculate stroke dash offset for progress
   const strokeDashoffset = useMemo(() => {
@@ -71,12 +74,12 @@ const SignalRingCompact: React.FC<SignalRingCompactProps> = memo(({
             cx={CENTER}
             cy={CENTER}
             r={RADIUS}
-            stroke={COLORS.backgroundRing}
+            stroke={locked ? 'rgba(255,255,255,0.08)' : COLORS.backgroundRing}
             strokeWidth={STROKE_WIDTH}
             fill="none"
           />
           {/* Progress ring */}
-          {fillPercent > 0 && (
+          {!locked && fillPercent > 0 && (
             <Circle
               cx={CENTER}
               cy={CENTER}
@@ -92,23 +95,35 @@ const SignalRingCompact: React.FC<SignalRingCompactProps> = memo(({
           )}
         </Svg>
 
-        {/* Center content (icon + score) - compact like Oura */}
+        {/* Center content (icon + score) - or locked indicator */}
         <View style={styles.centerContent}>
-          <SFIcon 
-            name={icon} 
-            size={16} 
-            color={COLORS.icon}
-          />
-          <Text style={[styles.scoreText, { fontSize: scoreFontSize }]}>{displayValue}</Text>
+          {locked ? (
+            <SFIcon 
+              name="circle.dashed" 
+              size={20} 
+              color="rgba(255,255,255,0.25)"
+            />
+          ) : (
+            <>
+              <SFIcon 
+                name={icon} 
+                size={16} 
+                color={COLORS.icon}
+              />
+              <Text style={[styles.scoreText, { fontSize: scoreFontSize }]}>{displayValue}</Text>
+            </>
+          )}
         </View>
       </View>
 
       {/* Label below ring */}
-      <Text style={styles.labelText} numberOfLines={1}>{label}</Text>
+      <Text style={[styles.labelText, locked && styles.labelLocked]} numberOfLines={1}>
+        {label}
+      </Text>
     </View>
   );
 
-  if (onPress) {
+  if (onPress && !locked) {
     return (
       <Pressable
         onPress={onPress}
@@ -161,6 +176,9 @@ const styles = StyleSheet.create({
     color: COLORS.label,
     marginTop: 6,
     textAlign: 'center',
+  },
+  labelLocked: {
+    color: 'rgba(255,255,255,0.3)',
   },
 });
 

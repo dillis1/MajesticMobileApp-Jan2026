@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useRef, ReactNode } from 'react';
+import React, { useState, useEffect, useCallback, useRef, ReactNode, useMemo } from 'react';
 import { ScrollView, StyleSheet, Modal, TouchableOpacity, Text, View, Animated, Alert, LayoutAnimation, Platform, UIManager, AppState, Image } from 'react-native';
 import LinearGradient from 'react-native-linear-gradient';
 import { getBackgroundVariant, BACKGROUND_IMAGES } from '../utils/getBackgroundVariant';
@@ -186,6 +186,42 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
     ...stabilityState.components,
     data: stabilityState.data,
   } : null;
+  
+  // Data status tracking - check for watch-quality data
+  const [dataStatus, setDataStatus] = useState<'checking' | 'available' | 'missing'>('checking');
+  
+  // Check if user has WATCH-QUALITY data for core signals
+  // CRITICAL: Don't just check presence - check quality
+  // iPhone can provide sleep/steps but without watch-quality metrics
+  const hasUsableData = useMemo(() => {
+    if (!metrics) return false;
+    
+    // Check for watch-quality indicators
+    // 1. Sleep must have stages (watch-only feature)
+    const hasWatchSleep = 
+      metrics.sleepDuration > 0 &&
+      (metrics.deepSleep && metrics.deepSleep > 0 || 
+       metrics.remSleep && metrics.remSleep > 0 || 
+       metrics.coreSleep && metrics.coreSleep > 0);
+    
+    // 2. HRV is watch-only metric (critical for readiness)
+    const hasHRV = metrics.heartRateVariability > 0;
+    
+    // 3. Readiness requires watch data (RHR + HRV)
+    const hasReadiness = metrics.readiness > 0;
+    
+    // Require watch-quality sleep AND at least one other watch metric
+    // This ensures we're not showing "available" for iPhone-only data
+    return hasWatchSleep && hasHRV && hasReadiness;
+  }, [metrics]);
+  
+  useEffect(() => {
+    if (!loading) {
+      setDataStatus(hasUsableData ? 'available' : 'missing');
+    }
+  }, [loading, hasUsableData]);
+  
+  // Retry data fetch
   
   const [showProfile, setShowProfile] = useState(false);
   const [showStressDetails, setShowStressDetails] = useState(false);
@@ -704,15 +740,43 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
             </View>
             <DebugRawTextGuard label="HealthMetrics.Header">
               <HealthHeader onProfilePress={() => setShowProfile(true)} />
+            </DebugRawTextGuard>
+            
+            <DebugRawTextGuard label="HealthMetrics.SignalRings">
+              
               <SignalRingRow
-                sleep={{ score: enhancedMetrics?.sleep || 0, onPress: () => setShowSleepDetails(true) }}
-                readiness={{ score: enhancedMetrics?.readiness || 0, onPress: () => setShowReadinessDetailsV1_2(true) }}
-                stress={{ score: stressV1_4Score, onPress: () => setShowStressDetailsV1_4(true) }}
-                physicalEffort={{ displayValue: physicalEffortData?.todayValue ?? 0, fillPercent: physicalEffortData?.todayPctOfBaseline ?? 0, onPress: () => setShowPhysicalEffortDetails(true) }}
-                trainingLoad={{ score: calculateTrainingLoadRingFill(trainingLoadMetrics?.loadRatio || 0), onPress: () => setShowTrainingLoadDetails(true) }}
-                aging={{ score: Math.round(majesticAgeV1_2Result?.ageNow?.ageYears || 0), onPress: () => setShowMajesticAgeDetailsV1_2(true) }}
-                symptomRadar={{ score: symptomRadarData?.radarScore || 0, onPress: () => setShowSymptomRadarDetails(true) }}
-                fitness={{ score: enhancedMetrics?.fitnessScore || 0, onPress: () => setShowFitnessDetails(true) }}
+                sleep={dataStatus === 'available' && enhancedMetrics?.sleep 
+                  ? { score: enhancedMetrics.sleep, onPress: () => setShowSleepDetails(true) }
+                  : { score: 0, locked: true }
+                }
+                readiness={dataStatus === 'available' && enhancedMetrics?.readiness
+                  ? { score: enhancedMetrics.readiness, onPress: () => setShowReadinessDetailsV1_2(true) }
+                  : { score: 0, locked: true }
+                }
+                stress={dataStatus === 'available' && stressV1_4Score
+                  ? { score: stressV1_4Score, onPress: () => setShowStressDetailsV1_4(true) }
+                  : { score: 0, locked: true }
+                }
+                physicalEffort={dataStatus === 'available' && physicalEffortData
+                  ? { displayValue: physicalEffortData.todayValue ?? 0, fillPercent: physicalEffortData.todayPctOfBaseline ?? 0, onPress: () => setShowPhysicalEffortDetails(true) }
+                  : { displayValue: 0, fillPercent: 0, locked: true }
+                }
+                trainingLoad={dataStatus === 'available' && trainingLoadMetrics
+                  ? { score: calculateTrainingLoadRingFill(trainingLoadMetrics.loadRatio || 0), onPress: () => setShowTrainingLoadDetails(true) }
+                  : { score: 0, locked: true }
+                }
+                aging={dataStatus === 'available' && majesticAgeV1_2Result?.ageNow
+                  ? { score: Math.round(majesticAgeV1_2Result.ageNow.ageYears || 0), onPress: () => setShowMajesticAgeDetailsV1_2(true) }
+                  : { score: 0, locked: true }
+                }
+                symptomRadar={dataStatus === 'available' && symptomRadarData?.radarScore
+                  ? { score: symptomRadarData.radarScore, onPress: () => setShowSymptomRadarDetails(true) }
+                  : { score: 0, locked: true }
+                }
+                fitness={dataStatus === 'available' && enhancedMetrics?.fitnessScore
+                  ? { score: enhancedMetrics.fitnessScore, onPress: () => setShowFitnessDetails(true) }
+                  : { score: 0, locked: true }
+                }
               />
             </DebugRawTextGuard>
           </View>

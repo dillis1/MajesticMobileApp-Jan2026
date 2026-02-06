@@ -16,10 +16,15 @@ import OnboardingFlow from './src/components/onboarding/OnboardingFlow';
 import OnboardingService from './src/services/OnboardingService';
 import { HEALTH_COLORS } from './src/constants/healthConstants';
 
+// Dev helpers for testing
+if (__DEV__) {
+  require('./src/utils/devHelpers');
+}
+
 function App() {
-  console.log('🚀🚀🚀 LATEST CODE VERSION 2.0 - App started! 🚀🚀🚀');
-  console.log('📱 Majestic Health App with real data, HRV permissions, and stress score UI');
-  console.log('🔧 Features: No sample data, proper error handling, historical baselines');
+  console.log('🚀🚀🚀 LATEST CODE VERSION 3.0 - App started with PERMISSION FLOW! 🚀🚀🚀');
+  console.log('📱 Majestic Health App with onboarding-integrated permissions');
+  console.log('🔧 DEV: Auto-resetting onboarding for testing');
   
   const isDarkMode = useColorScheme() === 'dark';
   const [showUploadModal, setShowUploadModal] = useState(false);
@@ -31,7 +36,24 @@ function App() {
   // Check onboarding status on mount
   useEffect(() => {
     const checkOnboarding = async () => {
+      console.log('🔍 Starting onboarding check...');
+      
+      // DEV: Force reset onboarding on every launch (for testing permission flow)
+      if (__DEV__) {
+        console.log('🔄 DEV MODE: Resetting onboarding...');
+        await OnboardingService.resetOnboarding();
+        console.log('✅ Onboarding reset complete');
+      }
+      
       const shouldShow = await OnboardingService.shouldShowOnboarding();
+      console.log('🔍 Should show onboarding:', shouldShow);
+      
+      if (shouldShow) {
+        console.log('✅ Setting showOnboarding = true');
+      } else {
+        console.log('❌ Setting showOnboarding = false (will show home screen)');
+      }
+      
       setShowOnboarding(shouldShow);
       setIsLoading(false);
     };

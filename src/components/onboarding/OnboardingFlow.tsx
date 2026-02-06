@@ -1,6 +1,7 @@
 /**
  * Onboarding Flow
  * Main onboarding container with swipeable screens and pagination
+ * Includes permission flow as final gated step before completing onboarding
  */
 
 import React, { useState, useRef, useCallback } from 'react';
@@ -19,10 +20,22 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ONBOARDING_SCREENS, SCREEN_OPACITIES } from './onboardingContent';
 import OnboardingService from '../../services/OnboardingService';
 
+// Permission flow screens (part of onboarding)
+import PermissionExplanationScreen from '../PermissionExplanationScreen';
+import PermissionBlockedScreen from '../PermissionBlockedScreen';
+import DataHydrationScreen from '../DataHydrationScreen';
+
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 
 // Background image
 const nightBackground = require('../../assets/backgrounds/night.png');
+
+// Onboarding phases - permission flow integrated as final step
+type OnboardingPhase = 
+  | 'swipeable_screens'   // Regular onboarding
+  | 'permissions'         // Permission explanation + request
+  | 'permissions_blocked' // Permissions denied (with retry)
+  | 'data_hydration';     // Waiting for data
 
 interface OnboardingFlowProps {
   onComplete: () => void;
@@ -32,6 +45,9 @@ const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ onComplete }) => {
   const insets = useSafeAreaInsets();
   const scrollViewRef = useRef<ScrollView>(null);
   const [currentIndex, setCurrentIndex] = useState(0);
+  const [phase, setPhase] = useState<OnboardingPhase>('swipeable_screens');
+  
+  console.log('🎬 OnboardingFlow RENDER - Current phase:', phase);
 
   // Handle scroll to update current index
   const handleScroll = useCallback((event: NativeSyntheticEvent<NativeScrollEvent>) => {
@@ -40,69 +56,139 @@ const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ onComplete }) => {
     setCurrentIndex(index);
   }, []);
 
-  // Handle "Get Started" button press
-  const handleGetStarted = useCallback(async () => {
+  // Handle "Get Started" button press - Start permission flow (don't mark complete yet)
+  const handleGetStarted = useCallback(() => {
+    console.log('🚀 Get Started clicked - moving to permissions phase');
+    setPhase('permissions');
+  }, []);
+
+  // Permission flow callbacks
+  const handlePermissionsGranted = useCallback(() => {
+    setPhase('data_hydration');
+  }, []);
+
+  const handlePermissionsDenied = useCallback(() => {
+    setPhase('permissions_blocked');
+  }, []);
+
+  const handleRetryPermissions = useCallback(() => {
+    setPhase('permissions');
+  }, []);
+
+  const handleDataReady = useCallback(async () => {
+    // ONLY NOW mark onboarding as complete
     await OnboardingService.completeOnboarding();
     onComplete();
   }, [onComplete]);
 
-  // Current background opacity
+  const handleDataTimeout = useCallback(async () => {
+    // Complete onboarding even without data (scores will be locked)
+    await OnboardingService.completeOnboarding();
+    onComplete();
+  }, [onComplete]);
+
+  // Current background opacity (for swipeable screens)
   const backgroundOpacity = SCREEN_OPACITIES[currentIndex] || 1.0;
 
-  return (
-    <View style={styles.container}>
-      {/* Background image with changing opacity */}
-      <Image
-        source={nightBackground}
-        style={[styles.backgroundImage, { opacity: backgroundOpacity }]}
-        resizeMode="cover"
-      />
+  // PHASE 1: Swipeable onboarding screens
+  if (phase === 'swipeable_screens') {
+    console.log('✅ Rendering swipeable screens');
+    return (
+      <View style={styles.container}>
+        {/* Background image with changing opacity */}
+        <Image
+          source={nightBackground}
+          style={[styles.backgroundImage, { opacity: backgroundOpacity }]}
+          resizeMode="cover"
+        />
 
-      {/* Scrollable content */}
-      <ScrollView
-        ref={scrollViewRef}
-        horizontal
-        pagingEnabled
-        showsHorizontalScrollIndicator={false}
-        onScroll={handleScroll}
-        scrollEventThrottle={16}
-        style={styles.scrollView}
-      >
-        {ONBOARDING_SCREENS.map((screen, index) => (
-          <View key={index} style={[styles.screen, { paddingTop: insets.top + 60 }]}>
-            <View style={styles.contentContainer}>
-              <Text style={styles.headline}>{screen.headline}</Text>
-              <Text style={styles.body}>{screen.body}</Text>
+        {/* Scrollable content */}
+        <ScrollView
+          ref={scrollViewRef}
+          horizontal
+          pagingEnabled
+          showsHorizontalScrollIndicator={false}
+          onScroll={handleScroll}
+          scrollEventThrottle={16}
+          style={styles.scrollView}
+        >
+          {ONBOARDING_SCREENS.map((screen, index) => (
+            <View key={index} style={[styles.screen, { paddingTop: insets.top + 60 }]}>
+              <View style={styles.contentContainer}>
+                <Text style={styles.headline}>{screen.headline}</Text>
+                <Text style={styles.body}>{screen.body}</Text>
 
-              {/* "Get Started" button on last screen */}
-              {index === ONBOARDING_SCREENS.length - 1 && (
-                <TouchableOpacity
-                  style={styles.getStartedButton}
-                  onPress={handleGetStarted}
-                  activeOpacity={0.8}
-                >
-                  <Text style={styles.getStartedText}>Get Started</Text>
-                </TouchableOpacity>
-              )}
+                {/* "Get Started" button on last screen */}
+                {index === ONBOARDING_SCREENS.length - 1 && (
+                  <TouchableOpacity
+                    style={styles.getStartedButton}
+                    onPress={handleGetStarted}
+                    activeOpacity={0.8}
+                  >
+                    <Text style={styles.getStartedText}>Get Started</Text>
+                  </TouchableOpacity>
+                )}
+              </View>
             </View>
-          </View>
-        ))}
-      </ScrollView>
+          ))}
+        </ScrollView>
 
-      {/* Pagination dots */}
-      <View style={[styles.pagination, { bottom: insets.bottom + 40 }]}>
-        {ONBOARDING_SCREENS.map((_, index) => (
-          <View
-            key={index}
-            style={[
-              styles.dot,
-              index === currentIndex ? styles.dotActive : styles.dotInactive,
-            ]}
-          />
-        ))}
+        {/* Pagination dots */}
+        <View style={[styles.pagination, { bottom: insets.bottom + 40 }]}>
+          {ONBOARDING_SCREENS.map((_, index) => (
+            <View
+              key={index}
+              style={[
+                styles.dot,
+                index === currentIndex ? styles.dotActive : styles.dotInactive,
+              ]}
+            />
+          ))}
+        </View>
       </View>
-    </View>
-  );
+    );
+  }
+
+  // PHASE 2: Permission explanation (with star background)
+  if (phase === 'permissions') {
+    console.log('📋 Rendering PermissionExplanationScreen');
+    return (
+      <View style={styles.container}>
+        <Image source={nightBackground} style={styles.backgroundImage} resizeMode="cover" />
+        <PermissionExplanationScreen 
+          onPermissionsGranted={handlePermissionsGranted}
+          onPermissionsDenied={handlePermissionsDenied}
+        />
+      </View>
+    );
+  }
+
+  // PHASE 3: Permissions blocked (with star background)
+  if (phase === 'permissions_blocked') {
+    console.log('🚫 Rendering permissions blocked screen');
+    return (
+      <View style={styles.container}>
+        <Image source={nightBackground} style={styles.backgroundImage} resizeMode="cover" />
+        <PermissionBlockedScreen onRetry={handleRetryPermissions} />
+      </View>
+    );
+  }
+
+  // PHASE 4: Data hydration (with star background)
+  if (phase === 'data_hydration') {
+    console.log('⏳ Rendering data hydration screen');
+    return (
+      <View style={styles.container}>
+        <Image source={nightBackground} style={styles.backgroundImage} resizeMode="cover" />
+        <DataHydrationScreen
+          onDataReady={handleDataReady}
+          onTimeout={handleDataTimeout}
+        />
+      </View>
+    );
+  }
+
+  return null; // Should never reach here
 };
 
 const styles = StyleSheet.create({

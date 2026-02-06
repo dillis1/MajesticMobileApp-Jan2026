@@ -17,20 +17,21 @@ interface SignalConfig {
   icon: SFIconName;
   label: string;
   onPress?: () => void;
+  locked?: boolean;
 }
 
 interface SignalRingRowProps {
-  // Core signals
-  sleep?: { score: number; onPress?: () => void };
-  readiness?: { score: number; onPress?: () => void };
-  stress?: { score: number; onPress?: () => void };
-  physicalEffort?: { displayValue: number; fillPercent: number; onPress?: () => void };
+  // Core signals - add locked property
+  sleep?: { score: number; onPress?: () => void; locked?: boolean };
+  readiness?: { score: number; onPress?: () => void; locked?: boolean };
+  stress?: { score: number; onPress?: () => void; locked?: boolean };
+  physicalEffort?: { displayValue: number; fillPercent: number; onPress?: () => void; locked?: boolean };
   
   // Extended signals
-  trainingLoad?: { score: number; onPress?: () => void };
-  aging?: { score: number; onPress?: () => void };
-  symptomRadar?: { score: number; onPress?: () => void };
-  fitness?: { score: number; onPress?: () => void };
+  trainingLoad?: { score: number; onPress?: () => void; locked?: boolean };
+  aging?: { score: number; onPress?: () => void; locked?: boolean };
+  symptomRadar?: { score: number; onPress?: () => void; locked?: boolean };
+  fitness?: { score: number; onPress?: () => void; locked?: boolean };
 }
 
 const SignalRingRow: React.FC<SignalRingRowProps> = memo(({
@@ -49,88 +50,96 @@ const SignalRingRow: React.FC<SignalRingRowProps> = memo(({
   // Sleep
   if (sleep) {
     signals.push({
-      displayValue: String(Math.round(sleep.score)),
-      fillPercent: Math.min(Math.max(sleep.score, 0), 100),
+      displayValue: sleep.locked ? '--' : String(Math.round(sleep.score)),
+      fillPercent: sleep.locked ? 0 : Math.min(Math.max(sleep.score, 0), 100),
       icon: 'moon.zzz.fill',
       label: 'Sleep',
-      onPress: sleep.onPress,
+      onPress: sleep.locked ? undefined : sleep.onPress,
+      locked: sleep.locked,
     });
   }
 
   // Readiness
   if (readiness) {
     signals.push({
-      displayValue: String(Math.round(readiness.score)),
-      fillPercent: Math.min(Math.max(readiness.score, 0), 100),
+      displayValue: readiness.locked ? '--' : String(Math.round(readiness.score)),
+      fillPercent: readiness.locked ? 0 : Math.min(Math.max(readiness.score, 0), 100),
       icon: 'sparkles',
       label: 'Readiness',
-      onPress: readiness.onPress,
+      onPress: readiness.locked ? undefined : readiness.onPress,
+      locked: readiness.locked,
     });
   }
 
-  // Stress (inverted - lower is better, so high score = low fill)
+  // Stress
   if (stress) {
     signals.push({
-      displayValue: String(Math.round(stress.score)),
-      fillPercent: Math.min(Math.max(stress.score, 0), 100),
+      displayValue: stress.locked ? '--' : String(Math.round(stress.score)),
+      fillPercent: stress.locked ? 0 : Math.min(Math.max(stress.score, 0), 100),
       icon: 'activity',
       label: 'Stress',
-      onPress: stress.onPress,
+      onPress: stress.locked ? undefined : stress.onPress,
+      locked: stress.locked,
     });
   }
 
-  // Physical Effort - shows kcal as display value, % of baseline as ring fill
+  // Physical Effort
   if (physicalEffort) {
     signals.push({
-      displayValue: String(Math.round(physicalEffort.displayValue)),
-      fillPercent: Math.min(Math.max(physicalEffort.fillPercent, 0), 100),
+      displayValue: physicalEffort.locked ? '--' : String(Math.round(physicalEffort.displayValue)),
+      fillPercent: physicalEffort.locked ? 0 : Math.min(Math.max(physicalEffort.fillPercent, 0), 100),
       icon: 'shoe.fill',
       label: 'Effort',
-      onPress: physicalEffort.onPress,
+      onPress: physicalEffort.locked ? undefined : physicalEffort.onPress,
+      locked: physicalEffort.locked,
     });
   }
 
   // Training Load
   if (trainingLoad) {
     signals.push({
-      displayValue: String(Math.round(trainingLoad.score)),
-      fillPercent: Math.min(Math.max(trainingLoad.score, 0), 100),
+      displayValue: trainingLoad.locked ? '--' : String(Math.round(trainingLoad.score)),
+      fillPercent: trainingLoad.locked ? 0 : Math.min(Math.max(trainingLoad.score, 0), 100),
       icon: 'dumbbell.fill',
       label: 'Training',
-      onPress: trainingLoad.onPress,
+      onPress: trainingLoad.locked ? undefined : trainingLoad.onPress,
+      locked: trainingLoad.locked,
     });
   }
 
   // Aging (Majestic Age - biological age in years)
   if (aging) {
     signals.push({
-      displayValue: String(Math.round(aging.score)),
-      fillPercent: Math.min(Math.max(aging.score, 0), 100), // Age as percentage (capped at 100)
+      displayValue: aging.locked ? '--' : String(Math.round(aging.score)),
+      fillPercent: aging.locked ? 0 : Math.min(Math.max(aging.score, 0), 100),
       icon: 'dna',
       label: 'Aging',
-      onPress: aging.onPress,
+      onPress: aging.locked ? undefined : aging.onPress,
+      locked: aging.locked,
     });
   }
 
   // Symptom Radar
   if (symptomRadar) {
     signals.push({
-      displayValue: String(Math.round(symptomRadar.score)),
-      fillPercent: Math.min(Math.max(symptomRadar.score, 0), 100),
+      displayValue: symptomRadar.locked ? '--' : String(Math.round(symptomRadar.score)),
+      fillPercent: symptomRadar.locked ? 0 : Math.min(Math.max(symptomRadar.score, 0), 100),
       icon: 'target',
       label: 'Radar',
-      onPress: symptomRadar.onPress,
+      onPress: symptomRadar.locked ? undefined : symptomRadar.onPress,
+      locked: symptomRadar.locked,
     });
   }
 
   // Fitness
   if (fitness) {
     signals.push({
-      displayValue: String(Math.round(fitness.score)),
-      fillPercent: Math.min(Math.max(fitness.score, 0), 100),
+      displayValue: fitness.locked ? '--' : String(Math.round(fitness.score)),
+      fillPercent: fitness.locked ? 0 : Math.min(Math.max(fitness.score, 0), 100),
       icon: 'bolt.fill',
       label: 'Fitness',
-      onPress: fitness.onPress,
+      onPress: fitness.locked ? undefined : fitness.onPress,
+      locked: fitness.locked,
     });
   }
 
@@ -153,6 +162,7 @@ const SignalRingRow: React.FC<SignalRingRowProps> = memo(({
           icon={signal.icon}
           label={signal.label}
           onPress={signal.onPress}
+          locked={signal.locked}
         />
       ))}
     </ScrollView>

@@ -41,8 +41,13 @@ class ReactNativeDelegate: RCTDefaultReactNativeFactoryDelegate {
 
   override func bundleURL() -> URL? {
 #if DEBUG
-    // Use the default RCTBundleURLProvider which handles network discovery
-    return RCTBundleURLProvider.sharedSettings().jsBundleURL(forBundleRoot: "index")
+    // Try Metro first, then fallback to local bundle if Metro not available
+    if let metroURL = RCTBundleURLProvider.sharedSettings().jsBundleURL(forBundleRoot: "index"),
+       metroURL.absoluteString.contains("8081") {
+      return metroURL
+    }
+    // Fallback to local bundle file
+    return Bundle.main.url(forResource: "main", withExtension: "jsbundle")
 #else
     Bundle.main.url(forResource: "main", withExtension: "jsbundle")
 #endif
