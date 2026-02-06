@@ -18,7 +18,7 @@ const PermissionExplanationScreen: React.FC<PermissionExplanationScreenProps> = 
 }) => {
   const [isRequesting, setIsRequesting] = useState(false);
   
-  console.log('🎯 PermissionExplanationScreen MOUNTED - VERSION 3.1');
+  console.log('🎯 PermissionExplanationScreen MOUNTED - VERSION 3.1.1');
   console.log('🔧 Architecture B: No validation, always proceed after permission request');
   
   /**
@@ -30,14 +30,14 @@ const PermissionExplanationScreen: React.FC<PermissionExplanationScreenProps> = 
     
     try {
       // Request HealthKit permissions
-      console.log('[Permissions v3.1] Requesting HealthKit permissions...');
+      console.log('[Permissions v3.1.1] Requesting HealthKit permissions...');
       await HealthKitService.initialize(HEALTH_PERMISSIONS);
       
       // Wait for user to complete iOS permission dialog
       await new Promise(resolve => setTimeout(resolve, 2000));
       
       // Always proceed - cannot reliably validate READ permissions
-      console.log('[Permissions v3.1] Permission request completed, proceeding to hydration');
+      console.log('[Permissions v3.1.1] Permission request completed, proceeding to hydration');
       onPermissionsGranted();
     } catch (error) {
       console.error('[Permissions] Request failed:', error);

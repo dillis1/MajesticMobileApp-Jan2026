@@ -50,6 +50,7 @@ interface SymptomRadarCardProps {
   radarLevel: RadarLevel;
   status: RadarStatus;
   onPress?: () => void;
+  locked?: boolean;
 }
 
 // ============================================================================
@@ -57,7 +58,23 @@ interface SymptomRadarCardProps {
 // ============================================================================
 
 const SymptomRadarCard: React.FC<SymptomRadarCardProps> = memo(
-  ({ radarLevel, status, onPress }) => {
+  ({ radarLevel, status, onPress, locked = false }) => {
+    // Locked state - show placeholder
+    if (locked) {
+      return (
+        <View style={styles.container}>
+          <View style={styles.header}>
+            <Text style={styles.title}>Symptom Radar</Text>
+          </View>
+          <View style={styles.lockedState}>
+            <Text style={styles.lockIcon}>🔒</Text>
+            <Text style={styles.lockedTitle}>No symptom data yet</Text>
+            <Text style={styles.lockedSubtext}>Needs sleep data to detect signs</Text>
+          </View>
+        </View>
+      );
+    }
+
     // Get display text based on status
     const displayText = useMemo(() => {
       if (status === 'collecting' || status === 'calibrating') {
@@ -202,6 +219,28 @@ const styles = StyleSheet.create({
     fontWeight: '400',
     textAlign: 'center',
     marginTop: 8,
+  },
+  lockedState: {
+    alignItems: 'center',
+    paddingVertical: 60,
+    paddingHorizontal: 20,
+  },
+  lockIcon: {
+    fontSize: 32,
+    marginBottom: 12,
+    opacity: 0.5,
+  },
+  lockedTitle: {
+    fontSize: 17,
+    fontWeight: '600',
+    color: HEALTH_COLORS.text.primary,
+    marginBottom: 4,
+    textAlign: 'center',
+  },
+  lockedSubtext: {
+    fontSize: 14,
+    color: HEALTH_COLORS.text.secondary,
+    textAlign: 'center',
   },
 });
 

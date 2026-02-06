@@ -88,7 +88,7 @@ const ReadinessScoreCardV1_2: React.FC<ReadinessScoreCardV1_2Props> = memo(({
   locked = false,
 }) => {
   // Locked state - show placeholder
-  if (locked || !readinessComponents) {
+  if (locked || !readinessComponents || readinessComponents.final === undefined || readinessComponents.final === 0 || (typeof readinessComponents.final === 'number' && isNaN(readinessComponents.final))) {
     return (
       <View style={styles.container}>
         <View style={styles.header}>
@@ -107,7 +107,9 @@ const ReadinessScoreCardV1_2: React.FC<ReadinessScoreCardV1_2Props> = memo(({
   const readinessScoreV1_3 = useMemo(() => {
     if (!readinessData) {
       // Fallback to old score if no detailed data
-      return readinessComponents.final || 0;
+      const fallbackScore = readinessComponents.final || 0;
+      // If fallback is NaN, return 0 to trigger locked state
+      return (typeof fallbackScore === 'number' && isNaN(fallbackScore)) ? 0 : fallbackScore;
     }
 
     const data = readinessData;
@@ -225,8 +227,31 @@ const ReadinessScoreCardV1_2: React.FC<ReadinessScoreCardV1_2Props> = memo(({
     // Linear calibration
     const calibration_a = 1.05;
     const calibration_b = 3;
-    return Math.round(clamp(calibration_a * RawReadiness + calibration_b, 0, 100));
+    const finalScore = Math.round(clamp(calibration_a * RawReadiness + calibration_b, 0, 100));
+    // If calculation resulted in NaN, return 0 to trigger locked state
+    return (typeof finalScore === 'number' && isNaN(finalScore)) ? 0 : finalScore;
   }, [readinessData, readinessComponents.final]);
+
+  // Check if calculated score is valid - if not, show locked state
+  const isValidScore = useMemo(() => {
+    return typeof readinessScoreV1_3 === 'number' && !isNaN(readinessScoreV1_3) && readinessScoreV1_3 > 0;
+  }, [readinessScoreV1_3]);
+
+  // If score is invalid, show locked state
+  if (!isValidScore) {
+    return (
+      <View style={styles.container}>
+        <View style={styles.header}>
+          <Text style={styles.title}>Readiness</Text>
+        </View>
+        <View style={styles.lockedState}>
+          <Text style={styles.lockIcon}>🔒</Text>
+          <Text style={styles.lockedTitle}>Calculating readiness</Text>
+          <Text style={styles.lockedSubtext}>Needs sleep & HR data</Text>
+        </View>
+      </View>
+    );
+  }
 
   // Find the corresponding readiness level from the map
   const readinessLevel = useMemo(() => {

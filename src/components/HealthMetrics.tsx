@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback, useRef, ReactNode, useMemo } from 'react';
-import { ScrollView, StyleSheet, Modal, TouchableOpacity, Text, View, Animated, Alert, LayoutAnimation, Platform, UIManager, AppState, Image } from 'react-native';
+import { ScrollView, StyleSheet, Modal, TouchableOpacity, Text, View, Animated, Alert, LayoutAnimation, Platform, UIManager, AppState, Image, Linking } from 'react-native';
+const TextComponent = Text; // Store reference for comparison
 import LinearGradient from 'react-native-linear-gradient';
 import { getBackgroundVariant, BACKGROUND_IMAGES } from '../utils/getBackgroundVariant';
 
@@ -96,6 +97,11 @@ const logRawTextNodes = (children: ReactNode, path: string) => {
         typeof child.type === 'string'
           ? child.type
           : child.type?.displayName || child.type?.name || 'Anonymous';
+      // Skip checking children of Text components - they're supposed to have string children
+      // Check if the component is the React Native Text component by comparing the type directly
+      if (child.type === TextComponent || childType === 'Text' || childType === 'RCTText') {
+        return; // Don't recurse into Text components
+      }
       if (child.props.children) {
         logRawTextNodes(child.props.children, `${path}/${childType}`);
       }
@@ -104,9 +110,10 @@ const logRawTextNodes = (children: ReactNode, path: string) => {
 };
 
 const DebugRawTextGuard: React.FC<{ label: string; children: ReactNode }> = ({ label, children }) => {
-  if (__DEV__) {
-    logRawTextNodes(children, label);
-  }
+  // Temporarily disabled - causing false positives with Text components
+  // if (__DEV__) {
+  //   logRawTextNodes(children, label);
+  // }
   return <>{children}</>;
 };
 
@@ -787,12 +794,28 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
           
           {/* No Data Banner - Show when required signals missing */}
           {(() => {
+            // Check if we have actual data (not just default/fallback values)
+            const hasSleepData = sleepScoreComponents && sleepScoreComponents.final !== undefined;
+            const hasReadinessData = readinessComponents && readinessComponents.final !== undefined;
+            const hasStressData = stressV1_4Score !== undefined && stressV1_4Score !== null && stressV1_4Score > 0;
+            
             const requiredSignals = [
-              sleepScoreComponents,
-              readinessComponents,
-              stressV1_4Score !== undefined && stressV1_4Score !== null,
+              hasSleepData,
+              hasReadinessData,
+              hasStressData,
             ];
             const anyRequiredSignalMissing = requiredSignals.some(s => !s);
+            
+            // Debug logging
+            console.log('[Banner Check]', {
+              hasSleepData,
+              hasReadinessData,
+              hasStressData,
+              sleepScoreComponents: !!sleepScoreComponents,
+              readinessComponents: !!readinessComponents,
+              stressV1_4Score,
+              anyRequiredSignalMissing,
+            });
             
             return anyRequiredSignalMissing ? (
               <View style={styles.noDataBanner}>
@@ -804,17 +827,45 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
                   <TouchableOpacity 
                     style={styles.primaryBannerButton}
                     onPress={() => {
-                      const { Linking } = require('react-native');
-                      Linking.openURL('x-apple-health://').catch(() => {
-                        console.log('[HealthMetrics] Could not open Health app');
-                      });
+                      Alert.alert(
+                        'Enable Health Access',
+                        'Go to Settings > Health > Data Access & Devices > Majestic and enable all permissions.',
+                        [
+                          { text: 'Cancel', style: 'cancel' },
+                          {
+                            text: 'Continue',
+                            onPress: async () => {
+                              try {
+                                // Primary: Try to open Settings → Health directly
+                                await Linking.openURL('App-prefs:HEALTH');
+                              } catch (err) {
+                                // Fallback: Try Privacy & Security → Health (more reliable on some iOS versions)
+                                try {
+                                  await Linking.openURL('App-prefs:Privacy&path=HEALTH');
+                                } catch (err2) {
+                                  // Final fallback: Open app's settings page
+                                  Linking.openSettings().catch(() => {
+                                    console.log('[HealthMetrics] Could not open Settings');
+                                  });
+                                }
+                              }
+                            },
+                          },
+                        ]
+                      );
                     }}
                   >
                     <Text style={styles.primaryBannerButtonText}>Enable Health Access</Text>
                   </TouchableOpacity>
                   <TouchableOpacity 
                     style={styles.secondaryBannerButton}
-                    onPress={refetch}
+                    onPress={async () => {
+                      try {
+                        await refetch();
+                      } catch (err) {
+                        console.error('Refetch failed:', err);
+                      }
+                    }}
                   >
                     <Text style={styles.secondaryBannerButtonText}>Check Again</Text>
                   </TouchableOpacity>
@@ -831,6 +882,7 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
                 <SymptomRadarCard 
                   radarLevel={symptomRadarData.radarLevel}
                   status={symptomRadarData.status}
+                  locked={false}
                   onPress={() => setShowSymptomRadarDetails(true)}
                 />
               </View>
@@ -842,7 +894,7 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
               sleepScoreComponents={sleepScoreComponents}
               isRealData={isSleepScoreRealData}
               sleepMetrics={metrics}
-              locked={!sleepScoreComponents}
+              locked={!sleepScoreComponents || sleepScoreComponents.final === undefined || sleepScoreComponents.final === 0}
               onPress={() => setShowSleepDetails(true)}
             />
           </View>
@@ -853,28 +905,28 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
               readinessComponents={readinessComponents}
               readinessData={readinessData}
               isRealData={isReadinessRealData}
-              locked={!readinessComponents}
+              locked={!readinessComponents || readinessComponents.final === undefined || readinessComponents.final === 0 || isNaN(readinessComponents.final)}
               onPress={() => setShowReadinessDetailsV1_2(true)}
             />
           </View>
           
           {/* Rank 3: Stress v1.4 */}
-            {stressData && stressData.stressScore !== undefined && (
-              <View style={styles.cardContainer}>
-                <StressCardV1_4 
-                  stressScore={stressV1_4Score}
-                  timestamp={stressV1_4Timestamp}
-                  isRealData={stressData.isRealData}
-                  onPress={() => setShowStressDetailsV1_4(true)}
-                />
-              </View>
-            )}
+          <View style={styles.cardContainer}>
+            <StressCardV1_4 
+              stressScore={stressV1_4Score}
+              timestamp={stressV1_4Timestamp}
+              isRealData={stressData?.isRealData}
+              locked={stressV1_4Score === undefined || stressV1_4Score === null || stressV1_4Score === 0}
+              onPress={() => setShowStressDetailsV1_4(true)}
+            />
+          </View>
           
           {/* 4. Physical Effort */}
             <View style={styles.cardContainer}>
               <PhysicalEffortCard 
                 data={physicalEffortData}
                 isLoading={physicalEffortLoading}
+                locked={!physicalEffortData || physicalEffortData.todayPctOfBaseline === 0}
                 onPress={() => setShowPhysicalEffortDetails(true)}
               />
             </View>
@@ -883,7 +935,7 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
           <View style={styles.cardContainer}>
             <TrainingLoadScoreCard 
               trainingLoadMetrics={trainingLoadMetrics}
-              locked={!trainingLoadMetrics}
+              locked={!trainingLoadMetrics || (trainingLoadMetrics.acuteLoad === 0 && trainingLoadMetrics.chronicLoad === 0)}
               onPress={() => setShowTrainingLoadDetails(true)}
             />
           </View>
@@ -893,7 +945,7 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
             <MajesticAgeScoreCardV1_2
               paceResult={majesticAgeV1_2Result}
               loading={majesticAgeV1_2Loading}
-              locked={!majesticAgeV1_2Result}
+              locked={!majesticAgeV1_2Result || !majesticAgeV1_2Result?.ageNow}
               onPress={() => setShowMajesticAgeDetailsV1_2(true)}
             />
           </View>
@@ -903,15 +955,25 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
              !(
                (symptomRadarData.status === 'active' || symptomRadarData.status === 'provisional') &&
                (symptomRadarData.radarLevel === 'minor_signs' || symptomRadarData.radarLevel === 'major_signs')
-             ) && (
+             ) ? (
               <View style={styles.cardContainer}>
                 <SymptomRadarCard 
                   radarLevel={symptomRadarData.radarLevel}
                   status={symptomRadarData.status}
+                  locked={symptomRadarData.status === 'insufficient_data' || symptomRadarData.status === 'collecting'}
                   onPress={() => setShowSymptomRadarDetails(true)}
                 />
               </View>
-            )}
+            ) : !symptomRadarData ? (
+              <View style={styles.cardContainer}>
+                <SymptomRadarCard 
+                  radarLevel="no_signs"
+                  status="insufficient_data"
+                  locked={true}
+                  onPress={() => setShowSymptomRadarDetails(true)}
+                />
+              </View>
+            ) : null}
           
           {/* 8. Fitness */}
             {shouldShowFitnessCard ? (
@@ -923,6 +985,7 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
                   isRealData={fitnessIsRealData}
                   loading={fitnessLoading}
                   error={fitnessError}
+                  locked={fitnessScore === undefined || fitnessScore === null || fitnessScore === 0}
                   onPress={() => setShowFitnessDetails(true)}
                 />
               </View>
@@ -1215,11 +1278,13 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     borderRadius: 10,
     alignItems: 'center',
+    justifyContent: 'center',
   },
   primaryBannerButtonText: {
     color: '#FFFFFF',
     fontSize: 15,
     fontWeight: '600',
+    textAlign: 'center',
   },
   secondaryBannerButton: {
     flex: 1,
@@ -1227,11 +1292,13 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     borderRadius: 10,
     alignItems: 'center',
+    justifyContent: 'center',
   },
   secondaryBannerButtonText: {
     color: '#FFFFFF',
     fontSize: 15,
     fontWeight: '600',
+    textAlign: 'center',
   },
   advancedToggle: {
     alignSelf: 'center',

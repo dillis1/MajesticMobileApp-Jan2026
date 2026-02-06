@@ -12,6 +12,7 @@ interface FitnessScoreCardProps {
   loading?: boolean;
   error?: string | null;
   onPress?: () => void;
+  locked?: boolean;
 }
 
 // VO2 Max Level Mapping and Advice
@@ -52,7 +53,24 @@ const FitnessScoreCard: React.FC<FitnessScoreCardProps> = memo(({
   loading = false,
   error = null,
   onPress,
+  locked = false,
 }) => {
+  // Locked state - show placeholder
+  if (locked) {
+    return (
+      <View style={styles.container}>
+        <View style={styles.header}>
+          <Text style={styles.title}>Fitness</Text>
+        </View>
+        <View style={styles.lockedState}>
+          <Text style={styles.lockIcon}>🔒</Text>
+          <Text style={styles.lockedTitle}>No fitness data</Text>
+          <Text style={styles.lockedSubtext}>Complete workouts to calculate VO2 max</Text>
+        </View>
+      </View>
+    );
+  }
+
   // Use fitness score (0-100) for progress percentage
   const progressPercentage = useMemo(() => {
     const score = fitnessScore ?? 0;
@@ -274,6 +292,28 @@ const styles = StyleSheet.create({
     color: HEALTH_COLORS.text.muted,
     textAlign: 'center',
     marginTop: 8,
+  },
+  lockedState: {
+    alignItems: 'center',
+    paddingVertical: 60,
+    paddingHorizontal: 20,
+  },
+  lockIcon: {
+    fontSize: 32,
+    marginBottom: 12,
+    opacity: 0.5,
+  },
+  lockedTitle: {
+    fontSize: 17,
+    fontWeight: '600',
+    color: HEALTH_COLORS.text.primary,
+    marginBottom: 4,
+    textAlign: 'center',
+  },
+  lockedSubtext: {
+    fontSize: 14,
+    color: HEALTH_COLORS.text.secondary,
+    textAlign: 'center',
   },
 });
 

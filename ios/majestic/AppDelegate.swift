@@ -41,12 +41,25 @@ class ReactNativeDelegate: RCTDefaultReactNativeFactoryDelegate {
 
   override func bundleURL() -> URL? {
 #if DEBUG
-    // Try Metro first, then fallback to local bundle if Metro not available
-    if let metroURL = RCTBundleURLProvider.sharedSettings().jsBundleURL(forBundleRoot: "index"),
-       metroURL.absoluteString.contains("8081") {
+    // Configure Metro bundler IP address for physical device
+    // Use your Mac's IP address instead of localhost
+    let ipAddress = "192.168.1.2"
+    let port = "8081"
+    let bundleRoot = "index"
+    
+    // Construct Metro URL directly
+    if let metroURL = URL(string: "http://\(ipAddress):\(port)/\(bundleRoot).bundle?platform=ios&dev=true") {
       return metroURL
     }
-    // Fallback to local bundle file
+    
+    // Fallback to bundle URL provider
+    let bundleURLProvider = RCTBundleURLProvider.sharedSettings()
+    bundleURLProvider.jsLocation = ipAddress
+    if let metroURL = bundleURLProvider.jsBundleURL(forBundleRoot: bundleRoot) {
+      return metroURL
+    }
+    
+    // Final fallback to local bundle file
     return Bundle.main.url(forResource: "main", withExtension: "jsbundle")
 #else
     Bundle.main.url(forResource: "main", withExtension: "jsbundle")
