@@ -122,6 +122,7 @@ const DebugRawTextGuard: React.FC<{ label: string; children: ReactNode }> = ({ l
 };
 
 const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploadPress }) => {
+  console.log('🎯 [PROGRESSIVE LOADING] HealthMetricsComponent mounted');
   
   const { 
     metrics, 
@@ -135,7 +136,11 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
     requestPermissions,
     permissionState,
   } = useHealthDataConsolidated();
-  console.log('Metrics >>>', metrics);
+  console.log('🎯 [PROGRESSIVE LOADING] useHealthDataConsolidated state:', {
+    loading,
+    permissionState,
+    hasData: !!sleepScoreComponents,
+  });
   const { 
     metrics: trainingLoadMetrics, 
     initialize: initializeTrainingLoad, 
@@ -749,10 +754,8 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
     }
   }, [refetch, refreshTrainingLoad, trainingLoadInitialized, refreshStabilityData, refreshFitnessData]);
 
-
-  if (loading) {
-    return <LoadingState />;
-  }
+  // ✅ Removed blocking LoadingState - now using progressive loading with CardState
+  // Cards will show individual loading spinners via CardLoadingSkeleton
 
   if (error) {
     return <ErrorState error={error} onRetry={refetch} />;
@@ -867,7 +870,29 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
               anyRequiredSignalMissing,
             });
             
-            return anyRequiredSignalMissing ? (
+            // NOTE: permissionState === 'denied' is overloaded and represents:
+            // - Verification completed
+            // - Data fetch is not possible
+            // This may be due to denied permissions OR no available data OR other errors.
+            // The banner represents a terminal 'no data available' state, not a pure permission denial.
+            // This is a UX compromise - we use a single generic banner for multiple failure modes.
+            // TODO: Consider separating authorization status from data availability in future refactor.
+            
+            // Show banner if:
+            // 1. We can't fetch data (permissionState === 'denied') - show immediately after verification
+            // 2. OR permissions are granted AND loading is complete AND data is missing
+            //
+            // IMPORTANT: permissionState === 'denied' is overloaded and means:
+            // - Verification completed
+            // - Data fetch is not possible
+            // This may be due to denied permissions OR no available data OR other errors.
+            // The banner represents a terminal 'no data available' state, not a pure permission denial.
+            // This is acceptable short-term but should be documented clearly.
+            const shouldShowBanner = 
+              permissionState === 'denied' || 
+              (permissionState === 'granted' && !loading && anyRequiredSignalMissing);
+            
+            return shouldShowBanner ? (
               <View style={styles.noDataBanner}>
                 <Text style={styles.bannerTitle}>Health data not available yet</Text>
                 <Text style={styles.bannerText}>
@@ -925,121 +950,367 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
           })()}
           
           {/* Symptom Radar at TOP when signs detected */}
-            {symptomRadarData && 
-             (symptomRadarData.status === 'active' || symptomRadarData.status === 'provisional') &&
-             (symptomRadarData.radarLevel === 'minor_signs' || symptomRadarData.radarLevel === 'major_signs') && (
+          {(() => {
+            // Only show loading if actively loading (not if fetch completed with no data)
+            const symptomRadarLoadingState = symptomRadarLoading || stabilityLoading;
+            // NOTE: symptomRadarError is never set in catch block (only fallback data is set)
+            // Use stabilityState.error as primary error source
+            const symptomRadarErrorState = stabilityState.error 
+              ? String(stabilityState.error) 
+              : null;
+            const hasSymptomRadarData = symptomRadarData && 
+              symptomRadarData.status !== 'insufficient_data';
+
+            const shouldShowAtTop = symptomRadarData && 
+              (symptomRadarData.status === 'active' || symptomRadarData.status === 'provisional') &&
+              (symptomRadarData.radarLevel === 'minor_signs' || symptomRadarData.radarLevel === 'major_signs');
+
+            if (!shouldShowAtTop) return null;
+
+            const symptomRadarCardState = deriveCardState(
+              symptomRadarLoadingState,
+              symptomRadarErrorState,
+              hasSymptomRadarData ? symptomRadarData : null,
+              permissionState
+            );
+
+            const symptomRadarEmptyReason = symptomRadarErrorState
+              ? getEmptyReason(symptomRadarErrorState, permissionState, 'no_data')
+              : (symptomRadarData?.status === 'insufficient_data' ? 'insufficient_data' : 'no_data');
+
+            return (
               <View style={styles.cardContainer}>
-                <SymptomRadarCard 
-                  radarLevel={symptomRadarData.radarLevel}
-                  status={symptomRadarData.status}
-                  locked={false}
-                  onPress={() => setShowSymptomRadarDetails(true)}
-                />
+                {symptomRadarCardState === 'loading' && <CardLoadingSkeleton title="Symptom Radar" />}
+                {symptomRadarCardState === 'empty' && (
+                  <CardEmptyState 
+                    reason={symptomRadarEmptyReason} 
+                    onRetry={refreshStabilityData}
+                  />
+                )}
+                {symptomRadarCardState === 'ready' && symptomRadarData && (
+                  <SymptomRadarCard 
+                    radarLevel={symptomRadarData.radarLevel}
+                    status={symptomRadarData.status}
+                    locked={!hasSymptomRadarData}
+                    onPress={() => setShowSymptomRadarDetails(true)}
+                  />
+                )}
               </View>
-            )}
+            );
+          })()}
           
           {/* Rank 1: Sleep / Recharge */}
-          <View style={styles.cardContainer}>
-            <SleepScoreCard 
-              sleepScoreComponents={sleepScoreComponents}
-              isRealData={isSleepScoreRealData}
-              sleepMetrics={metrics}
-              locked={!sleepScoreComponents || sleepScoreComponents.final === undefined || sleepScoreComponents.final === 0}
-              onPress={() => setShowSleepDetails(true)}
-            />
-          </View>
+          {(() => {
+            // Allow 0 score (valid)
+            const hasSleepData = sleepScoreComponents && 
+              sleepScoreComponents.final !== undefined &&
+              sleepScoreComponents.final !== null;
+
+            const sleepCardState = deriveCardState(
+              loading,
+              error,
+              hasSleepData ? sleepScoreComponents : null,
+              permissionState
+            );
+            const sleepEmptyReason = getEmptyReason(error, permissionState, 'no_data');
+            
+            console.log('🎯 [PROGRESSIVE LOADING] Sleep Card State:', sleepCardState, {
+              loading,
+              hasSleepData,
+              permissionState,
+            });
+
+            return (
+              <View style={styles.cardContainer}>
+                {sleepCardState === 'loading' && <CardLoadingSkeleton title="Sleep" />}
+                {sleepCardState === 'empty' && (
+                  <CardEmptyState reason={sleepEmptyReason} onRetry={refetch} />
+                )}
+                {sleepCardState === 'ready' && (
+                  <SleepScoreCard 
+                    sleepScoreComponents={sleepScoreComponents}
+                    isRealData={isSleepScoreRealData}
+                    sleepMetrics={metrics}
+                    locked={!hasSleepData}
+                    onPress={() => setShowSleepDetails(true)}
+                  />
+                )}
+              </View>
+            );
+          })()}
           
           {/* Rank 2: Readiness / Recovery Capacity v1.2 */}
-          <View style={styles.cardContainer}>
-            <ReadinessScoreCardV1_2 
-              readinessComponents={readinessComponents}
-              readinessData={readinessData}
-              isRealData={isReadinessRealData}
-              locked={!readinessComponents || readinessComponents.final === undefined || readinessComponents.final === 0 || isNaN(readinessComponents.final)}
-              onPress={() => setShowReadinessDetailsV1_2(true)}
-            />
-          </View>
+          {(() => {
+            // Allow 0 score (valid - complete depletion)
+            const hasReadinessData = readinessComponents && 
+              readinessComponents.final !== undefined && 
+              readinessComponents.final !== null &&
+              !isNaN(readinessComponents.final);
+
+            const readinessCardState = deriveCardState(
+              loading,
+              error,
+              hasReadinessData ? readinessComponents : null,
+              permissionState
+            );
+            const readinessEmptyReason = getEmptyReason(error, permissionState, 'no_data');
+
+            return (
+              <View style={styles.cardContainer}>
+                {readinessCardState === 'loading' && <CardLoadingSkeleton title="Readiness" />}
+                {readinessCardState === 'empty' && (
+                  <CardEmptyState reason={readinessEmptyReason} onRetry={refetch} />
+                )}
+                {readinessCardState === 'ready' && (
+                  <ReadinessScoreCardV1_2 
+                    readinessComponents={readinessComponents}
+                    readinessData={readinessData}
+                    isRealData={isReadinessRealData}
+                    locked={!hasReadinessData}
+                    onPress={() => setShowReadinessDetailsV1_2(true)}
+                  />
+                )}
+              </View>
+            );
+          })()}
           
           {/* Rank 3: Stress v1.4 */}
-          <View style={styles.cardContainer}>
-            <StressCardV1_4 
-              stressScore={stressV1_4Score}
-              timestamp={stressV1_4Timestamp}
-              isRealData={stressData?.isRealData}
-              locked={stressV1_4Score === undefined || stressV1_4Score === null || stressV1_4Score === 0}
-              onPress={() => setShowStressDetailsV1_4(true)}
-            />
-          </View>
+          {(() => {
+            // stressV1_4Score is always a number (never undefined/null)
+            // Check if we have valid stress data from v1.4 state or fallback
+            const hasStressData = stressV1_4Score > 0;
+
+            // Use stressStateLoading directly (it tracks if stress state is being loaded/initialized)
+            const stressCardState = deriveCardState(
+              stressStateLoading,
+              error,
+              hasStressData ? stressV1_4Score : null,
+              permissionState
+            );
+            const stressEmptyReason = getEmptyReason(error, permissionState, 'no_data');
+
+            return (
+              <View style={styles.cardContainer}>
+                {stressCardState === 'loading' && <CardLoadingSkeleton title="Stress" />}
+                {stressCardState === 'empty' && (
+                  <CardEmptyState reason={stressEmptyReason} onRetry={refetch} />
+                )}
+                {stressCardState === 'ready' && (
+                  <StressCardV1_4 
+                    stressScore={stressV1_4Score}
+                    timestamp={stressV1_4Timestamp}
+                    isRealData={stressData?.isRealData}
+                    locked={!hasStressData}
+                    onPress={() => setShowStressDetailsV1_4(true)}
+                  />
+                )}
+              </View>
+            );
+          })()}
           
           {/* 4. Physical Effort */}
-            <View style={styles.cardContainer}>
-              <PhysicalEffortCard 
-                data={physicalEffortData}
-                isLoading={physicalEffortLoading}
-                locked={!physicalEffortData || physicalEffortData.todayPctOfBaseline === 0}
-                onPress={() => setShowPhysicalEffortDetails(true)}
-              />
-            </View>
+          {(() => {
+            // Allow 0% (valid rest day)
+            const hasPhysicalEffortData = physicalEffortData && 
+              physicalEffortData.todayPctOfBaseline !== undefined &&
+              physicalEffortData.todayPctOfBaseline !== null;
+
+            const physicalEffortCardState = deriveCardState(
+              physicalEffortLoading,
+              physicalEffortError,
+              hasPhysicalEffortData ? physicalEffortData : null,
+              permissionState
+            );
+            const physicalEffortEmptyReason = getEmptyReason(physicalEffortError, permissionState, 'no_data');
+
+            return (
+              <View style={styles.cardContainer}>
+                {physicalEffortCardState === 'loading' && <CardLoadingSkeleton title="Physical Effort" />}
+                {physicalEffortCardState === 'empty' && (
+                  <CardEmptyState 
+                    reason={physicalEffortEmptyReason} 
+                    onRetry={refreshPhysicalEffort}
+                  />
+                )}
+                {physicalEffortCardState === 'ready' && (
+                  <PhysicalEffortCard 
+                    data={physicalEffortData}
+                    locked={!hasPhysicalEffortData}
+                    onPress={() => setShowPhysicalEffortDetails(true)}
+                  />
+                )}
+              </View>
+            );
+          })()}
           
           {/* 5. Training Load */}
-          <View style={styles.cardContainer}>
-            <TrainingLoadScoreCard 
-              trainingLoadMetrics={trainingLoadMetrics}
-              locked={!trainingLoadMetrics || (trainingLoadMetrics.acuteLoad === 0 && trainingLoadMetrics.chronicLoad === 0)}
-              onPress={() => setShowTrainingLoadDetails(true)}
-            />
-          </View>
+          {(() => {
+            const trainingLoadLoadingState = trainingLoadLoading || 
+              (!trainingLoadInitialized && !trainingLoadError && !trainingLoadTimedOut);
+
+            const trainingLoadErrorState = trainingLoadError || 
+              (trainingLoadTimedOut ? 'Loading timed out' : null);
+
+            // Check existence only, let card handle isEmpty
+            const hasTrainingLoadData = trainingLoadMetrics !== null && 
+              trainingLoadMetrics !== undefined;
+
+            const trainingLoadCardState = deriveCardState(
+              trainingLoadLoadingState,
+              trainingLoadErrorState,
+              hasTrainingLoadData ? trainingLoadMetrics : null,
+              permissionState
+            );
+
+            const trainingLoadEmptyReason = trainingLoadTimedOut 
+              ? 'timeout' 
+              : getEmptyReason(trainingLoadErrorState, permissionState, 'no_data');
+
+            return (
+              <View style={styles.cardContainer}>
+                {trainingLoadCardState === 'loading' && <CardLoadingSkeleton title="Training Load" />}
+                {trainingLoadCardState === 'empty' && (
+                  <CardEmptyState 
+                    reason={trainingLoadEmptyReason} 
+                    onRetry={() => initializeTrainingLoad()}
+                  />
+                )}
+                {trainingLoadCardState === 'ready' && (
+                  <TrainingLoadScoreCard 
+                    trainingLoadMetrics={trainingLoadMetrics}
+                    locked={!trainingLoadMetrics || (trainingLoadMetrics.acuteLoad === 0 && trainingLoadMetrics.chronicLoad === 0)}
+                    onPress={() => setShowTrainingLoadDetails(true)}
+                  />
+                )}
+              </View>
+            );
+          })()}
           
           {/* 6. Majestic Age v1.2 / Pace of Aging */}
-          <View style={styles.cardContainer}>
-            <MajesticAgeScoreCardV1_2
-              paceResult={majesticAgeV1_2Result}
-              loading={majesticAgeV1_2Loading}
-              locked={!majesticAgeV1_2Result || !majesticAgeV1_2Result?.ageNow}
-              onPress={() => setShowMajesticAgeDetailsV1_2(true)}
-            />
-          </View>
+          {(() => {
+            const hasMajesticAgeData = majesticAgeV1_2Result && 
+              majesticAgeV1_2Result.ageNow !== undefined &&
+              majesticAgeV1_2Result.ageNow !== null;
+
+            const majesticAgeCardState = deriveCardState(
+              majesticAgeV1_2Loading,
+              majesticAgeV1_2Error,
+              hasMajesticAgeData ? majesticAgeV1_2Result : null,
+              permissionState
+            );
+            const majesticAgeEmptyReason = getEmptyReason(majesticAgeV1_2Error, permissionState, 'no_data');
+
+            return (
+              <View style={styles.cardContainer}>
+                {majesticAgeCardState === 'loading' && <CardLoadingSkeleton title="Majestic Age" />}
+                {majesticAgeCardState === 'empty' && (
+                  <CardEmptyState 
+                    reason={majesticAgeEmptyReason} 
+                    onRetry={refreshMajesticAge}
+                  />
+                )}
+                {majesticAgeCardState === 'ready' && (
+                  <MajesticAgeScoreCardV1_2
+                    paceResult={majesticAgeV1_2Result}
+                    locked={!hasMajesticAgeData}
+                    onPress={() => setShowMajesticAgeDetailsV1_2(true)}
+                  />
+                )}
+              </View>
+            );
+          })()}
           
           {/* 7. Symptom Radar - only here when no signs detected */}
-            {symptomRadarData && 
-             !(
-               (symptomRadarData.status === 'active' || symptomRadarData.status === 'provisional') &&
-               (symptomRadarData.radarLevel === 'minor_signs' || symptomRadarData.radarLevel === 'major_signs')
-             ) ? (
+          {(() => {
+            // Only show loading if actively loading (not if fetch completed with no data)
+            const symptomRadarLoadingState = symptomRadarLoading || stabilityLoading;
+
+            // NOTE: symptomRadarError is never set in catch block (only fallback data is set)
+            // Use stabilityState.error as primary error source
+            const symptomRadarErrorState = stabilityState.error 
+              ? String(stabilityState.error) 
+              : null;
+
+            const hasSymptomRadarData = symptomRadarData && 
+              symptomRadarData.status !== 'insufficient_data';
+
+            const symptomRadarCardState = deriveCardState(
+              symptomRadarLoadingState,
+              symptomRadarErrorState,
+              hasSymptomRadarData ? symptomRadarData : null,
+              permissionState
+            );
+
+            const symptomRadarEmptyReason = symptomRadarErrorState
+              ? getEmptyReason(symptomRadarErrorState, permissionState, 'no_data')
+              : (symptomRadarData?.status === 'insufficient_data' ? 'insufficient_data' : 'no_data');
+
+            // Only show if not already shown at top (when signs detected)
+            const shouldShowHere = !(
+              symptomRadarData && 
+              (symptomRadarData.status === 'active' || symptomRadarData.status === 'provisional') &&
+              (symptomRadarData.radarLevel === 'minor_signs' || symptomRadarData.radarLevel === 'major_signs')
+            );
+
+            if (!shouldShowHere) return null;
+
+            return (
               <View style={styles.cardContainer}>
-                <SymptomRadarCard 
-                  radarLevel={symptomRadarData.radarLevel}
-                  status={symptomRadarData.status}
-                  locked={symptomRadarData.status === 'insufficient_data' || symptomRadarData.status === 'collecting'}
-                  onPress={() => setShowSymptomRadarDetails(true)}
-                />
+                {symptomRadarCardState === 'loading' && <CardLoadingSkeleton title="Symptom Radar" />}
+                {symptomRadarCardState === 'empty' && (
+                  <CardEmptyState 
+                    reason={symptomRadarEmptyReason} 
+                    onRetry={refreshStabilityData}
+                  />
+                )}
+                {symptomRadarCardState === 'ready' && symptomRadarData && (
+                  <SymptomRadarCard 
+                    radarLevel={symptomRadarData.radarLevel}
+                    status={symptomRadarData.status}
+                    locked={!hasSymptomRadarData}
+                    onPress={() => setShowSymptomRadarDetails(true)}
+                  />
+                )}
               </View>
-            ) : !symptomRadarData ? (
-              <View style={styles.cardContainer}>
-                <SymptomRadarCard 
-                  radarLevel="no_signs"
-                  status="insufficient_data"
-                  locked={true}
-                  onPress={() => setShowSymptomRadarDetails(true)}
-                />
-              </View>
-            ) : null}
+            );
+          })()}
           
           {/* 8. Fitness */}
-            {shouldShowFitnessCard ? (
+          {shouldShowFitnessCard ? (() => {
+            const hasFitnessData = fitnessScore !== undefined && 
+              fitnessScore !== null && 
+              fitnessScore > 0;
+
+            const fitnessCardState = deriveCardState(
+              fitnessLoading,
+              fitnessError,
+              hasFitnessData ? fitnessScore : null,
+              permissionState
+            );
+            const fitnessEmptyReason = getEmptyReason(fitnessError, permissionState, 'no_data');
+
+            return (
               <View style={styles.cardContainer}>
-                <FitnessScoreCard 
-                  fitnessScore={fitnessScore}
-                  fitnessBand={fitnessBand}
-                  vo2Max={vo2MaxValue}
-                  isRealData={fitnessIsRealData}
-                  loading={fitnessLoading}
-                  error={fitnessError}
-                  locked={fitnessScore === undefined || fitnessScore === null || fitnessScore === 0}
-                  onPress={() => setShowFitnessDetails(true)}
-                />
+                {fitnessCardState === 'loading' && <CardLoadingSkeleton title="Fitness" />}
+                {fitnessCardState === 'empty' && (
+                  <CardEmptyState 
+                    reason={fitnessEmptyReason} 
+                    onRetry={refreshFitnessData}
+                  />
+                )}
+                {fitnessCardState === 'ready' && (
+                  <FitnessScoreCard 
+                    fitnessScore={fitnessScore}
+                    fitnessBand={fitnessBand}
+                    vo2Max={vo2MaxValue}
+                    isRealData={fitnessIsRealData}
+                    locked={!hasFitnessData}
+                    onPress={() => setShowFitnessDetails(true)}
+                  />
+                )}
               </View>
-            ) : null}
+            );
+          })() : null}
           
           {/* Advanced Section Toggle */}
             <TouchableOpacity 

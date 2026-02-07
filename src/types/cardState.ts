@@ -13,7 +13,7 @@ export type EmptyReason =
   | 'timeout' 
   | 'insufficient_data';
 
-export type PermissionState = 'checking' | 'denied' | 'granted';
+export type PermissionState = 'checking' | 'denied' | 'granted' | 'not_requested';
 
 /**
  * Derive card state from loading/error/data/permission state
