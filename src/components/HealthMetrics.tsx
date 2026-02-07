@@ -797,35 +797,35 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
             <DebugRawTextGuard label="HealthMetrics.SignalRings">
               
               <SignalRingRow
-                sleep={dataStatus === 'available' && enhancedMetrics?.sleep 
+                sleep={enhancedMetrics?.sleep 
                   ? { score: enhancedMetrics.sleep, onPress: () => setShowSleepDetails(true) }
                   : { score: 0, locked: true }
                 }
-                readiness={dataStatus === 'available' && enhancedMetrics?.readiness
+                readiness={enhancedMetrics?.readiness
                   ? { score: enhancedMetrics.readiness, onPress: () => setShowReadinessDetailsV1_2(true) }
                   : { score: 0, locked: true }
                 }
-                stress={dataStatus === 'available' && stressV1_4Score
+                stress={stressV1_4Score
                   ? { score: stressV1_4Score, onPress: () => setShowStressDetailsV1_4(true) }
                   : { score: 0, locked: true }
                 }
-                physicalEffort={dataStatus === 'available' && physicalEffortData
+                physicalEffort={physicalEffortData
                   ? { displayValue: physicalEffortData.todayValue ?? 0, fillPercent: physicalEffortData.todayPctOfBaseline ?? 0, onPress: () => setShowPhysicalEffortDetails(true) }
                   : { displayValue: 0, fillPercent: 0, locked: true }
                 }
-                trainingLoad={dataStatus === 'available' && trainingLoadMetrics
+                trainingLoad={trainingLoadMetrics
                   ? { score: calculateTrainingLoadRingFill(trainingLoadMetrics.loadRatio || 0), onPress: () => setShowTrainingLoadDetails(true) }
                   : { score: 0, locked: true }
                 }
-                aging={dataStatus === 'available' && majesticAgeV1_2Result?.ageNow
+                aging={majesticAgeV1_2Result?.ageNow
                   ? { score: Math.round(majesticAgeV1_2Result.ageNow.ageYears || 0), onPress: () => setShowMajesticAgeDetailsV1_2(true) }
                   : { score: 0, locked: true }
                 }
-                symptomRadar={dataStatus === 'available' && symptomRadarData?.radarScore
+                symptomRadar={symptomRadarData?.radarScore
                   ? { score: symptomRadarData.radarScore, onPress: () => setShowSymptomRadarDetails(true) }
                   : { score: 0, locked: true }
                 }
-                fitness={dataStatus === 'available' && enhancedMetrics?.fitnessScore
+                fitness={enhancedMetrics?.fitnessScore
                   ? { score: enhancedMetrics.fitnessScore, onPress: () => setShowFitnessDetails(true) }
                   : { score: 0, locked: true }
                 }
@@ -1005,6 +1005,14 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
             const hasSleepData = sleepScoreComponents && 
               sleepScoreComponents.final !== undefined &&
               sleepScoreComponents.final !== null;
+
+            console.log('🎯 [PROGRESSIVE LOADING] Sleep Card State Check:', {
+              sleepScoreComponents: !!sleepScoreComponents,
+              final: sleepScoreComponents?.final,
+              hasSleepData,
+              loading,
+              timestamp: Date.now()
+            });
 
             const sleepCardState = deriveCardState(
               loading,

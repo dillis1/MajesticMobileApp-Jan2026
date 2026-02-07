@@ -1,5 +1,5 @@
 import React, { memo, useMemo } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
 import { HEALTH_COLORS, CARD_BORDER } from '../constants/healthConstants';
 import { 
@@ -9,19 +9,17 @@ import {
 
 interface PhysicalEffortCardProps {
   data: PhysicalEffortData | null;
-  isLoading?: boolean;
   onPress?: () => void;
   locked?: boolean;
 }
 
 const PhysicalEffortCard: React.FC<PhysicalEffortCardProps> = memo(({
   data,
-  isLoading = false,
   onPress,
   locked = false,
 }) => {
   // Locked state - show placeholder
-  if (locked || (!data && !isLoading)) {
+  if (locked || !data) {
     return (
       <View style={styles.container}>
         <View style={styles.header}>
@@ -79,23 +77,6 @@ const PhysicalEffortCard: React.FC<PhysicalEffortCardProps> = memo(({
         return 'Calculating...';
     }
   }, [data]);
-
-  // Render loading state
-  if (isLoading) {
-    return (
-      <View style={styles.container}>
-        <View style={styles.content}>
-          <View style={styles.header}>
-            <Text style={styles.title}>PHYSICAL EFFORT</Text>
-          </View>
-          <View style={styles.loadingContainer}>
-            <ActivityIndicator size="large" color={HEALTH_COLORS.primary} />
-            <Text style={styles.loadingText}>Loading...</Text>
-          </View>
-        </View>
-      </View>
-    );
-  }
 
   const CardContent = () => (
     <View style={styles.container}>
@@ -252,16 +233,6 @@ const styles = StyleSheet.create({
     color: HEALTH_COLORS.text.muted,
     marginTop: 4,
     textAlign: 'center',
-  },
-  loadingContainer: {
-    height: 200,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  loadingText: {
-    fontSize: 14,
-    color: HEALTH_COLORS.text.secondary,
-    marginTop: 12,
   },
   lockedState: {
     alignItems: 'center',

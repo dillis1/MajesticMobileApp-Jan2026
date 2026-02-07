@@ -24,26 +24,31 @@ if (__DEV__) {
 function App() {
   console.log('🚀🚀🚀 LATEST CODE VERSION 3.1.1 - App started with PERMISSION FLOW! 🚀🚀🚀');
   console.log('📱 Majestic Health App with onboarding-integrated permissions');
-  console.log('🔧 DEV: Auto-resetting onboarding for testing');
+  console.log('🔧 DEV: Setting FORCE_SHOW_ONBOARDING to false for performance testing');
   
   const isDarkMode = useColorScheme() === 'dark';
   const [showUploadModal, setShowUploadModal] = useState(false);
   
-  // Onboarding state
-  const [isLoading, setIsLoading] = useState(true);
+  // Onboarding state - start optimistic (show app immediately)
   const [showOnboarding, setShowOnboarding] = useState(false);
 
-  // Check onboarding status on mount
+  // Check onboarding status in background (non-blocking)
   useEffect(() => {
     const checkOnboarding = async () => {
       console.log('🔍 Starting onboarding check...');
       
-      // DEV: Force reset onboarding on every launch (for testing permission flow)
+      // DEV: Set FORCE_SHOW_ONBOARDING to false so onboarding won't always show
       if (__DEV__) {
-        console.log('🔄 DEV MODE: Resetting onboarding...');
-        await OnboardingService.resetOnboarding();
-        console.log('✅ Onboarding reset complete');
+        await OnboardingService.setForceShowOnboarding(false);
       }
+      
+      // DEV: Force reset onboarding on every launch (for testing permission flow)
+      // Commented out to allow testing home screen performance
+      // if (__DEV__) {
+      //   console.log('🔄 DEV MODE: Resetting onboarding...');
+      //   await OnboardingService.resetOnboarding();
+      //   console.log('✅ Onboarding reset complete');
+      // }
       
       const shouldShow = await OnboardingService.shouldShowOnboarding();
       console.log('🔍 Should show onboarding:', shouldShow);
@@ -55,7 +60,6 @@ function App() {
       }
       
       setShowOnboarding(shouldShow);
-      setIsLoading(false);
     };
     checkOnboarding();
   }, []);
@@ -79,19 +83,7 @@ function App() {
     setShowOnboarding(false);
   };
 
-  // Loading state while checking onboarding
-  if (isLoading) {
-    return (
-      <SafeAreaProvider>
-        <View style={styles.loadingContainer}>
-          <StatusBar barStyle="light-content" />
-          <ActivityIndicator size="large" color="#0A84FF" />
-        </View>
-      </SafeAreaProvider>
-    );
-  }
-
-  // Show onboarding if needed
+  // Show onboarding if needed (full-screen overlay)
   if (showOnboarding) {
     return (
       <SafeAreaProvider>

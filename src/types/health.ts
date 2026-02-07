@@ -70,6 +70,24 @@ export interface HealthDataState {
   stressData: StressData | null;
   readinessData: ReadinessData | null;
   symptomRadarData: SymptomRadarData | null;
+  detailedSleepData?: {
+    coreSleep: number;
+    asleepSleep: number;
+    deepSleep: number;
+    remSleep: number;
+    awakeTime: number;
+    timeInBed: number;
+    sleepEfficiency: number;
+    sleepStartTime: string;
+    sleepEndTime: string;
+    sleepStartDate: string;
+    sleepEndDate: string;
+    awakenings: number;
+    rawSamples?: any[];
+    sleepCompleteness?: 'complete' | 'repaired' | 'incomplete';
+    repairedMinutes?: number;
+    sourceType?: string;
+  };
   loading: boolean;
   error: string | null;
 }

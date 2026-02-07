@@ -6,7 +6,7 @@
  */
 
 import React from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { PaceOfAgingResult } from '../types/healthspanV1_2';
 import { HEALTH_COLORS, CARD_BORDER } from '../constants/healthConstants';
 
@@ -38,20 +38,18 @@ const Colors = {
 
 interface MajesticAgeScoreCardV1_2Props {
   paceResult: PaceOfAgingResult | null;
-  loading?: boolean;
   onPress?: () => void;
   locked?: boolean;
 }
 
 export function MajesticAgeScoreCardV1_2({
   paceResult,
-  loading = false,
   onPress,
   locked = false,
 }: MajesticAgeScoreCardV1_2Props) {
   
   // Locked state - show placeholder
-  if (locked || (!paceResult && !loading)) {
+  if (locked || !paceResult) {
     return (
       <TouchableOpacity style={styles.card} disabled activeOpacity={1}>
         <View style={styles.header}>
@@ -66,29 +64,7 @@ export function MajesticAgeScoreCardV1_2({
     );
   }
   
-  // Loading state
-  if (loading) {
-    return (
-      <TouchableOpacity
-        style={styles.card}
-        onPress={() => {
-          console.log('[MajesticAgeCard] onPress called (loading state)');
-          onPress?.();
-        }}
-        activeOpacity={0.7}
-        disabled={!onPress}
-      >
-        <View style={styles.header}>
-          <Text style={styles.headerLabel}>MAJESTIC AGE</Text>
-        </View>
-        <View style={styles.loadingContainer}>
-          <ActivityIndicator color={Colors.accent} />
-          <Text style={styles.loadingText}>Calculating...</Text>
-        </View>
-      </TouchableOpacity>
-    );
-  }
-
+  
   // Empty state
   if (!paceResult) {
     return (
@@ -267,17 +243,6 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
 
-  // Loading state
-  loadingContainer: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 40,
-  },
-  loadingText: {
-    fontSize: 14,
-    color: Colors.textSecondary,
-    marginTop: 12,
-  },
 
   // Empty state
   emptyContainer: {

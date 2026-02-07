@@ -13,19 +13,22 @@ interface CardLoadingSkeletonProps {
   title?: string;
 }
 
-export const CardLoadingSkeleton: React.FC<CardLoadingSkeletonProps> = ({ title }) => (
-  <View style={styles.container}>
-    {title && (
-      <View style={styles.header}>
-        <Text style={styles.title}>{title}</Text>
+export const CardLoadingSkeleton: React.FC<CardLoadingSkeletonProps> = ({ title }) => {
+  console.log('🎯 [PROGRESSIVE LOADING] CardLoadingSkeleton rendered for:', title);
+  return (
+    <View style={styles.container}>
+      {title && (
+        <View style={styles.header}>
+          <Text style={styles.title}>{title}</Text>
+        </View>
+      )}
+      <View style={styles.loadingContent}>
+        <ActivityIndicator size="large" color={HEALTH_COLORS.primary} />
+        <Text style={styles.loadingText}>Loading...</Text>
       </View>
-    )}
-    <View style={styles.loadingContent}>
-      <ActivityIndicator size="large" color={HEALTH_COLORS.primary} />
-      <Text style={styles.loadingText}>Loading...</Text>
     </View>
-  </View>
-);
+  );
+};
 
 interface CardEmptyStateProps {
   reason: EmptyReason;
@@ -58,10 +61,12 @@ const EMPTY_MESSAGES: Record<EmptyReason, { title: string; subtitle: string }> =
 export const CardEmptyState: React.FC<CardEmptyStateProps> = ({ reason, onRetry }) => {
   const message = EMPTY_MESSAGES[reason];
   const showRetry = onRetry && (reason === 'error' || reason === 'timeout');
+  const showLock = reason === 'no_data' || reason === 'permissions_denied';
   
   return (
     <View style={styles.container}>
       <View style={styles.emptyContent}>
+        {showLock && <Text style={styles.lockIcon}>🔒</Text>}
         <Text style={styles.emptyTitle}>{message.title}</Text>
         <Text style={styles.emptySubtitle}>{message.subtitle}</Text>
         {showRetry && (
@@ -131,5 +136,10 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontSize: 15,
     fontWeight: '600',
+  },
+  lockIcon: {
+    fontSize: 32,
+    marginBottom: 12,
+    opacity: 0.5,
   },
 });

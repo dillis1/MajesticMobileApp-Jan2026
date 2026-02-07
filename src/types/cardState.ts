@@ -31,7 +31,10 @@ export function deriveCardState(
   data: any,
   permissionState: PermissionState
 ): CardState {
-  if (loading) return 'loading';
+  // Prioritize data presence over global loading state for progressive updates
+  // If data is available, show ready even if other signals are still loading
+  if (data) return 'ready';
+  if (loading && !data) return 'loading';
   if (permissionState === 'checking' && !data) return 'loading';
   if (permissionState === 'checking' && data) return 'ready';
   if (permissionState === 'denied') return 'empty';
