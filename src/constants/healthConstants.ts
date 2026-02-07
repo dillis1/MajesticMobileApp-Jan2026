@@ -207,6 +207,9 @@ export const CARD_BORDER = {
 
 // Health Stability Monitor Configuration
 export const STABILITY_CONFIG = {
+  // Feature flags
+  enableStabilityCalculation: false, // Set to false to disable stability score calculation
+  
   // Window sizes (days)
   window30d: 30,
   window90d: 90,

@@ -37,13 +37,17 @@ export class StabilityDataFetcher {
         const endDate = new Date();
         const startDate30d = new Date();
         startDate30d.setDate(startDate30d.getDate() - 30);
-        const startDate90d = new Date();
-        startDate90d.setDate(startDate90d.getDate() - 90);
         
-        const [nights30d, nights90d] = await Promise.all([
-          this.fetchNightData(startDate30d, endDate),
-          this.fetchNightData(startDate90d, endDate),
-        ]);
+        // Always fetch 30d data (needed for Symptom Radar)
+        const nights30d = await this.fetchNightData(startDate30d, endDate);
+        
+        // Only fetch 90d data if stability calculation is enabled
+        let nights90d: StabilityNightData[] = [];
+        if (this.config.enableStabilityCalculation) {
+          const startDate90d = new Date();
+          startDate90d.setDate(startDate90d.getDate() - 90);
+          nights90d = await this.fetchNightData(startDate90d, endDate);
+        }
         
         // Diagnostic logging - before filtering
         console.log(`[StabilityDataFetcher] 🔍 Raw nights fetched (30d): ${nights30d.length}`);

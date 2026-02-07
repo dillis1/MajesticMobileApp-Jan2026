@@ -141,6 +141,7 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
     initialize: initializeTrainingLoad, 
     initialized: trainingLoadInitialized, 
     refresh: refreshTrainingLoad,
+    forceRefresh: forceRefreshTrainingLoad,
     loading: trainingLoadLoading,
     error: trainingLoadError
   } = useTrainingLoad();
@@ -210,9 +211,6 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
   
   // Data status tracking - check for watch-quality data
   const [dataStatus, setDataStatus] = useState<'checking' | 'available' | 'missing'>('checking');
-  
-  // Permission state for CardState system (simplified - always 'granted' since Architecture B removed blocking)
-  const [permissionState, setPermissionState] = useState<PermissionState>('granted');
   
   // Check if user has WATCH-QUALITY data for core signals
   // CRITICAL: Don't just check presence - check quality

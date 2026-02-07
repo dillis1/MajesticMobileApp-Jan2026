@@ -343,6 +343,7 @@ export interface StabilityNightData {
 }
 
 export interface StabilityConfig {
+  enableStabilityCalculation?: boolean; // Feature flag to disable stability calculation
   window30d: number;
   window90d: number;
   baselineWindow: number;

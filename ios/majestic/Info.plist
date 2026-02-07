@@ -37,8 +37,6 @@
 	<string>This app uses HealthKit to read your health data and display fitness metrics.</string>
 	<key>NSHealthUpdateUsageDescription</key>
 	<string>This app uses HealthKit to update your health data.</string>
-	<key>NSLocationWhenInUseUsageDescription</key>
-	<string></string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>This app needs access to your local network to connect to the development server for live reloading during development.</string>
 	<key>NSPhotoLibraryUsageDescription</key>

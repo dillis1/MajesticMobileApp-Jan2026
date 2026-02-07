@@ -10,6 +10,7 @@ import { HealthStabilityService } from '../services/HealthStabilityService';
 import { StabilityDataFetcher } from '../services/StabilityDataFetcher';
 import { sampleDataService } from '../services/SampleDataService';
 import { useHealthDataFetch } from './useHealthDataFetch';
+import { STABILITY_CONFIG } from '../constants/healthConstants';
 
 export interface StabilityState {
   data: StabilityData | null;
@@ -108,10 +109,11 @@ export const useHealthStability = (): UseStabilityReturn => {
       // Try to fetch real data from HealthKit (same approach as stress score)
       const stabilityData = await StabilityDataFetcher.fetchStabilityData();
       
-      
-      // Calculate stability score from the fetched data
-      const stabilityComponents = HealthStabilityService.calculateStabilityScore(stabilityData);
-      
+      // Only calculate stability score if enabled (30d data is still fetched for Symptom Radar)
+      let stabilityComponents: StabilityScoreComponents | null = null;
+      if (STABILITY_CONFIG.enableStabilityCalculation) {
+        stabilityComponents = HealthStabilityService.calculateStabilityScore(stabilityData);
+      }
       
       if (!isMountedRef.current) return;
 
@@ -162,7 +164,7 @@ export const useHealthStability = (): UseStabilityReturn => {
   const isLoading = stabilityState.loading;
   const hasError = !!stabilityState.error;
   const hasData = !!stabilityState.data && !!stabilityState.components;
-  const canCalculateScore = hasData && stabilityState.components!.validNights30d >= 21;
+  const canCalculateScore = hasData && (stabilityState.components?.validNights30d ?? 0) >= 21;
 
   // Stability score data
   const stabilityScore = stabilityState.components?.stabilityScore || 0;
