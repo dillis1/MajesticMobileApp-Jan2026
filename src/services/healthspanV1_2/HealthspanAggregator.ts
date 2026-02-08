@@ -21,6 +21,7 @@ import {
   WorkoutHRSample,
   CREDIBLE_WORKOUT_TYPES,
 } from './HRZoneService';
+import type { CompletedMinutes } from '../../types/plan';
 
 // ============================================================================
 // TYPES
@@ -579,6 +580,133 @@ async function aggregateWorkoutZones(age: number): Promise<WorkoutZoneData> {
     validWorkouts_30d: count_30d,
     validWorkouts_180d: count_180d,
     estimatedZones: anyEstimated,
+  };
+}
+
+/** Plan zone data: today, this week, last week, 4-week average */
+export interface PlanZoneData {
+  todayCompleted: CompletedMinutes;
+  thisWeekCompleted: CompletedMinutes;
+  lastWeekCompleted: CompletedMinutes;
+  fourWeekAverage: CompletedMinutes | null; // null when <7 days of data
+}
+
+/**
+ * Get start of week (Monday 00:00 local)
+ */
+function getWeekStart(date: Date): Date {
+  const d = new Date(date);
+  const day = d.getDay();
+  const daysSinceMonday = day === 0 ? 6 : day - 1;
+  d.setDate(d.getDate() - daysSinceMonday);
+  d.setHours(0, 0, 0, 0);
+  return d;
+}
+
+/**
+ * Aggregate zone data for Plan screen: today, this week, last week, 4-week average.
+ * Week boundaries: Monday → Sunday (local time).
+ */
+export async function aggregatePlanZoneData(chronoAgeYears: number): Promise<PlanZoneData> {
+  const now = new Date();
+  const thisWeekStart = getWeekStart(now);
+  const lastWeekStart = new Date(thisWeekStart);
+  lastWeekStart.setDate(lastWeekStart.getDate() - 7);
+  const fourWeeksAgo = new Date(now.getTime() - 28 * MS_PER_DAY);
+
+  const options: HealthKitDateRange = {
+    startDate: fourWeeksAgo.toISOString(),
+    endDate: now.toISOString(),
+  };
+
+  const workouts = await promisifySamples(HealthKitService.getWorkoutSamples.bind(HealthKitService), options);
+  const hrMaxEstimate = estimateHRmax(chronoAgeYears, [], null);
+  const hrMax = hrMaxEstimate.hrMax;
+  const cache = await loadZoneCache();
+
+  const zero: CompletedMinutes = { zone1: 0, zones2to3: 0, zones4to5: 0, strength: 0 };
+  const todayCompleted = { ...zero };
+  const thisWeekCompleted = { ...zero };
+  const lastWeekCompleted = { ...zero };
+  const weeklyMap = new Map<string, CompletedMinutes>();
+
+  const todayStr = now.toISOString().split('T')[0];
+  const thisWeekEnd = new Date(thisWeekStart.getTime() + 7 * MS_PER_DAY);
+
+  for (const workout of workouts) {
+    const startDate = new Date(workout.startDate);
+    const endDate = new Date(workout.endDate);
+    const durationMin = (endDate.getTime() - startDate.getTime()) / (1000 * 60);
+
+    if (durationMin < 5 || durationMin > 300) continue;
+
+    const workoutType = String(workout.value || '');
+    const isStrength = STRENGTH_WORKOUT_TYPES.some(t =>
+      workoutType.includes(t.replace('HKWorkoutActivityType', ''))
+    );
+
+    const dateStr = startDate.toISOString().split('T')[0];
+    const weekStart = getWeekStart(startDate);
+    const weekKey = weekStart.toISOString().split('T')[0];
+
+    let zones: { z1: number; z23: number; z45: number } | null = null;
+    if (!isStrength) zones = await calculateWorkoutZones(workout, hrMax, cache);
+
+    if (isStrength) {
+      if (dateStr === todayStr) todayCompleted.strength += durationMin;
+      if (startDate >= thisWeekStart && startDate < thisWeekEnd) thisWeekCompleted.strength += durationMin;
+      if (startDate >= lastWeekStart && startDate < thisWeekStart) lastWeekCompleted.strength += durationMin;
+    } else if (zones) {
+      if (dateStr === todayStr) {
+        todayCompleted.zone1 += zones.z1;
+        todayCompleted.zones2to3 += zones.z23;
+        todayCompleted.zones4to5 += zones.z45;
+      }
+      if (startDate >= thisWeekStart && startDate < thisWeekEnd) {
+        thisWeekCompleted.zone1 += zones.z1;
+        thisWeekCompleted.zones2to3 += zones.z23;
+        thisWeekCompleted.zones4to5 += zones.z45;
+      }
+      if (startDate >= lastWeekStart && startDate < thisWeekStart) {
+        lastWeekCompleted.zone1 += zones.z1;
+        lastWeekCompleted.zones2to3 += zones.z23;
+        lastWeekCompleted.zones4to5 += zones.z45;
+      }
+    }
+
+    if (startDate >= fourWeeksAgo) {
+      let wk = weeklyMap.get(weekKey);
+      if (!wk) {
+        wk = { ...zero };
+        weeklyMap.set(weekKey, wk);
+      }
+      if (isStrength) wk.strength += durationMin;
+      else if (zones) {
+        wk.zone1 += zones.z1;
+        wk.zones2to3 += zones.z23;
+        wk.zones4to5 += zones.z45;
+      }
+    }
+  }
+
+  await saveZoneCache(cache);
+
+  const weeklyTotals = Array.from(weeklyMap.values());
+  const fourWeekAverage: CompletedMinutes | null =
+    weeklyTotals.length >= 1
+      ? {
+          zone1: mean(weeklyTotals.map(w => w.zone1)),
+          zones2to3: mean(weeklyTotals.map(w => w.zones2to3)),
+          zones4to5: mean(weeklyTotals.map(w => w.zones4to5)),
+          strength: mean(weeklyTotals.map(w => w.strength)),
+        }
+      : null;
+
+  return {
+    todayCompleted,
+    thisWeekCompleted,
+    lastWeekCompleted,
+    fourWeekAverage,
   };
 }
 

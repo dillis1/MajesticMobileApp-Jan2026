@@ -60,6 +60,9 @@ import PhysicalEffortCard from './PhysicalEffortCard';
 import { useHealthspanV1_2 } from '../hooks/useHealthspanV1_2';
 import MajesticAgeScoreCardV1_2 from './MajesticAgeScoreCardV1_2';
 import MajesticAgeDetailsScreenV1_2 from './MajesticAgeDetailsScreenV1_2';
+import PlanTile from './PlanTile';
+import PlanScreen from './PlanScreen';
+import { usePlan } from '../hooks/usePlan';
 import { StressStatePersistenceService } from '../services/StressStatePersistenceService';
 import HealthKitService, { HealthKitSample } from '../services/HealthKitBridge';
 import { SleepScoreComponents, ReadinessComponents, StabilityBand, HealthMetrics as HealthMetricsType } from '../types/health';
@@ -183,6 +186,8 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
   } = useFitnessData();
   
   const { chronologicalAge: profileAge, sex: profileSex, loading: profileLoading } = useUserProfile();
+  const readinessScore = readinessComponents?.final ?? null;
+  const { planState, zoneData, loading: planLoading, savePlan } = usePlan(readinessScore);
   
   const { 
     data: physicalEffortData, 
@@ -273,6 +278,7 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
   const [symptomRadarLoading, setSymptomRadarLoading] = useState(false);
   const [symptomRadarError, setSymptomRadarError] = useState<string | null>(null);
   const [showPhysicalEffortDetails, setShowPhysicalEffortDetails] = useState(false);
+  const [showPlanDetails, setShowPlanDetails] = useState(false);
   const [showMajesticAgeDetailsV1_2, setShowMajesticAgeDetailsV1_2] = useState(false);
   const [showAdvanced, setShowAdvanced] = useState(false);
   const scrollY = useRef(new Animated.Value(0)).current;
@@ -1082,6 +1088,20 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
             );
           })()}
           
+          {/* Plan — below Readiness per spec */}
+          <View style={styles.cardContainer}>
+            {planLoading && !zoneData ? (
+              <CardLoadingSkeleton title="Plan" />
+            ) : (
+              <PlanTile
+                todayPlanned={zoneData?.todayPlanned ?? { zone1: 0, zones2to3: 0, zones4to5: 0, strength: 0 }}
+                todayCompleted={zoneData?.todayCompleted ?? { zone1: 0, zones2to3: 0, zones4to5: 0, strength: 0 }}
+                locked={planLoading && !zoneData}
+                onPress={() => setShowPlanDetails(true)}
+              />
+            )}
+          </View>
+          
           {/* Rank 3: Stress v1.4 */}
           {(() => {
             // stressV1_4Score is always a number (never undefined/null)
@@ -1478,6 +1498,14 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
           isRealData={isReadinessRealData}
         />
       )}
+
+      <PlanScreen
+        visible={showPlanDetails}
+        onClose={() => setShowPlanDetails(false)}
+        planId={planState?.planId ?? 'feel_better'}
+        zoneData={zoneData}
+        onSavePlan={savePlan}
+      />
 
       {sleepScoreComponents && (
         <SleepScoreDetailsScreen
