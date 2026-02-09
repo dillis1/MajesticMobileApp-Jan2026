@@ -187,7 +187,7 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
   
   const { chronologicalAge: profileAge, sex: profileSex, loading: profileLoading } = useUserProfile();
   const readinessScore = readinessComponents?.final ?? null;
-  const { planState, zoneData, loading: planLoading, savePlan } = usePlan(readinessScore);
+  const { planState, zoneData, loading: planLoading, refetch: refetchPlan, savePlan } = usePlan(readinessScore);
   
   const { 
     data: physicalEffortData, 
@@ -1097,7 +1097,7 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
                 todayPlanned={zoneData?.todayPlanned ?? { zone1: 0, zones2to3: 0, zones4to5: 0, strength: 0 }}
                 todayCompleted={zoneData?.todayCompleted ?? { zone1: 0, zones2to3: 0, zones4to5: 0, strength: 0 }}
                 locked={planLoading && !zoneData}
-                onPress={() => setShowPlanDetails(true)}
+                onPress={() => { refetchPlan(); setShowPlanDetails(true); }}
               />
             )}
           </View>
@@ -1505,6 +1505,7 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
         planId={planState?.planId ?? 'feel_better'}
         zoneData={zoneData}
         onSavePlan={savePlan}
+        onRefetch={refetchPlan}
       />
 
       {sleepScoreComponents && (

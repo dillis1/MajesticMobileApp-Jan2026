@@ -6,7 +6,7 @@
 
 import React, { memo } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
-import { HEALTH_COLORS, CARD_BORDER } from '../constants/healthConstants';
+import { CARD_BORDER } from '../constants/healthConstants';
 import { CompletedMinutes, DailyTargets } from '../types/plan';
 
 const BAR_LABELS: { key: keyof CompletedMinutes; label: string }[] = [
@@ -57,9 +57,8 @@ const PlanTile: React.FC<PlanTileProps> = memo(({
           {BAR_LABELS.map(({ key, label }) => {
             const planned = todayPlanned[key];
             const completed = todayCompleted[key];
-            if (planned <= 0) return null;
             const total = planned;
-            const fillPct = total > 0 ? Math.min(100, (completed / total) * 100) : 0;
+            const fillPct = total > 0 ? Math.min(100, (completed / total) * 100) : 100;
             return (
               <View key={key} style={styles.barRow}>
                 <Text style={styles.barLabel}>{label}</Text>
@@ -128,7 +127,7 @@ const styles = StyleSheet.create({
   },
   barFill: {
     height: '100%',
-    backgroundColor: HEALTH_COLORS.readiness.high,
+    backgroundColor: '#FFFFFF',
     borderRadius: 3,
   },
   barRemaining: {

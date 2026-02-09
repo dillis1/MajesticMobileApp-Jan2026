@@ -208,14 +208,14 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(255,255,255,0.1)',
   },
   planChipActive: {
-    backgroundColor: HEALTH_COLORS.readiness.high,
+    backgroundColor: HEALTH_COLORS.primary,
   },
   planChipText: {
     fontSize: 14,
     color: 'rgba(255,255,255,0.9)',
   },
   planChipTextActive: {
-    color: '#000',
+    color: '#FFFFFF',
   },
   stepperSection: {
     marginBottom: 24,

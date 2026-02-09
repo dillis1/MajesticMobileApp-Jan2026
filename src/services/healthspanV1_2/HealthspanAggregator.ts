@@ -592,6 +592,16 @@ export interface PlanZoneData {
 }
 
 /**
+ * Get local date string YYYY-MM-DD (spec: "current calendar day in user's local time")
+ */
+function getLocalDateString(date: Date): string {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+/**
  * Get start of week (Monday 00:00 local)
  */
 function getWeekStart(date: Date): Date {
@@ -630,7 +640,7 @@ export async function aggregatePlanZoneData(chronoAgeYears: number): Promise<Pla
   const lastWeekCompleted = { ...zero };
   const weeklyMap = new Map<string, CompletedMinutes>();
 
-  const todayStr = now.toISOString().split('T')[0];
+  const todayStr = getLocalDateString(now);
   const thisWeekEnd = new Date(thisWeekStart.getTime() + 7 * MS_PER_DAY);
 
   for (const workout of workouts) {
@@ -645,33 +655,32 @@ export async function aggregatePlanZoneData(chronoAgeYears: number): Promise<Pla
       workoutType.includes(t.replace('HKWorkoutActivityType', ''))
     );
 
-    const dateStr = startDate.toISOString().split('T')[0];
+    const dateStr = getLocalDateString(startDate);
     const weekStart = getWeekStart(startDate);
-    const weekKey = weekStart.toISOString().split('T')[0];
+    const weekKey = getLocalDateString(weekStart);
 
-    let zones: { z1: number; z23: number; z45: number } | null = null;
-    if (!isStrength) zones = await calculateWorkoutZones(workout, hrMax, cache);
+    const zones = await calculateWorkoutZones(workout, hrMax, cache);
 
     if (isStrength) {
       if (dateStr === todayStr) todayCompleted.strength += durationMin;
       if (startDate >= thisWeekStart && startDate < thisWeekEnd) thisWeekCompleted.strength += durationMin;
       if (startDate >= lastWeekStart && startDate < thisWeekStart) lastWeekCompleted.strength += durationMin;
-    } else if (zones) {
-      if (dateStr === todayStr) {
-        todayCompleted.zone1 += zones.z1;
-        todayCompleted.zones2to3 += zones.z23;
-        todayCompleted.zones4to5 += zones.z45;
-      }
-      if (startDate >= thisWeekStart && startDate < thisWeekEnd) {
-        thisWeekCompleted.zone1 += zones.z1;
-        thisWeekCompleted.zones2to3 += zones.z23;
-        thisWeekCompleted.zones4to5 += zones.z45;
-      }
-      if (startDate >= lastWeekStart && startDate < thisWeekStart) {
-        lastWeekCompleted.zone1 += zones.z1;
-        lastWeekCompleted.zones2to3 += zones.z23;
-        lastWeekCompleted.zones4to5 += zones.z45;
-      }
+    }
+
+    if (dateStr === todayStr) {
+      todayCompleted.zone1 += zones.z1;
+      todayCompleted.zones2to3 += zones.z23;
+      todayCompleted.zones4to5 += zones.z45;
+    }
+    if (startDate >= thisWeekStart && startDate < thisWeekEnd) {
+      thisWeekCompleted.zone1 += zones.z1;
+      thisWeekCompleted.zones2to3 += zones.z23;
+      thisWeekCompleted.zones4to5 += zones.z45;
+    }
+    if (startDate >= lastWeekStart && startDate < thisWeekStart) {
+      lastWeekCompleted.zone1 += zones.z1;
+      lastWeekCompleted.zones2to3 += zones.z23;
+      lastWeekCompleted.zones4to5 += zones.z45;
     }
 
     if (startDate >= fourWeeksAgo) {
@@ -681,11 +690,9 @@ export async function aggregatePlanZoneData(chronoAgeYears: number): Promise<Pla
         weeklyMap.set(weekKey, wk);
       }
       if (isStrength) wk.strength += durationMin;
-      else if (zones) {
-        wk.zone1 += zones.z1;
-        wk.zones2to3 += zones.z23;
-        wk.zones4to5 += zones.z45;
-      }
+      wk.zone1 += zones.z1;
+      wk.zones2to3 += zones.z23;
+      wk.zones4to5 += zones.z45;
     }
   }
 
