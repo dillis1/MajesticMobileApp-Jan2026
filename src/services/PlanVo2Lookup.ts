@@ -43,57 +43,58 @@ export function getVo2BucketKey(vo2Max: number): Vo2BucketKey {
   return '90+';
 }
 
-/** Lookup table: bucket key → planId → WeeklyTargets. Fallback row = no_vo2max. */
+/** Lookup table: bucket key → planId → WeeklyTargets. Fallback row = no_vo2max.
+ *  Source of truth: vo2max_weekly_plan_lookup_v5.csv (Majestic/Plans). */
 const VO2_LOOKUP_TABLE: Record<Vo2BucketKey, Record<PlanId, WeeklyTargets>> = {
   no_vo2max: {
-    feel_better: { zone1: 180, zones2to3: 85, zones4to5: 10, strength: 65, stepsPerWeek: 59_500 },
-    improve_cardio: { zone1: 65, zones2to3: 165, zones4to5: 35, strength: 65, stepsPerWeek: 70_000 },
-    get_stronger: { zone1: 65, zones2to3: 90, zones4to5: 22, strength: 135, stepsPerWeek: 52_500 },
+    improve_cardio: { zone1: 60, zones2to3: 140, zones4to5: 5, strength: 70, stepsPerWeek: 63_000 },
+    get_stronger: { zone1: 50, zones2to3: 130, zones4to5: 10, strength: 140, stepsPerWeek: 56_000 },
+    feel_better: { zone1: 40, zones2to3: 140, zones4to5: 5, strength: 50, stepsPerWeek: 56_000 },
   },
   '0-19': {
-    feel_better: { zone1: 150, zones2to3: 70, zones4to5: 8, strength: 55, stepsPerWeek: 49_000 },
-    improve_cardio: { zone1: 50, zones2to3: 140, zones4to5: 28, strength: 55, stepsPerWeek: 56_000 },
-    get_stronger: { zone1: 55, zones2to3: 75, zones4to5: 18, strength: 110, stepsPerWeek: 42_000 },
+    improve_cardio: { zone1: 50, zones2to3: 150, zones4to5: 0, strength: 60, stepsPerWeek: 56_000 },
+    get_stronger: { zone1: 40, zones2to3: 150, zones4to5: 0, strength: 120, stepsPerWeek: 52_000 },
+    feel_better: { zone1: 40, zones2to3: 150, zones4to5: 0, strength: 50, stepsPerWeek: 56_000 },
   },
   '20-29': {
-    feel_better: { zone1: 165, zones2to3: 78, zones4to5: 9, strength: 60, stepsPerWeek: 52_000 },
-    improve_cardio: { zone1: 58, zones2to3: 152, zones4to5: 32, strength: 60, stepsPerWeek: 63_000 },
-    get_stronger: { zone1: 60, zones2to3: 82, zones4to5: 20, strength: 122, stepsPerWeek: 47_250 },
+    improve_cardio: { zone1: 55, zones2to3: 145, zones4to5: 5, strength: 60, stepsPerWeek: 60_000 },
+    get_stronger: { zone1: 45, zones2to3: 140, zones4to5: 5, strength: 130, stepsPerWeek: 56_000 },
+    feel_better: { zone1: 45, zones2to3: 145, zones4to5: 5, strength: 50, stepsPerWeek: 58_000 },
   },
   '30-39': {
-    feel_better: { zone1: 180, zones2to3: 85, zones4to5: 10, strength: 65, stepsPerWeek: 59_500 },
-    improve_cardio: { zone1: 65, zones2to3: 165, zones4to5: 35, strength: 65, stepsPerWeek: 70_000 },
-    get_stronger: { zone1: 65, zones2to3: 90, zones4to5: 22, strength: 135, stepsPerWeek: 52_500 },
+    improve_cardio: { zone1: 60, zones2to3: 140, zones4to5: 10, strength: 70, stepsPerWeek: 65_000 },
+    get_stronger: { zone1: 50, zones2to3: 135, zones4to5: 10, strength: 140, stepsPerWeek: 60_000 },
+    feel_better: { zone1: 50, zones2to3: 140, zones4to5: 5, strength: 50, stepsPerWeek: 60_000 },
   },
   '40-49': {
-    feel_better: { zone1: 195, zones2to3: 92, zones4to5: 11, strength: 70, stepsPerWeek: 63_000 },
-    improve_cardio: { zone1: 72, zones2to3: 178, zones4to5: 38, strength: 70, stepsPerWeek: 77_000 },
-    get_stronger: { zone1: 70, zones2to3: 98, zones4to5: 24, strength: 148, stepsPerWeek: 56_000 },
+    improve_cardio: { zone1: 65, zones2to3: 140, zones4to5: 15, strength: 80, stepsPerWeek: 70_000 },
+    get_stronger: { zone1: 55, zones2to3: 140, zones4to5: 10, strength: 150, stepsPerWeek: 65_000 },
+    feel_better: { zone1: 55, zones2to3: 145, zones4to5: 5, strength: 50, stepsPerWeek: 65_000 },
   },
   '50-59': {
-    feel_better: { zone1: 210, zones2to3: 100, zones4to5: 12, strength: 75, stepsPerWeek: 66_500 },
-    improve_cardio: { zone1: 78, zones2to3: 192, zones4to5: 42, strength: 75, stepsPerWeek: 84_000 },
-    get_stronger: { zone1: 75, zones2to3: 105, zones4to5: 26, strength: 162, stepsPerWeek: 59_500 },
+    improve_cardio: { zone1: 70, zones2to3: 145, zones4to5: 20, strength: 90, stepsPerWeek: 75_000 },
+    get_stronger: { zone1: 60, zones2to3: 145, zones4to5: 15, strength: 160, stepsPerWeek: 70_000 },
+    feel_better: { zone1: 60, zones2to3: 150, zones4to5: 10, strength: 60, stepsPerWeek: 70_000 },
   },
   '60-69': {
-    feel_better: { zone1: 225, zones2to3: 108, zones4to5: 13, strength: 80, stepsPerWeek: 70_000 },
-    improve_cardio: { zone1: 85, zones2to3: 205, zones4to5: 45, strength: 80, stepsPerWeek: 91_000 },
-    get_stronger: { zone1: 80, zones2to3: 112, zones4to5: 28, strength: 175, stepsPerWeek: 63_000 },
+    improve_cardio: { zone1: 75, zones2to3: 150, zones4to5: 25, strength: 90, stepsPerWeek: 80_000 },
+    get_stronger: { zone1: 65, zones2to3: 150, zones4to5: 20, strength: 170, stepsPerWeek: 75_000 },
+    feel_better: { zone1: 65, zones2to3: 155, zones4to5: 10, strength: 60, stepsPerWeek: 75_000 },
   },
   '70-79': {
-    feel_better: { zone1: 240, zones2to3: 115, zones4to5: 14, strength: 85, stepsPerWeek: 73_500 },
-    improve_cardio: { zone1: 90, zones2to3: 218, zones4to5: 45, strength: 85, stepsPerWeek: 98_000 },
-    get_stronger: { zone1: 85, zones2to3: 120, zones4to5: 30, strength: 180, stepsPerWeek: 66_500 },
+    improve_cardio: { zone1: 80, zones2to3: 155, zones4to5: 30, strength: 100, stepsPerWeek: 85_000 },
+    get_stronger: { zone1: 70, zones2to3: 155, zones4to5: 25, strength: 180, stepsPerWeek: 80_000 },
+    feel_better: { zone1: 70, zones2to3: 160, zones4to5: 15, strength: 70, stepsPerWeek: 80_000 },
   },
   '80-89': {
-    feel_better: { zone1: 240, zones2to3: 120, zones4to5: 15, strength: 90, stepsPerWeek: 77_000 },
-    improve_cardio: { zone1: 90, zones2to3: 210, zones4to5: 45, strength: 90, stepsPerWeek: 105_000 },
-    get_stronger: { zone1: 90, zones2to3: 120, zones4to5: 30, strength: 180, stepsPerWeek: 70_000 },
+    improve_cardio: { zone1: 85, zones2to3: 160, zones4to5: 30, strength: 100, stepsPerWeek: 90_000 },
+    get_stronger: { zone1: 75, zones2to3: 160, zones4to5: 25, strength: 190, stepsPerWeek: 85_000 },
+    feel_better: { zone1: 75, zones2to3: 165, zones4to5: 15, strength: 70, stepsPerWeek: 85_000 },
   },
   '90+': {
-    feel_better: { zone1: 240, zones2to3: 120, zones4to5: 15, strength: 90, stepsPerWeek: 80_000 },
-    improve_cardio: { zone1: 90, zones2to3: 210, zones4to5: 45, strength: 90, stepsPerWeek: 112_000 },
-    get_stronger: { zone1: 90, zones2to3: 120, zones4to5: 30, strength: 180, stepsPerWeek: 73_500 },
+    improve_cardio: { zone1: 90, zones2to3: 165, zones4to5: 30, strength: 110, stepsPerWeek: 95_000 },
+    get_stronger: { zone1: 80, zones2to3: 165, zones4to5: 25, strength: 200, stepsPerWeek: 90_000 },
+    feel_better: { zone1: 80, zones2to3: 170, zones4to5: 15, strength: 80, stepsPerWeek: 90_000 },
   },
 };
 
