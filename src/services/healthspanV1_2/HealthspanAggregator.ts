@@ -15,9 +15,16 @@ import {
 } from './SleepConsistencyService';
 import {
   estimateHRmax,
-  calculateZoneMinutes,
   getHealthspanZoneInputs,
   getZoneForHR,
+  getZoneForHRR,
+  extractObservedPeak,
+  loadStoredHRmax,
+  saveStoredHRmax,
+  getHRmaxManualOverride,
+  applyDownwardEWMA,
+  getHRmaxPrior,
+  type StoredHRmax,
   WorkoutHRSample,
   CREDIBLE_WORKOUT_TYPES,
 } from './HRZoneService';
@@ -98,8 +105,11 @@ const MS_PER_DAY = 24 * 60 * 60 * 1000;
 const MIN_SLEEP_NIGHTS = 14;
 const MIN_WORKOUTS = 7;  // Minimum workouts (not days) for zone data
 
-// AsyncStorage key for zone cache
-const ZONE_CACHE_KEY = 'healthspan_workout_zones_v1';
+// AsyncStorage key for zone cache (v2: HRR support, rhrUsed/hrMaxUsed for invalidation)
+const ZONE_CACHE_KEY = 'healthspan_workout_zones_v2';
+
+// Plan cache: zones + steps for non-blocking render (invalidates when date changes)
+const PLAN_CACHE_KEY = 'majestic_plan_zone_steps_cache_v1';
 const ZONE_CACHE_MAX_AGE_DAYS = 180;
 
 // Strength training workout types
@@ -132,7 +142,7 @@ const ZONE_ESTIMATION_RATIOS: Record<string, { z1Ratio: number; z23Ratio: number
   'Other': { z1Ratio: 0.30, z23Ratio: 0.50, z45Ratio: 0.20 },
 };
 
-// Cache structure for workout zone results
+// Cache structure for workout zone results (v2: rhrUsed, hrMaxUsed for invalidation)
 interface WorkoutZoneCache {
   [workoutId: string]: {
     z1: number;
@@ -140,6 +150,8 @@ interface WorkoutZoneCache {
     z45: number;
     estimated: boolean;
     timestamp: number;
+    rhrUsed?: number | null;
+    hrMaxUsed?: number;
   };
 }
 
@@ -397,24 +409,152 @@ function getWorkoutTypeName(workoutValue: string): string {
   return match ? match[1] : 'Other';
 }
 
+const DIAG_PLAN_ZONES = __DEV__;
+
+/** Run logZoneProof only in dev and limit to first workout of the day (avoids doubling HR fetches) */
+const LOG_ZONE_PROOF = __DEV__ && false; // Set true only when debugging zone proofs
+
+/** Cache-hit tolerance: HRmax within 2 bpm, RHR within 5 bpm */
+const CACHE_HRMAX_TOLERANCE = 2;
+const CACHE_RHR_TOLERANCE = 5;
+
 /**
- * Calculate zone minutes for a single workout using real HR data or estimation
+ * Log HR evidence for a workout (zone proof) - fetches HR and shows distribution.
+ * Uses HRR when rhr valid, else % HRmax.
+ */
+async function logZoneProof(
+  workout: HealthKitSample,
+  hrMax: number,
+  rhr: number | null
+): Promise<void> {
+  const startDate = new Date(workout.startDate);
+  const endDate = new Date(workout.endDate);
+  const durationMin = (endDate.getTime() - startDate.getTime()) / (1000 * 60);
+  const workoutStartMs = startDate.getTime();
+  const workoutEndMs = endDate.getTime();
+
+  const hrSamples = await HealthKitService.getHeartRateSamplesInRange(startDate, endDate);
+  if (!hrSamples || hrSamples.length < 5) {
+    console.log('[PlanZoneProof] No HR data', { sampleCount: hrSamples?.length ?? 0 });
+    return;
+  }
+
+  const sorted = hrSamples
+    .map(s => ({
+      hr: typeof s.value === 'number' ? s.value : parseFloat(String(s.value)),
+      time: new Date(s.startDate).getTime()
+    }))
+    .filter(s => s.hr > 0 && s.hr < 250)
+    .sort((a, b) => a.time - b.time);
+
+  let z1 = 0, z23 = 0, z45 = 0, belowZ1 = 0;
+  const hrValues: number[] = [];
+
+  const getZone = (hr: number) =>
+    rhr != null && rhr > 0 && hrMax - rhr > 0
+      ? getZoneForHRR(hr, hrMax, rhr)
+      : getZoneForHR(hr, hrMax);
+
+  for (let i = 0; i < sorted.length; i++) {
+    const sample = sorted[i];
+    const nextTime = i < sorted.length - 1 ? sorted[i + 1].time : workoutEndMs;
+    const durationSec = Math.min((nextTime - sample.time) / 1000, 300);
+    const minutes = durationSec / 60;
+    const zone = getZone(sample.hr);
+
+    hrValues.push(sample.hr);
+    if (zone === 1) z1 += minutes;
+    else if (zone === 2 || zone === 3) z23 += minutes;
+    else if (zone === 4 || zone === 5) z45 += minutes;
+    else belowZ1 += minutes;
+  }
+
+  const z1BpmMin =
+    rhr != null && rhr > 0 && hrMax - rhr > 0
+      ? Math.round(rhr + 0.50 * (hrMax - rhr))
+      : Math.round(hrMax * 0.50);
+  const z1BpmMax =
+    rhr != null && rhr > 0 && hrMax - rhr > 0
+      ? Math.round(rhr + 0.60 * (hrMax - rhr))
+      : Math.round(hrMax * 0.60);
+  const z2BpmMin =
+    rhr != null && rhr > 0 && hrMax - rhr > 0
+      ? Math.round(rhr + 0.60 * (hrMax - rhr))
+      : Math.round(hrMax * 0.60);
+  const z2BpmMax =
+    rhr != null && rhr > 0 && hrMax - rhr > 0
+      ? Math.round(rhr + 0.70 * (hrMax - rhr))
+      : Math.round(hrMax * 0.70);
+  const z3BpmMin =
+    rhr != null && rhr > 0 && hrMax - rhr > 0
+      ? Math.round(rhr + 0.70 * (hrMax - rhr))
+      : Math.round(hrMax * 0.70);
+  const z3BpmMax =
+    rhr != null && rhr > 0 && hrMax - rhr > 0
+      ? Math.round(rhr + 0.80 * (hrMax - rhr))
+      : Math.round(hrMax * 0.80);
+
+  const minHr = Math.min(...hrValues);
+  const maxHr = Math.max(...hrValues);
+  const sortedHr = [...hrValues].sort((a, b) => a - b);
+  const medianHr = sortedHr[Math.floor(sortedHr.length / 2)];
+
+  console.log('[PlanZoneProof] Zone evidence for workout', {
+    type: getWorkoutTypeName(String(workout.value || '')),
+    durationMin: Math.round(durationMin * 10) / 10,
+    hrMax,
+    hrRange: { min: minHr, max: maxHr, median: medianHr },
+    hrSampleCount: sorted.length,
+    zoneBoundaries: {
+      z1: `${z1BpmMin}-${z1BpmMax} bpm`,
+      z2: `${z2BpmMin}-${z2BpmMax} bpm`,
+      z3: `${z3BpmMin}-${z3BpmMax} bpm`,
+    },
+    minutesPerZone: {
+      belowZ1: Math.round(belowZ1 * 10) / 10,
+      z1: Math.round(z1 * 10) / 10,
+      z2z3: Math.round(z23 * 10) / 10,
+      z4z5: Math.round(z45 * 10) / 10,
+    },
+    proof: `Z2-3 = 60-80% HRmax = ${z2BpmMin}-${z3BpmMax} bpm. Your HR ranged ${minHr}-${maxHr} bpm. ${z23 >= 1 ? `${Math.round(z23 * 10) / 10} min had HR in that range.` : 'No time in Z2-3.'}`,
+  });
+}
+
+/**
+ * Calculate zone minutes for a single workout using real HR data or estimation.
+ * Uses HRR when rhr valid, else % HRmax.
+ * Returns observedPeak (credible max HR) when real HR available, for HRmax persistence.
  */
 async function calculateWorkoutZones(
   workout: HealthKitSample,
   hrMax: number,
-  cache: WorkoutZoneCache
-): Promise<{ z1: number; z23: number; z45: number; estimated: boolean }> {
+  rhr: number | null,
+  cache: WorkoutZoneCache,
+  priorForPeak: number
+): Promise<{ z1: number; z23: number; z45: number; estimated: boolean; observedPeak: number | null }> {
   const workoutId = (workout as any).uuid || `${workout.startDate}_${workout.value}`;
-  
-  // Check cache first
-  if (cache[workoutId]) {
-    return cache[workoutId];
+  const cached = cache[workoutId];
+
+  if (cached) {
+    if (cached.estimated) return { ...cached, observedPeak: null };
+    const cHrMax = cached.hrMaxUsed;
+    const cRhr = cached.rhrUsed;
+    if (cHrMax != null && Math.abs(hrMax - cHrMax) > CACHE_HRMAX_TOLERANCE) {
+      // hrMax changed, skip cache
+    } else if (rhr === null && (cRhr === null || cRhr === undefined)) {
+      if (DIAG_PLAN_ZONES) console.log('[PlanZoneDiagnostic] Cache hit', { workoutId });
+      return { ...cached, observedPeak: null };
+    } else if (rhr != null && cRhr != null && Math.abs(rhr - cRhr) <= CACHE_RHR_TOLERANCE) {
+      if (DIAG_PLAN_ZONES) console.log('[PlanZoneDiagnostic] Cache hit', { workoutId });
+      return { ...cached, observedPeak: null };
+    }
   }
   
   const startDate = new Date(workout.startDate);
   const endDate = new Date(workout.endDate);
   const durationMin = (endDate.getTime() - startDate.getTime()) / (1000 * 60);
+  const workoutStartMs = startDate.getTime();
+  const workoutEndMs = endDate.getTime();
   
   // Try to get real HR data for this workout
   const hrSamples = await HealthKitService.getHeartRateSamplesInRange(startDate, endDate);
@@ -432,15 +572,20 @@ async function calculateWorkoutZones(
       .filter(s => s.hr > 0 && s.hr < 250)
       .sort((a, b) => a.time - b.time);
     
+    const getZone = (hr: number) =>
+      rhr != null && rhr > 0 && hrMax - rhr > 0
+        ? getZoneForHRR(hr, hrMax, rhr)
+        : getZoneForHR(hr, hrMax);
+
     // Calculate duration in each zone
     for (let i = 0; i < sorted.length; i++) {
       const sample = sorted[i];
-      const nextTime = i < sorted.length - 1 
-        ? sorted[i + 1].time 
+      const nextTime = i < sorted.length - 1
+        ? sorted[i + 1].time
         : endDate.getTime();
       const durationSec = Math.min((nextTime - sample.time) / 1000, 300); // Cap at 5 min
-      
-      const zone = getZoneForHR(sample.hr, hrMax);
+
+      const zone = getZone(sample.hr);
       const minutes = durationSec / 60;
       
       if (zone === 1) z1 += minutes;
@@ -448,8 +593,41 @@ async function calculateWorkoutZones(
       else if (zone === 4 || zone === 5) z45 += minutes;
     }
     
-    const result = { z1, z23, z45, estimated: false };
-    cache[workoutId] = { ...result, timestamp: Date.now() };
+    const computedTotalMin = z1 + z23 + z45;
+    if (DIAG_PLAN_ZONES && sorted.length > 0) {
+      const firstMs = sorted[0].time;
+      const lastMs = sorted[sorted.length - 1].time;
+      const hrStartBefore = firstMs < workoutStartMs ? (workoutStartMs - firstMs) / 60000 : 0;
+      const hrEndAfter = lastMs > workoutEndMs ? (lastMs - workoutEndMs) / 60000 : 0;
+      console.log('[PlanZoneDiagnostic] HR zones', {
+        workoutDurationMin: Math.round(durationMin * 10) / 10,
+        hrSampleCount: sorted.length,
+        firstSampleBeforeWorkoutMin: Math.round(hrStartBefore * 10) / 10,
+        lastSampleAfterWorkoutMin: Math.round(hrEndAfter * 10) / 10,
+        computedZ1Z23Z45Min: Math.round(computedTotalMin * 10) / 10,
+        z1: Math.round(z1 * 10) / 10,
+        z23: Math.round(z23 * 10) / 10,
+        z45: Math.round(z45 * 10) / 10,
+        overcount: computedTotalMin > durationMin ? Math.round((computedTotalMin - durationMin) * 10) / 10 : 0,
+      });
+    }
+    
+    const workoutSamples: WorkoutHRSample[] = sorted.map((s, i) => {
+      const nextTime = i < sorted.length - 1 ? sorted[i + 1].time : workoutEndMs;
+      return {
+        hr: s.hr,
+        durationSec: Math.min((nextTime - s.time) / 1000, 300),
+      };
+    });
+    const observedPeak = extractObservedPeak(workoutSamples, priorForPeak);
+
+    const result = { z1, z23, z45, estimated: false, observedPeak };
+    cache[workoutId] = {
+      ...result,
+      timestamp: Date.now(),
+      rhrUsed: rhr,
+      hrMaxUsed: hrMax,
+    };
     return result;
   }
   
@@ -461,20 +639,88 @@ async function calculateWorkoutZones(
     z1: durationMin * ratios.z1Ratio,
     z23: durationMin * ratios.z23Ratio,
     z45: durationMin * ratios.z45Ratio,
-    estimated: true
+    estimated: true,
+    observedPeak: null as number | null,
   };
-  
+
+  if (DIAG_PLAN_ZONES) {
+    console.log('[PlanZoneDiagnostic] Estimated zones', {
+      type: typeName,
+      durationMin: Math.round(durationMin * 10) / 10,
+      z1: Math.round(result.z1 * 10) / 10,
+      z23: Math.round(result.z23 * 10) / 10,
+      z45: Math.round(result.z45 * 10) / 10,
+    });
+  }
+
   cache[workoutId] = { ...result, timestamp: Date.now() };
   return result;
 }
 
 /**
- * Aggregate workout zone minutes with real HR data and caching
+ * Get HRmax for zone calculations (read-only).
+ * Manual override → stored → age prior. No fetch, no write.
+ * Healthspan uses this; Plan uses it and may update stored via updateHRmaxFromWorkoutPeaks.
+ */
+async function getHRmaxForZones(age: number): Promise<number> {
+  const manual = await getHRmaxManualOverride();
+  if (manual != null) return manual;
+
+  const stored = await loadStoredHRmax();
+  if (stored) return stored.hrMax;
+
+  return getHRmaxPrior(age);
+}
+
+/**
+ * Update persisted HRmax from observed workout peaks (Plan only, single owner).
+ * Called after processing workouts; peaks come from per-workout HR during zone calc.
+ */
+async function updateHRmaxFromWorkoutPeaks(
+  age: number,
+  observedPeaks: number[],
+  peakWorkoutId: string | undefined
+): Promise<void> {
+  const manual = await getHRmaxManualOverride();
+  if (manual != null) return; // Manual override: never auto-update
+
+  const agePrior = getHRmaxPrior(age);
+  const stored = await loadStoredHRmax();
+  const prior = stored?.hrMax ?? agePrior;
+
+  const validPeaks = observedPeaks.filter((p) => p >= 0.85 * prior && p >= 100 && p <= 250);
+  if (validPeaks.length === 0) {
+    if (stored) {
+      const { hrMax, shouldSave } = await applyDownwardEWMA(stored.hrMax, agePrior);
+      if (shouldSave) await saveStoredHRmax({ ...stored, hrMax, peakBpm: hrMax });
+    }
+    return;
+  }
+
+  const best = Math.max(...validPeaks);
+  if (stored == null || best > stored.hrMax) {
+    const data: StoredHRmax = {
+      hrMax: Math.round(best),
+      peakBpm: Math.round(best),
+      peakDate: getLocalDateString(new Date()),
+      workoutId: peakWorkoutId,
+    };
+    await saveStoredHRmax(data);
+  } else if (stored) {
+    const { hrMax, shouldSave } = await applyDownwardEWMA(stored.hrMax, agePrior);
+    if (shouldSave) await saveStoredHRmax({ ...stored, hrMax, peakBpm: hrMax });
+  }
+}
+
+/**
+ * Aggregate workout zone minutes for Majestic Age (Healthspan).
+ * Uses 28-day window, read-only HRmax (Plan owns persistence). Same HRR/zone logic.
  */
 async function aggregateWorkoutZones(age: number): Promise<WorkoutZoneData> {
-  const options = createDateRange(180);
+  const options = createDateRange(180); // HealthKit fetch 180d; we aggregate 30d/180d from it
+  const day180Ago = new Date(Date.now() - 180 * MS_PER_DAY);
+  const now = new Date();
 
-  // Get workouts
   const workouts = await promisifySamples(HealthKitService.getWorkoutSamples.bind(HealthKitService), options);
 
   if (workouts.length === 0) {
@@ -495,16 +741,13 @@ async function aggregateWorkoutZones(age: number): Promise<WorkoutZoneData> {
     };
   }
 
-  // Estimate HRmax
-  const hrMaxEstimate = estimateHRmax(age, [], null);
-  const hrMax = hrMaxEstimate.hrMax;
+  const hrMax = await getHRmaxForZones(age); // Read-only; Plan owns persistence
 
-  // Load cache
+  const rhrByDate = await buildRHRByDateMap(day180Ago, now);
   const cache = await loadZoneCache();
 
-  const now = new Date();
   const day30Ago = new Date(now.getTime() - 30 * MS_PER_DAY);
-  const day180Ago = new Date(now.getTime() - 180 * MS_PER_DAY);
+  const seenWorkoutKey = new Set<string>();
 
   // Accumulators
   let z1_30d = 0, z23_30d = 0, z45_30d = 0, strength_30d = 0;
@@ -512,15 +755,17 @@ async function aggregateWorkoutZones(age: number): Promise<WorkoutZoneData> {
   let count_30d = 0, count_180d = 0;
   let anyEstimated = false;
 
-  // Process each workout
   for (const workout of workouts) {
     const startDate = new Date(workout.startDate);
     const endDate = new Date(workout.endDate);
     const durationMin = (endDate.getTime() - startDate.getTime()) / (1000 * 60);
 
-    if (durationMin < 5 || durationMin > 300) continue; // Filter unreasonable durations
+    if (durationMin < 5 || durationMin > 300) continue;
 
     const workoutType = String(workout.value || '');
+    const dedupKey = `${workout.startDate}_${workout.endDate}_${workoutType}`;
+    if (seenWorkoutKey.has(dedupKey)) continue;
+    seenWorkoutKey.add(dedupKey);
     const isStrength = STRENGTH_WORKOUT_TYPES.some(t => 
       workoutType.includes(t.replace('HKWorkoutActivityType', ''))
     );
@@ -536,8 +781,8 @@ async function aggregateWorkoutZones(age: number): Promise<WorkoutZoneData> {
           strength_30d += durationMin;
         }
       } else {
-        // Calculate zones for this workout (uses cache + real HR data)
-        const zones = await calculateWorkoutZones(workout, hrMax, cache);
+        const rhr = getRHRForWorkout(rhrByDate, startDate);
+        const zones = await calculateWorkoutZones(workout, hrMax, rhr, cache, hrMax);
         if (zones.estimated) anyEstimated = true;
         
         z1_180d += zones.z1;
@@ -591,6 +836,111 @@ export interface PlanZoneData {
   fourWeekAverage: CompletedMinutes | null; // null when <7 days of data
 }
 
+/** Plan steps data: today, this week, last week, 4-week average, availability */
+export interface PlanStepsData {
+  stepsToday: number;
+  stepsThisWeek: number;
+  stepsLastWeek: number;
+  stepsFourWeekAverage: number | null;
+  stepsDataAvailable: boolean;
+}
+
+/** Plan cache entry for non-blocking render */
+interface PlanCacheEntry {
+  date: string; // YYYY-MM-DD local
+  zoneData: PlanZoneData;
+  stepsData: PlanStepsData;
+}
+
+/** Load Plan cache if valid for today. */
+export async function loadPlanCache(): Promise<{ zoneData: PlanZoneData; stepsData: PlanStepsData } | null> {
+  try {
+    const today = (() => {
+      const d = new Date();
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    })();
+    const raw = await AsyncStorage.getItem(PLAN_CACHE_KEY);
+    if (!raw) return null;
+    const entry = JSON.parse(raw) as PlanCacheEntry;
+    if (entry?.date === today && entry.zoneData && entry.stepsData) return entry;
+  } catch {
+    // ignore
+  }
+  return null;
+}
+
+/** Save Plan cache for today. */
+export async function savePlanCache(zoneData: PlanZoneData, stepsData: PlanStepsData): Promise<void> {
+  try {
+    const today = (() => {
+      const d = new Date();
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    })();
+    const entry: PlanCacheEntry = { date: today, zoneData, stepsData };
+    await AsyncStorage.setItem(PLAN_CACHE_KEY, JSON.stringify(entry));
+  } catch {
+    // ignore
+  }
+}
+
+/**
+ * Build RHR-by-date map from RHR samples.
+ * Uses getLocalDateString for consistency. Daily mean per date.
+ */
+async function buildRHRByDateMap(
+  windowStart: Date,
+  windowEnd: Date
+): Promise<Map<string, number>> {
+  const options: HealthKitDateRange = {
+    startDate: windowStart.toISOString(),
+    endDate: windowEnd.toISOString(),
+  };
+
+  const samples = await new Promise<HealthKitSample[]>((resolve) => {
+    HealthKitService.getRestingHeartRateSamples(options, (error, results) => {
+      resolve(error || !results ? [] : results);
+    });
+  });
+
+  const byDate = new Map<string, number[]>();
+  for (const s of samples) {
+    const dateKey = getLocalDateString(new Date(s.startDate));
+    const val = typeof s.value === 'number' ? s.value : parseFloat(String(s.value));
+    if (val >= 30 && val <= 120 && !isNaN(val)) {
+      if (!byDate.has(dateKey)) byDate.set(dateKey, []);
+      byDate.get(dateKey)!.push(val);
+    }
+  }
+
+  const result = new Map<string, number>();
+  byDate.forEach((vals, dateKey) => {
+    result.set(dateKey, mean(vals));
+  });
+  return result;
+}
+
+/**
+ * Look up RHR for a workout date: exact match, or nearest prior within 7 days.
+ */
+function getRHRForWorkout(rhrByDate: Map<string, number>, workoutDate: Date): number | null {
+  const targetStr = getLocalDateString(workoutDate);
+  if (rhrByDate.has(targetStr)) return rhrByDate.get(targetStr)!;
+
+  let best: { date: string; rhr: number } | null = null;
+  const targetTime = workoutDate.getTime();
+
+  for (const [dateStr, rhr] of rhrByDate) {
+    const d = new Date(dateStr + 'T12:00:00');
+    if (d.getTime() <= targetTime) {
+      const daysBack = (targetTime - d.getTime()) / MS_PER_DAY;
+      if (daysBack <= 7) {
+        if (!best || dateStr > best.date) best = { date: dateStr, rhr };
+      }
+    }
+  }
+  return best?.rhr ?? null;
+}
+
 /**
  * Get local date string YYYY-MM-DD (spec: "current calendar day in user's local time")
  */
@@ -614,6 +964,88 @@ function getWeekStart(date: Date): Date {
 }
 
 /**
+ * Aggregate step data for Plan screen: today, this week, last week, 4-week average.
+ * Uses getLocalDateString and getWeekStart for local-time boundaries (Mon–Sun).
+ * Do NOT reuse aggregateSteps date logic (split('T')[0] uses UTC).
+ */
+export async function aggregatePlanStepsData(): Promise<PlanStepsData> {
+  const now = new Date();
+  const thisWeekStart = getWeekStart(now);
+  const lastWeekStart = new Date(thisWeekStart);
+  lastWeekStart.setDate(lastWeekStart.getDate() - 7);
+  const fourWeeksAgo = new Date(now.getTime() - 28 * MS_PER_DAY);
+  const todayStr = getLocalDateString(now);
+  const thisWeekEnd = new Date(thisWeekStart.getTime() + 7 * MS_PER_DAY);
+
+  let samples: any[] = [];
+  try {
+    samples = await HealthKitService.getStepSamples(fourWeeksAgo, now) ?? [];
+  } catch {
+    samples = [];
+  }
+
+  if (!samples || samples.length === 0) {
+    return {
+      stepsToday: 0,
+      stepsThisWeek: 0,
+      stepsLastWeek: 0,
+      stepsFourWeekAverage: null,
+      stepsDataAvailable: false,
+    };
+  }
+
+  // Bin by local date (getLocalDateString), NOT split('T')[0] (UTC)
+  const byDate = new Map<string, number>();
+  for (const sample of samples) {
+    const dateStr = sample.start || sample.startDate;
+    if (!dateStr) continue;
+    const dateKey = getLocalDateString(new Date(dateStr));
+    const steps = sample.quantity ?? sample.value ?? 0;
+    byDate.set(dateKey, (byDate.get(dateKey) || 0) + steps);
+  }
+
+  let stepsToday = 0;
+  let stepsThisWeek = 0;
+  let stepsLastWeek = 0;
+  const week2Start = new Date(lastWeekStart);
+  week2Start.setDate(week2Start.getDate() - 7);
+  const week3Start = new Date(lastWeekStart);
+  week3Start.setDate(week3Start.getDate() - 14);
+  const weeklyTotals: number[] = [0, 0, 0, 0];
+
+  byDate.forEach((steps, dateKey) => {
+    const d = new Date(dateKey + 'T12:00:00');
+
+    if (dateKey === todayStr) stepsToday += steps;
+    if (d >= thisWeekStart && d < thisWeekEnd) {
+      stepsThisWeek += steps;
+      weeklyTotals[0] += steps;
+    } else if (d >= lastWeekStart && d < thisWeekStart) {
+      stepsLastWeek += steps;
+      weeklyTotals[1] += steps;
+    } else if (d >= week2Start && d < lastWeekStart) {
+      weeklyTotals[2] += steps;
+    } else if (d >= week3Start && d < week2Start) {
+      weeklyTotals[3] += steps;
+    }
+  });
+
+  const validCount = weeklyTotals.filter(w => w > 0).length;
+  const stepsFourWeekAverage =
+    validCount >= 1
+      ? Math.round(weeklyTotals.reduce((a, b) => a + b, 0) / validCount)
+      : null;
+
+  return {
+    stepsToday,
+    stepsThisWeek,
+    stepsLastWeek,
+    stepsFourWeekAverage: stepsFourWeekAverage !== null ? Math.round(stepsFourWeekAverage) : null,
+    stepsDataAvailable: true,
+  };
+}
+
+/**
  * Aggregate zone data for Plan screen: today, this week, last week, 4-week average.
  * Week boundaries: Monday → Sunday (local time).
  */
@@ -630,8 +1062,8 @@ export async function aggregatePlanZoneData(chronoAgeYears: number): Promise<Pla
   };
 
   const workouts = await promisifySamples(HealthKitService.getWorkoutSamples.bind(HealthKitService), options);
-  const hrMaxEstimate = estimateHRmax(chronoAgeYears, [], null);
-  const hrMax = hrMaxEstimate.hrMax;
+  const hrMax = await getHRmaxForZones(chronoAgeYears);
+  const rhrByDate = await buildRHRByDateMap(fourWeeksAgo, now);
   const cache = await loadZoneCache();
 
   const zero: CompletedMinutes = { zone1: 0, zones2to3: 0, zones4to5: 0, strength: 0 };
@@ -642,6 +1074,22 @@ export async function aggregatePlanZoneData(chronoAgeYears: number): Promise<Pla
 
   const todayStr = getLocalDateString(now);
   const thisWeekEnd = new Date(thisWeekStart.getTime() + 7 * MS_PER_DAY);
+
+  if (DIAG_PLAN_ZONES) {
+    console.log('[PlanZoneDiagnostic] aggregatePlanZoneData', {
+      todayStr,
+      totalWorkouts: workouts.length,
+      hrMax,
+    });
+  }
+
+  const priorForPeak = hrMax;
+  const observedPeaks: { peak: number; workoutId: string }[] = [];
+
+  // Deduplicate: same workout can appear with different UUIDs (e.g. synced from Watch + iPhone)
+  const seenWorkoutKey = new Set<string>();
+  const isCredibleForHRmax = (t: string) =>
+    CREDIBLE_WORKOUT_TYPES.some((c) => t.includes(c.replace('HKWorkoutActivityType', '')));
 
   for (const workout of workouts) {
     const startDate = new Date(workout.startDate);
@@ -655,11 +1103,48 @@ export async function aggregatePlanZoneData(chronoAgeYears: number): Promise<Pla
       workoutType.includes(t.replace('HKWorkoutActivityType', ''))
     );
 
+    const dedupKey = `${workout.startDate}_${workout.endDate}_${workoutType}`;
+    if (seenWorkoutKey.has(dedupKey)) continue;
+    seenWorkoutKey.add(dedupKey);
+
     const dateStr = getLocalDateString(startDate);
     const weekStart = getWeekStart(startDate);
     const weekKey = getLocalDateString(weekStart);
 
-    const zones = await calculateWorkoutZones(workout, hrMax, cache);
+    const workoutId = (workout as any).uuid || `${workout.startDate}_${workout.value}`;
+    if (DIAG_PLAN_ZONES && dateStr === todayStr) {
+      console.log('[PlanZoneDiagnostic] Today workout', {
+        workoutId: String(workoutId).slice(0, 50),
+        startDate: workout.startDate,
+        endDate: workout.endDate,
+        durationMin: Math.round(durationMin * 10) / 10,
+        type: workoutType,
+        isStrength,
+      });
+    }
+
+    const rhr = getRHRForWorkout(rhrByDate, startDate);
+    const zones = await calculateWorkoutZones(workout, hrMax, rhr, cache, priorForPeak);
+
+    if (!zones.estimated && zones.observedPeak != null && isCredibleForHRmax(workoutType)) {
+      observedPeaks.push({
+        peak: zones.observedPeak,
+        workoutId: String((workout as any).uuid ?? workout.startDate),
+      });
+    }
+
+    if (DIAG_PLAN_ZONES && dateStr === todayStr) {
+      console.log('[PlanZoneDiagnostic] Today workout zones', {
+        durationMin: Math.round(durationMin * 10) / 10,
+        z1: Math.round(zones.z1 * 10) / 10,
+        z23: Math.round(zones.z23 * 10) / 10,
+        z45: Math.round(zones.z45 * 10) / 10,
+        estimated: zones.estimated,
+      });
+      if (LOG_ZONE_PROOF && !zones.estimated) {
+        logZoneProof(workout, hrMax, rhr).catch(() => {});
+      }
+    }
 
     if (isStrength) {
       if (dateStr === todayStr) todayCompleted.strength += durationMin;
@@ -697,6 +1182,21 @@ export async function aggregatePlanZoneData(chronoAgeYears: number): Promise<Pla
   }
 
   await saveZoneCache(cache);
+  const peaks = observedPeaks.map((p) => p.peak);
+  const best = peaks.length > 0 ? observedPeaks.reduce((a, b) => (b.peak > a.peak ? b : a)) : null;
+  await updateHRmaxFromWorkoutPeaks(chronoAgeYears, peaks, best?.workoutId);
+
+  if (DIAG_PLAN_ZONES) {
+    const totalToday = todayCompleted.zone1 + todayCompleted.zones2to3 + todayCompleted.zones4to5 + todayCompleted.strength;
+    console.log('[PlanZoneDiagnostic] todayCompleted summary', {
+      zone1: Math.round(todayCompleted.zone1 * 10) / 10,
+      zones2to3: Math.round(todayCompleted.zones2to3 * 10) / 10,
+      zones4to5: Math.round(todayCompleted.zones4to5 * 10) / 10,
+      strength: Math.round(todayCompleted.strength * 10) / 10,
+      totalCardioMin: Math.round((todayCompleted.zone1 + todayCompleted.zones2to3 + todayCompleted.zones4to5) * 10) / 10,
+      totalMin: Math.round(totalToday * 10) / 10,
+    });
+  }
 
   const weeklyTotals = Array.from(weeklyMap.values());
   const fourWeekAverage: CompletedMinutes | null =

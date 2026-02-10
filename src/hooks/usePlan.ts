@@ -5,7 +5,12 @@
 
 import { useState, useCallback, useEffect } from 'react';
 import { planService } from '../services/PlanService';
-import { aggregatePlanZoneData } from '../services/healthspanV1_2/HealthspanAggregator';
+import {
+  aggregatePlanZoneData,
+  aggregatePlanStepsData,
+  loadPlanCache,
+  savePlanCache,
+} from '../services/healthspanV1_2/HealthspanAggregator';
 import { useUserProfile } from './useUserProfile';
 import {
   PlanId,
@@ -14,6 +19,7 @@ import {
   CompletedMinutes,
   PLAN_Z45_CAP,
   ZERO_MINUTES,
+  STEPS_TARGET_DEFAULT,
 } from '../types/plan';
 
 /** Readiness low threshold (Section 11) */
@@ -35,6 +41,13 @@ export interface PlanDerivedData {
   lastWeekTarget: WeeklyTargets;
   lastWeekStatus: 'above_target' | 'on_target' | 'slightly_under' | null;
   fourWeekAverage: CompletedMinutes | null;
+  stepsToday: number;
+  stepsThisWeek: number;
+  stepsLastWeek: number;
+  stepsFourWeekAverage: number | null;
+  stepsTargetWeekly: number;
+  stepsTargetDaily: number;
+  stepsDataAvailable: boolean;
 }
 
 export interface UsePlanReturn {
@@ -97,43 +110,129 @@ function deriveDailyTargets(
   };
 }
 
-/** Progress today: min(100%, sum(completed)/sum(planned)) */
+const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
+
+/** Progress today: per-category completion ratios, mean, capped at 100% */
 function computeProgressToday(
   completed: CompletedMinutes,
-  planned: DailyTargets
+  planned: DailyTargets,
+  stepsToday: number,
+  stepsTargetDaily: number,
+  stepsDataAvailable: boolean
 ): number {
-  const sumP = sumMinutes(planned);
-  const sumC = sumMinutes(completed);
-  if (sumP <= 0) return 100;
-  return Math.min(100, (sumC / sumP) * 100);
+  const ratios: number[] = [];
+  for (const key of ['zone1', 'zones2to3', 'zones4to5', 'strength'] as const) {
+    if (planned[key] > 0) {
+      ratios.push(clamp01(completed[key] / planned[key]));
+    }
+  }
+  if (stepsTargetDaily > 0 && stepsDataAvailable) {
+    ratios.push(clamp01(stepsToday / stepsTargetDaily));
+  }
+  if (ratios.length === 0) return 100;
+  return Math.round(100 * (ratios.reduce((a, b) => a + b, 0) / ratios.length));
 }
 
 /** This week status: ahead / on_track / behind */
 function computeThisWeekStatus(
   completed: CompletedMinutes,
-  target: WeeklyTargets
+  target: WeeklyTargets,
+  stepsThisWeek: number,
+  stepsTargetWeekly: number,
+  stepsDataAvailable: boolean
 ): 'ahead' | 'on_track' | 'behind' | null {
+  const ratios: number[] = [];
   const sumT = sumMinutes(target);
-  if (sumT <= 0) return null;
+  if (sumT > 0) {
+    ratios.push(clamp01(sumMinutes(completed) / sumT));
+  }
+  if (stepsTargetWeekly > 0 && stepsDataAvailable) {
+    ratios.push(clamp01(stepsThisWeek / stepsTargetWeekly));
+  }
+  if (ratios.length === 0) return null;
+  const Rweek = ratios.reduce((a, b) => a + b, 0) / ratios.length;
   const daysElapsed = 8 - getRemainingDays();
-  const expectedProp = daysElapsed / 7;
-  const actualProp = sumMinutes(completed) / sumT;
-  if (actualProp > expectedProp + 0.1) return 'ahead';
-  if (actualProp < expectedProp - 0.1) return 'behind';
+  const expected = daysElapsed / 7;
+  if (Rweek > expected + 0.1) return 'ahead';
+  if (Rweek < expected - 0.1) return 'behind';
   return 'on_track';
 }
 
-/** Last week status: above_target / on_target / slightly_under */
+/** Last week status: above_target / on_target / slightly_under (raw ratios, no clamp) */
 function computeLastWeekStatus(
   completed: CompletedMinutes,
-  target: WeeklyTargets
+  target: WeeklyTargets,
+  stepsLastWeek: number,
+  stepsTargetWeekly: number,
+  stepsDataAvailable: boolean
 ): 'above_target' | 'on_target' | 'slightly_under' | null {
+  const ratios: number[] = [];
   const sumT = sumMinutes(target);
-  if (sumT <= 0) return null;
-  const pct = (sumMinutes(completed) / sumT) * 100;
-  if (pct > 105) return 'above_target';
-  if (pct >= 90) return 'on_target';
+  if (sumT > 0) {
+    ratios.push(sumMinutes(completed) / sumT);
+  }
+  if (stepsTargetWeekly > 0 && stepsDataAvailable) {
+    ratios.push(stepsLastWeek / stepsTargetWeekly);
+  }
+  if (ratios.length === 0) return null;
+  const Rlast = ratios.reduce((a, b) => a + b, 0) / ratios.length;
+  if (Rlast > 1.05) return 'above_target';
+  if (Rlast >= 0.9) return 'on_target';
   return 'slightly_under';
+}
+
+/** Build PlanDerivedData from plan, zones, steps */
+function buildDerivedData(
+  plan: PlanState,
+  zones: { todayCompleted: CompletedMinutes; thisWeekCompleted: CompletedMinutes; lastWeekCompleted: CompletedMinutes; fourWeekAverage: CompletedMinutes | null },
+  steps: { stepsToday: number; stepsThisWeek: number; stepsLastWeek: number; stepsFourWeekAverage: number | null; stepsDataAvailable: boolean },
+  readinessScore: number | null
+): PlanDerivedData {
+  const stepsTargetWeekly = plan.weeklyTargets.stepsPerWeek ?? STEPS_TARGET_DEFAULT;
+  const stepsTargetDaily = Math.round(stepsTargetWeekly / 7);
+  const todayPlanned = deriveDailyTargets(
+    plan.weeklyTargets,
+    zones.thisWeekCompleted,
+    readinessScore,
+    plan.planId
+  );
+  return {
+    todayPlanned,
+    todayCompleted: zones.todayCompleted,
+    progressTodayPct: computeProgressToday(
+      zones.todayCompleted,
+      todayPlanned,
+      steps.stepsToday,
+      stepsTargetDaily,
+      steps.stepsDataAvailable
+    ),
+    thisWeekCompleted: zones.thisWeekCompleted,
+    thisWeekTarget: plan.weeklyTargets,
+    thisWeekStatus: computeThisWeekStatus(
+      zones.thisWeekCompleted,
+      plan.weeklyTargets,
+      steps.stepsThisWeek,
+      stepsTargetWeekly,
+      steps.stepsDataAvailable
+    ),
+    lastWeekCompleted: zones.lastWeekCompleted,
+    lastWeekTarget: plan.weeklyTargets,
+    lastWeekStatus: computeLastWeekStatus(
+      zones.lastWeekCompleted,
+      plan.weeklyTargets,
+      steps.stepsLastWeek,
+      stepsTargetWeekly,
+      steps.stepsDataAvailable
+    ),
+    fourWeekAverage: zones.fourWeekAverage,
+    stepsToday: steps.stepsToday,
+    stepsThisWeek: steps.stepsThisWeek,
+    stepsLastWeek: steps.stepsLastWeek,
+    stepsFourWeekAverage: steps.stepsFourWeekAverage,
+    stepsTargetWeekly,
+    stepsTargetDaily,
+    stepsDataAvailable: steps.stepsDataAvailable,
+  };
 }
 
 export function usePlan(readinessScore: number | null): UsePlanReturn {
@@ -146,38 +245,32 @@ export function usePlan(readinessScore: number | null): UsePlanReturn {
   const [error, setError] = useState<string | null>(null);
 
   const refetch = useCallback(async () => {
-    setLoading(true);
     setError(null);
+    const plan = await planService.loadPlan();
+    setPlanState(plan);
+
+    const cached = await loadPlanCache();
+    if (cached) {
+      setZoneData(buildDerivedData(plan, cached.zoneData, cached.stepsData, readinessScore));
+      setLoading(false);
+      // Run aggregation in background; update when done
+      Promise.all([aggregatePlanZoneData(age), aggregatePlanStepsData()])
+        .then(([zones, steps]) => {
+          setZoneData(buildDerivedData(plan, zones, steps, readinessScore));
+          savePlanCache(zones, steps).catch(() => {});
+        })
+        .catch((e) => setError(e instanceof Error ? e.message : 'Failed to load plan'));
+      return;
+    }
+
+    setLoading(true);
     try {
-      const [plan, zones] = await Promise.all([
-        planService.loadPlan(),
+      const [zones, steps] = await Promise.all([
         aggregatePlanZoneData(age),
+        aggregatePlanStepsData(),
       ]);
-      setPlanState(plan);
-
-      const todayPlanned = deriveDailyTargets(
-        plan.weeklyTargets,
-        zones.thisWeekCompleted,
-        readinessScore,
-        plan.planId
-      );
-
-      const progressTodayPct = computeProgressToday(zones.todayCompleted, todayPlanned);
-      const thisWeekStatus = computeThisWeekStatus(zones.thisWeekCompleted, plan.weeklyTargets);
-      const lastWeekStatus = computeLastWeekStatus(zones.lastWeekCompleted, plan.weeklyTargets);
-
-      setZoneData({
-        todayPlanned,
-        todayCompleted: zones.todayCompleted,
-        progressTodayPct,
-        thisWeekCompleted: zones.thisWeekCompleted,
-        thisWeekTarget: plan.weeklyTargets,
-        thisWeekStatus,
-        lastWeekCompleted: zones.lastWeekCompleted,
-        lastWeekTarget: plan.weeklyTargets,
-        lastWeekStatus,
-        fourWeekAverage: zones.fourWeekAverage,
-      });
+      setZoneData(buildDerivedData(plan, zones, steps, readinessScore));
+      await savePlanCache(zones, steps);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed to load plan');
     } finally {

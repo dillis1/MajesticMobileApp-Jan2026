@@ -69,6 +69,8 @@ const CATEGORY_LABELS: { key: keyof CompletedMinutes; label: string }[] = [
   { key: 'strength', label: 'Strength' },
 ];
 
+const formatSteps = (n: number): string => n.toLocaleString('en-US');
+
 interface PlanScreenProps {
   visible: boolean;
   onClose: () => void;
@@ -111,7 +113,23 @@ const PlanScreen: React.FC<PlanScreenProps> = ({
     );
   }
 
-  const { todayPlanned, todayCompleted, progressTodayPct, thisWeekCompleted, thisWeekTarget, thisWeekStatus, lastWeekCompleted, lastWeekStatus } = zoneData;
+  const {
+    todayPlanned,
+    todayCompleted,
+    progressTodayPct,
+    thisWeekCompleted,
+    thisWeekTarget,
+    thisWeekStatus,
+    lastWeekCompleted,
+    lastWeekStatus,
+    stepsToday,
+    stepsThisWeek,
+    stepsLastWeek,
+    stepsTargetWeekly,
+    stepsTargetDaily,
+    stepsDataAvailable,
+    stepsFourWeekAverage,
+  } = zoneData;
 
   return (
     <Modal visible={visible} animationType="slide" presentationStyle="fullScreen" onRequestClose={onClose}>
@@ -163,6 +181,30 @@ const PlanScreen: React.FC<PlanScreenProps> = ({
                 </View>
               );
             })}
+            {stepsTargetWeekly > 0 && stepsDataAvailable && (
+              <View style={styles.weekRow}>
+                <View style={styles.categoryRow}>
+                  <Text style={styles.categoryLabel}>Steps</Text>
+                  <Text style={styles.categoryValue}>
+                    {stepsDataAvailable
+                      ? `${formatSteps(stepsToday)} / ${formatSteps(stepsTargetDaily)}`
+                      : 'Unavailable —'}
+                  </Text>
+                </View>
+                {stepsDataAvailable && (
+                  <View style={styles.barTrack}>
+                    <View
+                      style={[
+                        styles.barFill,
+                        {
+                          width: `${Math.min(100, (stepsToday / stepsTargetDaily) * 100)}%`,
+                        },
+                      ]}
+                    />
+                  </View>
+                )}
+              </View>
+            )}
             <View style={styles.progressRow}>
               <Text style={styles.progressLabel}>Progress Today</Text>
               <Text style={styles.progressValue}>{Math.round(progressTodayPct)}%</Text>
@@ -195,6 +237,28 @@ const PlanScreen: React.FC<PlanScreenProps> = ({
                 </View>
               );
             })}
+            {stepsTargetWeekly > 0 && stepsDataAvailable && (
+              <View style={styles.weekRow}>
+                <Text style={styles.categoryLabel}>Steps</Text>
+                <Text style={styles.categoryValue}>
+                  {stepsDataAvailable
+                    ? `${formatSteps(stepsThisWeek)} / ${formatSteps(stepsTargetWeekly)}`
+                    : 'Unavailable —'}
+                </Text>
+                {stepsDataAvailable && (
+                  <View style={styles.barTrack}>
+                    <View
+                      style={[
+                        styles.barFill,
+                        {
+                          width: `${Math.min(100, (stepsThisWeek / stepsTargetWeekly) * 100)}%`,
+                        },
+                      ]}
+                    />
+                  </View>
+                )}
+              </View>
+            )}
           </View>
 
           {/* Last Week */}
@@ -222,6 +286,28 @@ const PlanScreen: React.FC<PlanScreenProps> = ({
                 </View>
               );
             })}
+            {stepsTargetWeekly > 0 && stepsDataAvailable && (
+              <View style={styles.weekRow}>
+                <Text style={styles.categoryLabel}>Steps</Text>
+                <Text style={styles.categoryValue}>
+                  {stepsDataAvailable
+                    ? `${formatSteps(stepsLastWeek)} / ${formatSteps(stepsTargetWeekly)}`
+                    : 'Unavailable —'}
+                </Text>
+                {stepsDataAvailable && (
+                  <View style={styles.barTrack}>
+                    <View
+                      style={[
+                        styles.barFill,
+                        {
+                          width: `${Math.min(100, (stepsLastWeek / stepsTargetWeekly) * 100)}%`,
+                        },
+                      ]}
+                    />
+                  </View>
+                )}
+              </View>
+            )}
           </View>
 
           {/* Edit Plan */}
@@ -262,6 +348,8 @@ const PlanScreen: React.FC<PlanScreenProps> = ({
         planId={planId}
         weeklyTargets={thisWeekTarget}
         fourWeekAverage={zoneData.fourWeekAverage}
+        stepsFourWeekAverage={zoneData.stepsFourWeekAverage}
+        stepsDataAvailable={zoneData.stepsDataAvailable}
         onSave={onSavePlan}
       />
     </Modal>

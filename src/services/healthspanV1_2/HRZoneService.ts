@@ -1,11 +1,25 @@
 /**
  * Healthspan v1.2 HR Zone Service
- * 
+ *
  * WHOOP-faithful HRmax estimation and heart rate zone calculations.
  * Provides zone minutes for healthspan calculations and training load.
+ * Zone classification: HRR (Heart Rate Reserve) when RHR available, % HRmax fallback.
  */
 
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { clamp } from './utils';
+
+// AsyncStorage keys for HRmax persistence
+const HRMAX_STORED_KEY = 'healthspan_hrmax_stored';
+const HRMAX_MANUAL_OVERRIDE_KEY = 'healthspan_hrmax_manual_override';
+const HRMAX_LAST_EWMA_DATE_KEY = 'healthspan_hrmax_last_ewma_date';
+
+export interface StoredHRmax {
+  hrMax: number;
+  peakBpm: number;
+  peakDate: string;
+  workoutId?: string;
+}
 
 // ============================================================================
 // TYPES
@@ -172,7 +186,7 @@ export function estimateHRmax(
 // ============================================================================
 
 /**
- * Determine HR zone for a given heart rate.
+ * Determine HR zone for a given heart rate (% of HRmax).
  * Returns null if below Zone 1 (< 50% HRmax).
  */
 export function getZoneForHR(hr: number, hrMax: number): 1 | 2 | 3 | 4 | 5 | null {
@@ -184,6 +198,111 @@ export function getZoneForHR(hr: number, hrMax: number): 1 | 2 | 3 | 4 | 5 | nul
   if (pct < 0.80) return 3;
   if (pct < 0.90) return 4;
   return 5;
+}
+
+/**
+ * Determine HR zone using Heart Rate Reserve (HRR).
+ * Zone 1: 50–60% reserve, Zone 2: 60–70%, etc. Below 50% = null.
+ * Aligns with Apple Health / WHOOP.
+ */
+export function getZoneForHRR(
+  hr: number,
+  hrMax: number,
+  rhr: number
+): 1 | 2 | 3 | 4 | 5 | null {
+  if (hr <= rhr) return null;
+  const hrr = hrMax - rhr;
+  if (hrr <= 0) return null;
+
+  const pctReserve = Math.min(1, Math.max(0, (hr - rhr) / hrr));
+
+  if (pctReserve < 0.50) return null; // Below Zone 1 floor
+  if (pctReserve < 0.60) return 1;
+  if (pctReserve < 0.70) return 2;
+  if (pctReserve < 0.80) return 3;
+  if (pctReserve < 0.90) return 4;
+  return 5;
+}
+
+// ============================================================================
+// HRMAX PERSISTENCE
+// ============================================================================
+
+/**
+ * Load stored HRmax from AsyncStorage (cumulative best ever seen).
+ */
+export async function loadStoredHRmax(): Promise<StoredHRmax | null> {
+  try {
+    const raw = await AsyncStorage.getItem(HRMAX_STORED_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as StoredHRmax;
+      if (parsed.hrMax > 0 && parsed.hrMax < 250) return parsed;
+    }
+  } catch {
+    // ignore
+  }
+  return null;
+}
+
+/**
+ * Save stored HRmax to AsyncStorage.
+ */
+export async function saveStoredHRmax(data: StoredHRmax): Promise<void> {
+  try {
+    await AsyncStorage.setItem(HRMAX_STORED_KEY, JSON.stringify(data));
+  } catch (e) {
+    console.warn('[HRZoneService] Failed to save stored HRmax:', e);
+  }
+}
+
+/**
+ * Get manual HRmax override (lab-measured). Null = use estimated.
+ */
+export async function getHRmaxManualOverride(): Promise<number | null> {
+  try {
+    const raw = await AsyncStorage.getItem(HRMAX_MANUAL_OVERRIDE_KEY);
+    if (raw) {
+      const v = parseFloat(raw);
+      if (v >= 100 && v <= 250) return v;
+    }
+  } catch {
+    // ignore
+  }
+  return null;
+}
+
+/**
+ * Apply slow downward EWMA toward age prior (throttled to once per calendar day).
+ * Returns { hrMax, shouldSave }.
+ */
+export async function applyDownwardEWMA(
+  storedHrMax: number,
+  agePrior: number,
+  alpha: number = 0.015
+): Promise<{ hrMax: number; shouldSave: boolean }> {
+  const today = new Date().toISOString().split('T')[0];
+  try {
+    const last = await AsyncStorage.getItem(HRMAX_LAST_EWMA_DATE_KEY);
+    if (last === today) return { hrMax: storedHrMax, shouldSave: false };
+  } catch {
+    // proceed
+  }
+
+  const target = Math.max(agePrior, storedHrMax - 2); // Never drop more than 2 bpm per run
+  const newHrMax = (1 - alpha) * storedHrMax + alpha * target;
+  const rounded = Math.round(newHrMax);
+  const clamped = clamp(rounded, agePrior, storedHrMax);
+
+  try {
+    await AsyncStorage.setItem(HRMAX_LAST_EWMA_DATE_KEY, today);
+  } catch {
+    // ignore
+  }
+
+  return {
+    hrMax: clamped,
+    shouldSave: Math.abs(clamped - storedHrMax) >= 0.5,
+  };
 }
 
 /**

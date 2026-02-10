@@ -10,6 +10,7 @@ import {
   WeeklyTargets,
   DEFAULT_PLAN_ID,
   DEFAULT_WEEKLY_TARGETS,
+  STEPS_TARGET_DEFAULT,
 } from '../types/plan';
 
 const PLAN_STORAGE_KEY = 'majestic_plan_state_v1';
@@ -34,6 +35,9 @@ export class PlanService {
       if (!json) return this.getDefaultState();
       const parsed = JSON.parse(json) as PlanState;
       if (!parsed.planId || !parsed.weeklyTargets) return this.getDefaultState();
+      if (parsed.weeklyTargets.stepsPerWeek == null) {
+        parsed.weeklyTargets.stepsPerWeek = STEPS_TARGET_DEFAULT;
+      }
       this.cached = parsed;
       return parsed;
     } catch {

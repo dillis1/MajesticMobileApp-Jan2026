@@ -19,13 +19,20 @@ import {
   WeeklyTargets,
   CompletedMinutes,
   PLAN_GUIDANCE,
+  STEPS_TARGET_DEFAULT,
 } from '../types/plan';
 
 const STEP = 5;
 const MIN = 0;
 const MAX = 999;
+const STEPS_STEP_DAILY = 1000; // steps per day per tap
 
-const CATEGORY_KEYS: { key: keyof WeeklyTargets; label: string }[] = [
+function snapStepsPerDayToNearest1000(stepsPerDay: number, min: number, max: number): number {
+  const snapped = Math.round(stepsPerDay / STEPS_STEP_DAILY) * STEPS_STEP_DAILY;
+  return Math.max(min, Math.min(max, snapped));
+}
+
+const CATEGORY_KEYS: { key: keyof CompletedMinutes; label: string }[] = [
   { key: 'zone1', label: 'Zone 1' },
   { key: 'zones2to3', label: 'Zones 2–3' },
   { key: 'zones4to5', label: 'Zones 4–5' },
@@ -44,8 +51,12 @@ interface EditPlanScreenProps {
   planId: PlanId;
   weeklyTargets: WeeklyTargets;
   fourWeekAverage: CompletedMinutes | null;
+  stepsFourWeekAverage: number | null;
+  stepsDataAvailable: boolean;
   onSave: (planId: PlanId, weeklyTargets: WeeklyTargets) => Promise<void>;
 }
+
+const formatSteps = (n: number): string => n.toLocaleString('en-US');
 
 const EditPlanScreen: React.FC<EditPlanScreenProps> = ({
   visible,
@@ -53,6 +64,8 @@ const EditPlanScreen: React.FC<EditPlanScreenProps> = ({
   planId,
   weeklyTargets,
   fourWeekAverage,
+  stepsFourWeekAverage,
+  stepsDataAvailable,
   onSave,
 }) => {
   const [selectedPlanId, setSelectedPlanId] = useState<PlanId>(planId);
@@ -62,20 +75,43 @@ const EditPlanScreen: React.FC<EditPlanScreenProps> = ({
   useEffect(() => {
     if (visible) {
       setSelectedPlanId(planId);
-      setTargets({ ...weeklyTargets });
+      const next = { ...weeklyTargets };
+      const g = PLAN_GUIDANCE[planId];
+      const smin = g.steps.min;
+      const smax = g.steps.max;
+      if (next.stepsPerWeek != null) {
+        const stepsPerDayRaw = Math.round(next.stepsPerWeek / 7);
+        const stepsPerDaySnapped = snapStepsPerDayToNearest1000(stepsPerDayRaw, smin, smax);
+        next.stepsPerWeek = stepsPerDaySnapped * 7;
+      }
+      setTargets(next);
     }
   }, [visible, planId, weeklyTargets]);
 
+  useEffect(() => {
+    if (!visible) return;
+    setTargets((prev) => {
+      const g = PLAN_GUIDANCE[selectedPlanId];
+      const smin = g.steps.min;
+      const smax = g.steps.max;
+      const stepsPerDay = Math.round((prev.stepsPerWeek ?? STEPS_TARGET_DEFAULT) / 7);
+      const snapped = snapStepsPerDayToNearest1000(stepsPerDay, smin, smax);
+      const newWeekly = snapped * 7;
+      if (newWeekly === (prev.stepsPerWeek ?? 0)) return prev;
+      return { ...prev, stepsPerWeek: newWeekly };
+    });
+  }, [visible, selectedPlanId]);
+
   const clamp = (v: number) => Math.max(MIN, Math.min(MAX, Math.round(v / STEP) * STEP));
 
-  const increment = (key: keyof WeeklyTargets) => {
+  const increment = (key: keyof CompletedMinutes) => {
     setTargets((prev) => ({
       ...prev,
       [key]: clamp(prev[key] + STEP),
     }));
   };
 
-  const decrement = (key: keyof WeeklyTargets) => {
+  const decrement = (key: keyof CompletedMinutes) => {
     setTargets((prev) => ({
       ...prev,
       [key]: clamp(prev[key] - STEP),
@@ -93,6 +129,23 @@ const EditPlanScreen: React.FC<EditPlanScreenProps> = ({
   };
 
   const guidance = PLAN_GUIDANCE[selectedPlanId];
+  const stepsRange = guidance.steps;
+  const clampStepsPerDay = (v: number) =>
+    Math.max(stepsRange.min, Math.min(stepsRange.max, Math.round(v / STEPS_STEP_DAILY) * STEPS_STEP_DAILY));
+  const stepsIncrement = () => {
+    setTargets((prev) => {
+      const stepsPerDay = Math.round((prev.stepsPerWeek ?? STEPS_TARGET_DEFAULT) / 7);
+      const next = clampStepsPerDay(stepsPerDay + STEPS_STEP_DAILY);
+      return { ...prev, stepsPerWeek: next * 7 };
+    });
+  };
+  const stepsDecrement = () => {
+    setTargets((prev) => {
+      const stepsPerDay = Math.round((prev.stepsPerWeek ?? STEPS_TARGET_DEFAULT) / 7);
+      const next = clampStepsPerDay(stepsPerDay - STEPS_STEP_DAILY);
+      return { ...prev, stepsPerWeek: next * 7 };
+    });
+  };
 
   return (
     <Modal visible={visible} animationType="slide" transparent>
@@ -145,6 +198,32 @@ const EditPlanScreen: React.FC<EditPlanScreenProps> = ({
                 </View>
               );
             })}
+
+            {/* Steps (daily) */}
+            <View style={styles.stepperSection}>
+              <Text style={styles.categoryLabel}>Steps (daily)</Text>
+              <View style={styles.stepperRow}>
+                <TouchableOpacity style={styles.stepperBtn} onPress={stepsDecrement}>
+                  <Text style={styles.stepperBtnText}>−</Text>
+                </TouchableOpacity>
+                <Text style={styles.stepperValue}>
+                  {formatSteps(Math.round((targets.stepsPerWeek ?? STEPS_TARGET_DEFAULT) / 7))} steps / day
+                </Text>
+                <TouchableOpacity style={styles.stepperBtn} onPress={stepsIncrement}>
+                  <Text style={styles.stepperBtnText}>+</Text>
+                </TouchableOpacity>
+              </View>
+              <Text style={styles.guidanceText}>
+                Typical for this plan: {formatSteps(stepsRange.min)}–{formatSteps(stepsRange.max)} steps/day
+              </Text>
+              {stepsDataAvailable && stepsFourWeekAverage !== null ? (
+                <Text style={styles.recentText}>
+                  Your recent average: {formatSteps(Math.round(stepsFourWeekAverage / 7))} steps/day
+                </Text>
+              ) : (
+                <Text style={styles.recentText}>Unavailable —</Text>
+              )}
+            </View>
 
             <Text style={styles.footer}>Your plan defines intent. Daily recommendations adapt automatically.</Text>
           </ScrollView>
