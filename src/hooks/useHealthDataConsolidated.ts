@@ -180,6 +180,7 @@ export const useHealthDataConsolidated = (): UseHealthDataReturn => {
         const hasPermissions = await requestPermissions();
         console.log(`[TIMING] requestPermissions took ${Date.now() - permissionsStart}ms (total: ${Date.now() - start}ms)`);
         if (!hasPermissions) {
+          console.log('[BANNER_DEBUG] loading=false PATH: permissions denied');
           updateState({ loading: false, error: 'HealthKit permissions required' });
           return;
         }
@@ -225,10 +226,8 @@ export const useHealthDataConsolidated = (): UseHealthDataReturn => {
           readinessComponents: cReadiness,
           readinessData: cReadinessData,
           metrics: partialMetrics,
-          loading: false,
         });
-        console.log(`[PROGRESSIVE] Cache hit - Sleep+Readiness hydrated immediately for ${todayStr}`);
-        return; // Stress/basic can load in background via other hooks if needed; we have Sleep+Readiness
+        // Fall through — continue to Stress + basic metrics; loading=false set by cache-hit block after merge
       }
 
       // Start Stress and basic metrics (always). Sleep only when cache miss.
@@ -352,7 +351,7 @@ export const useHealthDataConsolidated = (): UseHealthDataReturn => {
             ...prev,
             stressData,
             stressScoreComponents,
-            metrics: basicHealthData,
+            ...(cachedEntry ? {} : { metrics: basicHealthData }),
           }));
           
           // Save stress score to history (fire-and-forget)
@@ -438,7 +437,7 @@ export const useHealthDataConsolidated = (): UseHealthDataReturn => {
           ...sleepMetrics,
         } as HealthMetrics;
 
-        console.log(`[PROGRESSIVE] Cache hit - hydrating state from FinalizationService for ${todayStr}`);
+        console.log(`[BANNER_DEBUG] loading=false PATH: cache hit (after Stress) — full merge, banner should NOT show`);
         updateState({
           sleepScoreComponents: cSleepScoreComponents,
           detailedSleepData: cDetailedSleepData,
@@ -805,11 +804,13 @@ export const useHealthDataConsolidated = (): UseHealthDataReturn => {
               loading: false, // Set loading to false only after Readiness completes
             };
           });
+          console.log('[BANNER_DEBUG] loading=false PATH: success — Sleep+Readiness+Stress complete, banner should NOT show');
         }
       } catch (readinessError) {
         console.error('Readiness calculation failed:', readinessError);
         // Set readiness to null but preserve Sleep/Stress data
         if (isMountedRef.current && currentRequestIdRef.current === runId) {
+          console.log('[BANNER_DEBUG] loading=false PATH: Readiness error catch — Sleep ok, Readiness failed, will likely show banner');
           updateState(prev => ({
             ...prev,
             readinessComponents: null,
@@ -837,6 +838,7 @@ export const useHealthDataConsolidated = (): UseHealthDataReturn => {
 
       // Update state when we skipped Readiness (no sleep)
       if (!sleepFinalizationResult?.hasData && isMountedRef.current && currentRequestIdRef.current === runId) {
+        console.log('[BANNER_DEBUG] loading=false PATH: no sleep data — skipped Readiness, expected banner');
         updateState(prev => ({
           ...prev,
           readinessComponents: null,
@@ -849,6 +851,7 @@ export const useHealthDataConsolidated = (): UseHealthDataReturn => {
       const errorMessage = error instanceof Error ? error.message : 'Failed to fetch health data';
       
       if (isMountedRef.current && currentRequestIdRef.current === runId) {
+        console.log('[BANNER_DEBUG] loading=false PATH: outer catch — unhandled error, will show banner. error:', errorMessage);
         // Preserve existing state when updating error (don't overwrite progressive updates)
         updateState(prev => ({
           ...prev,
