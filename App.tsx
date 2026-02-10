@@ -5,6 +5,7 @@
  * @format
  */
 
+import 'react-native-get-random-values'; // Must be first — polyfill for crypto.randomUUID()
 import React, { useState, useEffect } from 'react';
 import { StatusBar, useColorScheme, Modal, View, ActivityIndicator, StyleSheet } from 'react-native';
 import {
@@ -15,6 +16,7 @@ import UploadTestResults from './src/components/UploadTestResults';
 import OnboardingFlow from './src/components/onboarding/OnboardingFlow';
 import OnboardingService from './src/services/OnboardingService';
 import { HEALTH_COLORS } from './src/constants/healthConstants';
+import { useAppBootstrap } from './src/hooks/useAppBootstrap';
 
 // Dev helpers for testing
 if (__DEV__) {
@@ -28,6 +30,8 @@ function App() {
   
   const isDarkMode = useColorScheme() === 'dark';
   const [showUploadModal, setShowUploadModal] = useState(false);
+
+  useAppBootstrap();
   
   // Onboarding state - start optimistic (show app immediately)
   const [showOnboarding, setShowOnboarding] = useState(false);
