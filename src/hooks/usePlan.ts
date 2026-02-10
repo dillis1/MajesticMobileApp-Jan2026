@@ -245,12 +245,14 @@ export function usePlan(readinessScore: number | null): UsePlanReturn {
   const [error, setError] = useState<string | null>(null);
 
   const refetch = useCallback(async () => {
+    console.log('[usePlan] refetch started');
     setError(null);
     const plan = await planService.loadPlan();
     setPlanState(plan);
 
     const cached = await loadPlanCache();
     if (cached) {
+      console.log('[usePlan] Using cached zone+steps (cache-first)');
       setZoneData(buildDerivedData(plan, cached.zoneData, cached.stepsData, readinessScore));
       setLoading(false);
       // Run aggregation in background; update when done
@@ -263,6 +265,7 @@ export function usePlan(readinessScore: number | null): UsePlanReturn {
       return;
     }
 
+    console.log('[usePlan] No cache, aggregating zones+steps...');
     setLoading(true);
     try {
       const [zones, steps] = await Promise.all([

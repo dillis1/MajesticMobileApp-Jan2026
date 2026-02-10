@@ -818,6 +818,29 @@ class HealthKitService {
   }
 
   /**
+   * Get HR metadata for invalidation (Progressive Loading Plan).
+   * Returns latest sample timestamp and count in range. Used to detect HR backfill.
+   */
+  async getHeartRateMetadataInRange(
+    startDate: Date,
+    endDate: Date
+  ): Promise<{ latestTimestamp: string | null; count: number }> {
+    const samples = await this.getHeartRateSamplesInRange(startDate, endDate);
+    if (!samples || samples.length === 0) {
+      return { latestTimestamp: null, count: 0 };
+    }
+    let latest = 0;
+    for (const s of samples) {
+      const t = new Date(s.startDate).getTime();
+      if (t > latest) latest = t;
+    }
+    return {
+      latestTimestamp: latest > 0 ? new Date(latest).toISOString() : null,
+      count: samples.length,
+    };
+  }
+
+  /**
    * Calculate Time to Nadir (TTN) - hours from sleep start to lowest heart rate
    * Used in Readiness v1.3 calculation
    * @param sleepStartDate ISO string of sleep start time

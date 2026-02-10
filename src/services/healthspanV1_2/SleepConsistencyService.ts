@@ -187,6 +187,90 @@ export function aggregateSleepConsistency(
 }
 
 // ============================================================================
+// MAIN SLEEP EPISODE SELECTION (Progressive Loading Plan)
+// ============================================================================
+
+const MERGE_GAP_MS = 90 * 60 * 1000; // 90 minutes
+
+export interface SleepSegment {
+  startDate: Date;
+  endDate: Date;
+  startMs: number;
+  endMs: number;
+}
+
+/**
+ * Merge sleep segments separated by gaps ≤90 min.
+ * Returns merged episodes (each is a contiguous block).
+ */
+export function mergeSleepSegments(segments: SleepSegment[]): SleepSegment[] {
+  if (segments.length === 0) return [];
+  const sorted = [...segments].sort((a, b) => a.startMs - b.startMs);
+  const merged: SleepSegment[] = [];
+  let current = { ...sorted[0] };
+
+  for (let i = 1; i < sorted.length; i++) {
+    const next = sorted[i];
+    if (next.startMs - current.endMs <= MERGE_GAP_MS) {
+      current.endMs = Math.max(current.endMs, next.endMs);
+      current.endDate = new Date(current.endMs);
+    } else {
+      merged.push({ ...current });
+      current = { ...next };
+    }
+  }
+  merged.push(current);
+  return merged;
+}
+
+/**
+ * Pick the longest sleep episode that ends on calendar day D (local time).
+ * Date D = YYYY-MM-DD. Episode "ends on D" means endDate falls within local day D.
+ */
+export function selectLongestEpisodeEndingOnDate(
+  episodes: SleepSegment[],
+  dateStr: string
+): SleepSegment | null {
+  const targetStart = new Date(dateStr + 'T00:00:00').getTime();
+  const targetEnd = new Date(dateStr + 'T23:59:59.999').getTime();
+
+  let best: SleepSegment | null = null;
+  let bestDuration = 0;
+
+  for (const ep of episodes) {
+    if (ep.endMs >= targetStart && ep.endMs <= targetEnd) {
+      const duration = ep.endMs - ep.startMs;
+      if (duration > bestDuration) {
+        bestDuration = duration;
+        best = ep;
+      }
+    }
+  }
+  return best;
+}
+
+/**
+ * Convert raw sleep records to SleepSegment[] and select main episode for day D.
+ */
+export function selectMainSleepForDay(
+  sleepRecords: Array<{ startDate: string | Date; endDate: string | Date }>,
+  dateStr: string
+): SleepSegment | null {
+  const segments: SleepSegment[] = sleepRecords.map((r) => {
+    const start = new Date(r.startDate);
+    const end = new Date(r.endDate);
+    return {
+      startDate: start,
+      endDate: end,
+      startMs: start.getTime(),
+      endMs: end.getTime(),
+    };
+  });
+  const merged = mergeSleepSegments(segments);
+  return selectLongestEpisodeEndingOnDate(merged, dateStr);
+}
+
+// ============================================================================
 // UTILITY FUNCTIONS
 // ============================================================================
 

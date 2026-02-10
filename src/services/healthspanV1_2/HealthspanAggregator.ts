@@ -1,10 +1,11 @@
 /**
  * Healthspan v1.2 Data Aggregator
- * 
+ *
  * Converts raw HealthKit samples into 30-day and 180-day aggregates
  * consumed by HealthspanInputs.
  */
 
+console.log('[PlanCache] HealthspanAggregator module loaded (v2 cache)');
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { HealthspanInputs, Sex } from '../../types/healthspanV1_2';
 import HealthKitService, { HealthKitSample, HealthKitDateRange } from '../HealthKitBridge';
@@ -108,9 +109,19 @@ const MIN_WORKOUTS = 7;  // Minimum workouts (not days) for zone data
 // AsyncStorage key for zone cache (v2: HRR support, rhrUsed/hrMaxUsed for invalidation)
 const ZONE_CACHE_KEY = 'healthspan_workout_zones_v2';
 
-// Plan cache: zones + steps for non-blocking render (invalidates when date changes)
+// Plan cache: zones + steps for non-blocking render (invalidates when date/workout/HR changes)
 const PLAN_CACHE_KEY = 'majestic_plan_zone_steps_cache_v1';
 const ZONE_CACHE_MAX_AGE_DAYS = 180;
+
+// Invalidation metadata (Progressive Loading Plan Phase 3)
+const LAST_PROCESSED_WORKOUT_KEY = 'plan_lastProcessedWorkoutEndTime';
+const LAST_PROCESSED_HR_TIMESTAMP_KEY = 'plan_lastProcessedHRTimestamp';
+const LAST_PROCESSED_HR_COUNT_KEY = 'plan_lastProcessedHRCount';
+const HR_METADATA_WINDOW_DAYS = 180;
+
+// Steps cache (Progressive Loading Plan Phase 4): 180 days, backfill detection
+const STEPS_CACHE_KEY = 'steps_cache_180d_v1';
+const STEPS_CACHE_DAYS = 180;
 
 // Strength training workout types
 const STRENGTH_WORKOUT_TYPES = [
@@ -312,50 +323,75 @@ async function aggregateSleepConsistencyData(): Promise<{
   };
 }
 
+/** Steps cache shape: { [dateStr]: steps } */
+type StepsCache = Record<string, number>;
+
+async function loadStepsCache(): Promise<StepsCache> {
+  try {
+    const raw = await AsyncStorage.getItem(STEPS_CACHE_KEY);
+    if (raw) return JSON.parse(raw);
+  } catch {
+    // ignore
+  }
+  return {};
+}
+
+async function saveStepsCache(cache: StepsCache): Promise<void> {
+  try {
+    await AsyncStorage.setItem(STEPS_CACHE_KEY, JSON.stringify(cache));
+  } catch {
+    // ignore
+  }
+}
+
 /**
- * Aggregate daily steps
+ * Get daily steps for range with backfill detection (Progressive Loading Plan Phase 4).
+ * Fetches from HealthKit, compares to cache, updates cache if mismatch, returns daily totals.
+ */
+async function getStepsByDateWithBackfillCheck(
+  startDate: Date,
+  endDate: Date
+): Promise<Map<string, number>> {
+  const samples = await HealthKitService.getStepSamples(startDate, endDate) ?? [];
+  const byDate = new Map<string, number>();
+  for (const sample of samples) {
+    const dateStr = sample.start || sample.startDate;
+    if (!dateStr) continue;
+    const dateKey = getLocalDateString(new Date(dateStr));
+    const steps = sample.quantity ?? sample.value ?? 0;
+    byDate.set(dateKey, (byDate.get(dateKey) || 0) + steps);
+  }
+  const cache = await loadStepsCache();
+  let changed = false;
+  byDate.forEach((steps, dateKey) => {
+    const cached = cache[dateKey];
+    if (cached === undefined || cached !== steps) {
+      cache[dateKey] = steps;
+      changed = true;
+    }
+  });
+  if (changed) await saveStepsCache(cache);
+  return byDate;
+}
+
+/**
+ * Aggregate daily steps (uses 180-day cache with backfill detection)
  */
 async function aggregateSteps(): Promise<StepsData> {
   const now = new Date();
   const day30Ago = new Date(now.getTime() - 30 * MS_PER_DAY);
   const day180Ago = new Date(now.getTime() - 180 * MS_PER_DAY);
 
-  // Get step samples for 180 days
-  const samples = await HealthKitService.getStepSamples(day180Ago, now);
-
-  if (!samples || samples.length === 0) {
-    return {
-      avgSteps_30d: null,
-      avgSteps_180d: null,
-      validDays_30d: 0,
-      validDays_180d: 0,
-    };
-  }
-
-  // Group by date
-  const byDate = new Map<string, number>();
-  for (const sample of samples) {
-    const dateStr = sample.start || sample.startDate;
-    if (!dateStr) continue;
-    const date = dateStr.split('T')[0];
-    const steps = sample.quantity ?? sample.value ?? 0;
-    byDate.set(date, (byDate.get(date) || 0) + steps);
-  }
-
-  // Filter to windows
-  const day30Key = day30Ago.toISOString().split('T')[0];
-  const day180Key = day180Ago.toISOString().split('T')[0];
+  const byDate = await getStepsByDateWithBackfillCheck(day180Ago, now);
+  const day30Key = getLocalDateString(day30Ago);
+  const day180Key = getLocalDateString(day180Ago);
 
   const steps30d: number[] = [];
   const steps180d: number[] = [];
 
   byDate.forEach((steps, date) => {
-    if (date >= day180Key) {
-      steps180d.push(steps);
-    }
-    if (date >= day30Key) {
-      steps30d.push(steps);
-    }
+    if (date >= day180Key) steps180d.push(steps);
+    if (date >= day30Key) steps30d.push(steps);
   });
 
   return {
@@ -852,19 +888,87 @@ interface PlanCacheEntry {
   stepsData: PlanStepsData;
 }
 
-/** Load Plan cache if valid for today. */
+/** Load last-processed metadata for invalidation checks */
+async function loadLastProcessedMetadata(): Promise<{
+  lastProcessedWorkoutEndTime: string | null;
+  lastProcessedHRTimestamp: string | null;
+  lastProcessedHRCount: number | null;
+}> {
+  const [workout, hrTs, hrCount] = await Promise.all([
+    AsyncStorage.getItem(LAST_PROCESSED_WORKOUT_KEY),
+    AsyncStorage.getItem(LAST_PROCESSED_HR_TIMESTAMP_KEY),
+    AsyncStorage.getItem(LAST_PROCESSED_HR_COUNT_KEY),
+  ]);
+  let count: number | null = null;
+  if (hrCount != null) {
+    const n = parseInt(hrCount, 10);
+    if (!isNaN(n)) count = n;
+  }
+  return {
+    lastProcessedWorkoutEndTime: workout || null,
+    lastProcessedHRTimestamp: hrTs || null,
+    lastProcessedHRCount: count,
+  };
+}
+
+/** Save last-processed metadata after zone computation */
+async function saveLastProcessedMetadata(
+  lastProcessedWorkoutEndTime: string,
+  lastProcessedHRTimestamp: string,
+  lastProcessedHRCount: number
+): Promise<void> {
+  await Promise.all([
+    AsyncStorage.setItem(LAST_PROCESSED_WORKOUT_KEY, lastProcessedWorkoutEndTime),
+    AsyncStorage.setItem(LAST_PROCESSED_HR_TIMESTAMP_KEY, lastProcessedHRTimestamp),
+    AsyncStorage.setItem(LAST_PROCESSED_HR_COUNT_KEY, String(lastProcessedHRCount)),
+  ]);
+}
+
+/** Check if Plan cache should be invalidated (new workout only; HR check deferred - 180d fetch is too slow) */
+async function shouldInvalidatePlanCache(): Promise<boolean> {
+  const meta = await loadLastProcessedMetadata();
+  if (meta.lastProcessedWorkoutEndTime == null) {
+    return true;
+  }
+  const windowEnd = new Date();
+  const windowStart = new Date(windowEnd.getTime() - 28 * MS_PER_DAY); // Plan needs 4 weeks
+  const options: HealthKitDateRange = { startDate: windowStart.toISOString(), endDate: windowEnd.toISOString() };
+  const workouts = await promisifySamples(HealthKitService.getWorkoutSamples.bind(HealthKitService), options);
+  for (const w of workouts) {
+    const end = (w as any).endDate ?? w.startDate;
+    if (end && String(end) > meta.lastProcessedWorkoutEndTime) return true;
+  }
+  // HR backfill check skipped in critical path: 180d fetch blocks 20–30s. Metadata still saved for future cheaper impl.
+  return false;
+}
+
+/** Load Plan cache if valid for today and not invalidated by workout/HR. */
 export async function loadPlanCache(): Promise<{ zoneData: PlanZoneData; stepsData: PlanStepsData } | null> {
+  console.log('[PlanCache] loadPlanCache called');
   try {
     const today = (() => {
       const d = new Date();
       return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
     })();
     const raw = await AsyncStorage.getItem(PLAN_CACHE_KEY);
-    if (!raw) return null;
+    if (!raw) {
+      console.log('[PlanCache] MISS: no cached entry');
+      return null;
+    }
     const entry = JSON.parse(raw) as PlanCacheEntry;
-    if (entry?.date === today && entry.zoneData && entry.stepsData) return entry;
-  } catch {
-    // ignore
+    if (entry?.date !== today || !entry.zoneData || !entry.stepsData) {
+      console.log('[PlanCache] MISS: wrong date or missing data', { hasEntry: !!entry, date: entry?.date, today });
+      return null;
+    }
+    console.log('[PlanCache] checking invalidation...');
+    if (await shouldInvalidatePlanCache()) {
+      console.log('[PlanCache] MISS: invalidated (workout or HR change)');
+      return null;
+    }
+    console.log('[PlanCache] HIT: using cached zone+steps');
+    return entry;
+  } catch (e) {
+    console.log('[PlanCache] MISS: error', e);
   }
   return null;
 }
@@ -965,8 +1069,7 @@ function getWeekStart(date: Date): Date {
 
 /**
  * Aggregate step data for Plan screen: today, this week, last week, 4-week average.
- * Uses getLocalDateString and getWeekStart for local-time boundaries (Mon–Sun).
- * Do NOT reuse aggregateSteps date logic (split('T')[0] uses UTC).
+ * Uses 180-day cache with backfill detection (Progressive Loading Plan Phase 4).
  */
 export async function aggregatePlanStepsData(): Promise<PlanStepsData> {
   const now = new Date();
@@ -977,14 +1080,11 @@ export async function aggregatePlanStepsData(): Promise<PlanStepsData> {
   const todayStr = getLocalDateString(now);
   const thisWeekEnd = new Date(thisWeekStart.getTime() + 7 * MS_PER_DAY);
 
-  let samples: any[] = [];
-  try {
-    samples = await HealthKitService.getStepSamples(fourWeeksAgo, now) ?? [];
-  } catch {
-    samples = [];
-  }
+  // Use 180-day cache with backfill check (plan needs 4 weeks, cache covers 180d)
+  const day180Ago = new Date(now.getTime() - STEPS_CACHE_DAYS * MS_PER_DAY);
+  const byDate = await getStepsByDateWithBackfillCheck(day180Ago, now);
 
-  if (!samples || samples.length === 0) {
+  if (byDate.size === 0) {
     return {
       stepsToday: 0,
       stepsThisWeek: 0,
@@ -992,16 +1092,6 @@ export async function aggregatePlanStepsData(): Promise<PlanStepsData> {
       stepsFourWeekAverage: null,
       stepsDataAvailable: false,
     };
-  }
-
-  // Bin by local date (getLocalDateString), NOT split('T')[0] (UTC)
-  const byDate = new Map<string, number>();
-  for (const sample of samples) {
-    const dateStr = sample.start || sample.startDate;
-    if (!dateStr) continue;
-    const dateKey = getLocalDateString(new Date(dateStr));
-    const steps = sample.quantity ?? sample.value ?? 0;
-    byDate.set(dateKey, (byDate.get(dateKey) || 0) + steps);
   }
 
   let stepsToday = 0;
@@ -1185,6 +1275,21 @@ export async function aggregatePlanZoneData(chronoAgeYears: number): Promise<Pla
   const peaks = observedPeaks.map((p) => p.peak);
   const best = peaks.length > 0 ? observedPeaks.reduce((a, b) => (b.peak > a.peak ? b : a)) : null;
   await updateHRmaxFromWorkoutPeaks(chronoAgeYears, peaks, best?.workoutId);
+
+  // Save last-processed metadata for invalidation (Progressive Loading Plan Phase 3)
+  const maxWorkoutEnd =
+    workouts.reduce((max, w) => {
+      const end = (w as any).endDate ?? w.startDate;
+      return end && (!max || String(end) > max) ? String(end) : max;
+    }, '') || now.toISOString();
+  const hrWindowEnd = new Date();
+  const hrWindowStart = new Date(hrWindowEnd.getTime() - HR_METADATA_WINDOW_DAYS * MS_PER_DAY);
+  const hrMeta = await HealthKitService.getHeartRateMetadataInRange(hrWindowStart, hrWindowEnd);
+  await saveLastProcessedMetadata(
+    maxWorkoutEnd,
+    hrMeta.latestTimestamp ?? hrWindowEnd.toISOString(),
+    hrMeta.count
+  );
 
   if (DIAG_PLAN_ZONES) {
     const totalToday = todayCompleted.zone1 + todayCompleted.zones2to3 + todayCompleted.zones4to5 + todayCompleted.strength;

@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
-import { Alert } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import HealthKitService from '../services/HealthKitBridge';
 import { FitnessService } from '../services/FitnessService';
 import { 
@@ -138,11 +138,40 @@ export const useFitnessData = () => {
   }, []);
 
   const fetchFitnessData = useCallback(async () => {
+    const todayStr = `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, '0')}-${String(new Date().getDate()).padStart(2, '0')}`;
+    const cacheKey = `fitness_${todayStr}`;
+
     setState(prev => ({ ...prev, loading: true, error: null }));
 
     try {
+      // Cache-first: try cache for today
+      const cachedRaw = await AsyncStorage.getItem(cacheKey);
+      if (cachedRaw) {
+        try {
+          const cached = JSON.parse(cachedRaw) as { fitnessData: FitnessData; isRealData: boolean };
+          if (cached.fitnessData?.components) {
+            setState(prev => ({
+              ...prev,
+              fitnessData: cached.fitnessData,
+              fitnessScore: cached.fitnessData.components.fitnessScore,
+              fitnessBand: cached.fitnessData.components.fitnessBand,
+              fitnessStatus: cached.fitnessData.components.status,
+              vo2MaxValue: cached.fitnessData.components.vo2MaxSmoothed,
+              isRealData: cached.isRealData,
+              loading: false,
+              error: null,
+            }));
+            return;
+          }
+        } catch {
+          // invalid cache
+        }
+      }
+
       const { fitnessData, isRealData } = await calculateFitnessScore();
-      
+
+      await AsyncStorage.setItem(cacheKey, JSON.stringify({ fitnessData, isRealData }));
+
       setState(prev => ({
         ...prev,
         fitnessData,
@@ -169,21 +198,10 @@ export const useFitnessData = () => {
     fetchFitnessData();
   }, [fetchFitnessData]);
 
-  // Initial data fetch
+  // Initial data fetch (cache-first: loads from cache if available for today)
   useEffect(() => {
     fetchFitnessData();
   }, [fetchFitnessData]);
-
-  // Auto-refresh every 5 minutes when app is active
-  useEffect(() => {
-    const interval = setInterval(() => {
-      if (!state.loading) {
-        fetchFitnessData();
-      }
-    }, 5 * 60 * 1000); // 5 minutes
-
-    return () => clearInterval(interval);
-  }, [fetchFitnessData, state.loading]);
 
   return {
     // State
