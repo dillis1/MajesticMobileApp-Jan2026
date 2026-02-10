@@ -1433,6 +1433,60 @@ class HealthKitService {
   }
 
   /**
+   * Get ALL sleep samples for a date (no stage filter).
+   * Same range as getSleepPeriodsForDate (day-1 6PM → day+1 noon).
+   * Used for SleepFinalizationService: episode selection and analysis need INBED, AWAKE, etc.
+   */
+  async getSleepSamplesForDate(date: Date): Promise<HealthKitSample[]> {
+    return new Promise((resolve) => {
+      if (!this.healthKit) {
+        resolve([]);
+        return;
+      }
+
+      const startDate = new Date(date);
+      startDate.setDate(startDate.getDate() - 1);
+      startDate.setHours(18, 0, 0, 0);
+
+      const endDate = new Date(date);
+      endDate.setDate(endDate.getDate() + 1);
+      endDate.setHours(12, 0, 0, 0);
+
+      const options: HealthKitDateRange = {
+        startDate: startDate.toISOString(),
+        endDate: endDate.toISOString(),
+      };
+
+      this.healthKit.getSleepSamples(options, (error: string, results: HealthKitSample[]) => {
+        if (error) {
+          console.log('[HealthKit] Error getting sleep samples for date:', error);
+          resolve([]);
+        } else {
+          resolve(results || []);
+        }
+      });
+    });
+  }
+
+  /**
+   * Parse sleep samples into SleepAnalysisResult (ingest + parse stages).
+   * Used when we have pre-filtered samples (e.g. for a specific episode).
+   */
+  async getSleepAnalysisFromSamples(samples: HealthKitSample[]): Promise<SleepAnalysisResult> {
+    if (!samples || samples.length === 0) {
+      return { ...DEFAULT_SLEEP_ANALYSIS };
+    }
+    const ingestionResult = ingestSleepSamplesWithRepair(samples);
+    const ingestedSamples = ingestionResult.samples;
+    const sleepAnalysis = this.parseSleepStages(ingestedSamples);
+    sleepAnalysis.rawSamples = ingestedSamples;
+    sleepAnalysis.sourceType = getSelectedSource(ingestedSamples);
+    sleepAnalysis.sleepCompleteness = ingestionResult.completeness;
+    sleepAnalysis.repairedMinutes = ingestionResult.repairedMinutes;
+    return sleepAnalysis;
+  }
+
+  /**
    * Calculate total sleep time from sleep samples
    */
   private calculateTotalSleepTime(samples: HealthKitSample[]): number {

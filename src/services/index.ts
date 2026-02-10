@@ -6,6 +6,7 @@
 // Existing services
 export { default as HealthKitService } from './HealthKitBridge';
 export * from './FinalizationService';
+export { computeSleepForDate } from './SleepFinalizationService';
 export { ReadinessService } from './ReadinessService';
 export { SleepScoreService } from './SleepScoreService';
 export { StressService } from './StressService';

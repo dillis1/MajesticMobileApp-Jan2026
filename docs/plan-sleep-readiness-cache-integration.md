@@ -24,12 +24,16 @@ Implement Phase 1 Sleep & Readiness from the Progressive Loading All Tiles plan:
 ```
 useHealthDataConsolidated
     │
+    ├─► Always: start stressPromise + basic metrics (parallel)
+    │
     ├─► Cache-first: getFinalizationEntry(todayStr)
     │       │
-    │       ├─► Entry exists && has data? → hydrate state, loading=false, return
-    │       └─► Entry exists && hasData: false? → hydrate "no data" UI, return
+    │       ├─► Entry exists && has data? → use cached Sleep+Readiness (do NOT return yet)
+    │       └─► Entry exists && hasData: false? → use empty Sleep+Readiness (do NOT return yet)
     │
-    └─► Cache miss: compute Sleep + Readiness
+    ├─► Await stress + basic metrics (required for full UI)
+    │
+    └─► If cache miss: compute Sleep + Readiness via SleepFinalizationService.computeSleepForDate
             │
             ├─► SleepFinalizationService.computeForDate(dateStr)
             │       ├─► getSleepPeriodsForDate → raw samples
@@ -70,7 +74,7 @@ Note: `parseSleepStages` is private. Options: (a) extract to a static/standalone
 
 Responsibilities:
 - `computeSleepForDate(dateStr: string): Promise<SleepFinalizationResult>`
-  - Fetch samples via `HealthKitService.getSleepPeriodsForDate(new Date(dateStr + 'T12:00:00'))`
+  - Fetch samples via `HealthKitService.getSleepSamplesForDate(new Date(dateStr + 'T12:00:00'))` — **must return all stages** (INBED, AWAKE, etc.), not just asleep. Add this method if it doesn't exist; do not use `getSleepPeriodsForDate` which filters out INBED/AWAKE.
   - Convert to `{ startDate, endDate }[]` for SleepConsistencyService
   - Call `selectMainSleepForDay(records, dateStr)`
   - **If null:** return `{ hasData: false, episodeEnd: null, finalizeAt: getNoonFinalizeAt(dateStr), sleepSummary: NO_DATA_SENTINEL }`
@@ -95,13 +99,14 @@ No schema change required; the existing type allows this.
 **File:** `src/hooks/useHealthDataConsolidated.ts`
 
 **At start of refetch (before sleepPromise):**
-1. `todayStr = getLocalDateString(new Date())`
+1. `todayStr = ReadinessScoreHistoryService.getTodayDateString()` (or shared `getLocalDateString`)
 2. `entry = await getFinalizationEntry(todayStr)`
-3. If `entry` exists:
-   - If `entry.sleepSummary === NO_DATA_SENTINEL`: set state with empty sleep/readiness components, `loading: false`, return
-   - Else: hydrate state from `entry.sleepSummary` and `entry.readinessResults`, update metrics, `loading: false`, return (cache-first hit)
+3. If `entry` exists (cache hit):
+   - If `entry.sleepSummary?.hasData === false`: use empty sleep/readiness components
+   - Else: use `entry.sleepSummary` and `entry.readinessResults` for Sleep+Readiness
+   - **Do not return early** — still await stress + basic metrics, then merge all and set state
 
-**Compute path (when no entry or first load):**
+**Compute path (when no entry or cache miss):**
 1. Replace `calculateSleepScore` usage with `SleepFinalizationService.computeSleepForDate(todayStr)`
 2. If `sleepResult.hasData === false`: set empty components, compute Readiness with empty sleep (or skip), create entry with NO_DATA_SENTINEL for both, save
 3. If `sleepResult.hasData === true`: use sleepSummary for Sleep; compute Readiness (unchanged logic, uses detailedSleepData); create entry with both payloads; save via `setFinalizationEntry`
@@ -119,9 +124,9 @@ When `sleepSummary === NO_DATA_SENTINEL`, Readiness for day D also stores `{ has
 | File | Action |
 |------|--------|
 | `src/services/FinalizationService.ts` | Add `getNoonFinalizeAt` |
-| `src/services/HealthKitBridge.ts` | Add `getSleepAnalysisFromSamples` (or extract parse logic) |
+| `src/services/HealthKitBridge.ts` | Add `getSleepSamplesForDate` (all stages, no filter); add `getSleepAnalysisFromSamples` |
 | `src/services/SleepFinalizationService.ts` | **Create** — episode selection, compute sleep for date |
-| `src/hooks/useHealthDataConsolidated.ts` | Cache-first from FinalizationService; replace calculateSleepScore with SleepFinalizationService |
+| `src/hooks/useHealthDataConsolidated.ts` | Cache-first from FinalizationService; replace calculateSleepScore with SleepFinalizationService; never bypass stress/basic metrics |
 
 ---
 
@@ -132,6 +137,42 @@ When `sleepSummary === NO_DATA_SENTINEL`, Readiness for day D also stores `{ has
 3. **New day:** New date = new key, cache miss, full fetch.
 4. **No episode (e.g. stayed up past midnight):** Noon fallback, `{ hasData: false }` stored, UI shows "no data".
 5. **Shift worker / fragmented sleep:** Merge ≤90 min, longest episode ending on D selected.
+
+---
+
+## Functional Error Fixes (Review)
+
+### 1. `getSleepPeriodsForDate` filters out INBED and AWAKE — FIX REQUIRED
+
+**Issue:** `getSleepPeriodsForDate` filters to only asleep/core/deep/REM. Sleep analysis needs **all** samples (INBED, AWAKE) for: time-in-bed, awakenings count, gap repair.
+
+**Fix:** Add `getSleepSamplesForDate(date: Date)` that returns **all** samples for the same range (day-1 6PM → day+1 noon), with no stage filter. Use this in SleepFinalizationService instead of `getSleepPeriodsForDate`.
+
+### 2. NO_DATA_SENTINEL comparison fails after JSON round-trip — FIX REQUIRED
+
+**Issue:** Plan uses `entry.sleepSummary === NO_DATA_SENTINEL`. After `JSON.parse` from AsyncStorage, we get a plain object `{ hasData: false }` — not the same reference. `===` is always false.
+
+**Fix:** Check `entry.sleepSummary?.hasData === false` or add helper `isNoDataSentinel(obj): boolean` that does `obj && typeof obj === 'object' && obj.hasData === false`.
+
+### 3. Cache-first "return early" skips Stress and basic metrics — FIX REQUIRED
+
+**Issue:** Plan says "return early" on cache hit. That would skip Stress, steps, HRV, RHR, etc. UI would show Sleep/Readiness from cache but **no** Stress, steps, or other metrics.
+
+**Fix:** Cache-first must **not** bypass the rest of refetch. Flow: (1) Start stress + basic metrics in parallel, (2) Check cache, (3) If hit: use cached Sleep+Readiness, **await** stress + basic metrics, merge all, set state. (4) If miss: run Sleep+Readiness compute, then merge. Never "return" before stress/basic metrics complete.
+
+### 4. `getLocalDateString` not in a shared location — FIX REQUIRED
+
+**Issue:** Plan uses `getLocalDateString(new Date())`. It exists in HealthspanAggregator (private) and StressTimeSeriesHistoryService (takes `timestamp: number`). Need today as YYYY-MM-DD.
+
+**Fix:** Use `ReadinessScoreHistoryService.getTodayDateString()` or add/export `getLocalDateString(date: Date)` from a shared util (e.g. `src/utils/dateUtils.ts`).
+
+### 5. Architecture diagram: `computeForDate` vs `computeSleepForDate`
+
+**Minor:** Diagram shows `computeForDate`; step 3 defines `computeSleepForDate`. Use `computeSleepForDate` consistently.
+
+### 6. Pull-to-refresh bypasses cache?
+
+**Note:** Plan doesn't specify. When user pulls to refresh, should we recompute Sleep+Readiness or always use cache? For finalized data, cache is correct. For pre-finalizeAt, optional refetch could catch late-arriving data. Defer; use cache whenever entry exists for now.
 
 ---
 

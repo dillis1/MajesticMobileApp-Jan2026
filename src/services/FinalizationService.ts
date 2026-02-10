@@ -36,6 +36,17 @@ export function getFinalizeAt(
   return finalize.toISOString();
 }
 
+/** Noon local for date D — used when no sleep episode ends on D. */
+export function getNoonFinalizeAt(dateStr: string): string {
+  const d = new Date(dateStr + 'T12:00:00');
+  return d.toISOString();
+}
+
+/** Check if object is the no-data sentinel (works after JSON round-trip). */
+export function isNoDataSentinel(obj: unknown): obj is typeof NO_DATA_SENTINEL {
+  return obj !== null && typeof obj === 'object' && (obj as { hasData?: boolean }).hasData === false;
+}
+
 /** Start of local day (date + 1) — date is "final" once next calendar day has started */
 export function isDateFinal(dateStr: string): boolean {
   const d = new Date(dateStr + 'T12:00:00');

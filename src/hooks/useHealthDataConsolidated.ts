@@ -10,8 +10,9 @@ import { StressScoreHistoryService } from '../services/StressScoreHistoryService
 import { SleepScoreHistoryService } from '../services/SleepScoreHistoryService';
 import { ReadinessScoreHistoryService } from '../services/ReadinessScoreHistoryService';
 import { ReadinessBaselineService } from '../services/ReadinessBaselineService';
+import { getFinalizationEntry, setFinalizationEntry, isNoDataSentinel, NO_DATA_SENTINEL } from '../services/FinalizationService';
+import { computeSleepForDate } from '../services/SleepFinalizationService';
 import { HEALTH_PERMISSIONS } from '../constants/healthConstants';
-import HealthKitDataMapper from '../utils/HealthKitDataMapper';
 
 export type PermissionState = 'checking' | 'granted' | 'denied' | 'not_requested';
 
@@ -162,77 +163,6 @@ export const useHealthDataConsolidated = (): UseHealthDataReturn => {
     }
   }, []);
 
-  const calculateSleepScore = useCallback(async (): Promise<{
-    components: SleepScoreComponents;
-    detailedSleepData: DetailedSleepStats;
-  }> => {
-    const sleepStart = Date.now();
-    try {
-      // Fetch detailed sleep data and map it properly
-      const getDetailedSleepStart = Date.now();
-      console.log(`[TIMING] getDetailedSleepData started at ${getDetailedSleepStart - sleepStart}ms`);
-      const detailedSleepData = await HealthKitService.getDetailedSleepData();
-      const getDetailedSleepTime = Date.now() - getDetailedSleepStart;
-      console.log(`[TIMING] getDetailedSleepData completed in ${getDetailedSleepTime}ms (total: ${Date.now() - sleepStart}ms)`);
-      
-      // Check if there's actual sleep data (total sleep > 0)
-      const totalSleepHours = detailedSleepData.coreSleep + detailedSleepData.asleepSleep + 
-                              detailedSleepData.deepSleep + detailedSleepData.remSleep;
-      
-      // If no real sleep data, return empty components
-      if (totalSleepHours === 0 || detailedSleepData.timeInBed === 0) {
-        const totalTime = Date.now() - sleepStart;
-        console.log(`[TIMING] calculateSleepScore completed in ${totalTime}ms (no sleep data)`);
-        return {
-          components: SleepScoreService.createEmptyComponents(),
-          detailedSleepData: {
-            ...detailedSleepData,
-            sourceType: detailedSleepData.sourceType ?? undefined,
-          },
-        };
-      }
-      
-      // Map the data to the expected SleepScoreData format
-      const sleepScoreData = HealthKitDataMapper.mapDetailedSleepToSleepScoreData(detailedSleepData);
-      
-
-      const totalTime = Date.now() - sleepStart;
-      console.log(`[TIMING] calculateSleepScore completed in ${totalTime}ms`);
-      return {
-        components: SleepScoreService.calculateSleepScore(sleepScoreData),
-        detailedSleepData: {
-          ...detailedSleepData,
-          sourceType: detailedSleepData.sourceType ?? undefined,
-        },
-      };
-    } catch (error) {
-      console.error(`[TIMING] Sleep score calculation failed after ${Date.now() - sleepStart}ms:`, error);
-      
-      const fallbackDetailedData: DetailedSleepStats = {
-        coreSleep: 0,
-        asleepSleep: 0,
-        deepSleep: 0,
-        remSleep: 0,
-        awakeTime: 0,
-        timeInBed: 0,
-        sleepEfficiency: 0,
-        sleepStartTime: 'N/A',
-        sleepEndTime: 'N/A',
-        sleepStartDate: 'N/A',
-        sleepEndDate: 'N/A',
-        awakenings: 0,
-        rawSamples: [],
-        // Gap repair status defaults
-        sleepCompleteness: undefined,
-        repairedMinutes: undefined,
-      };
-      return {
-        components: SleepScoreService.createEmptyComponents(),
-        detailedSleepData: fallbackDetailedData,
-      };
-    }
-  }, []);
-
   const fetchHealthData = useCallback(async (): Promise<void> => {
     const runId = `health-${Date.now()}`;
     const start = Date.now();
@@ -265,15 +195,52 @@ export const useHealthDataConsolidated = (): UseHealthDataReturn => {
         throw new Error('HealthKit is not available on this device');
       }
 
-      // Start Sleep and Stress calculations IMMEDIATELY (don't wait for basic metrics)
-      // These can run in parallel with basic metrics fetch
-      // NOTE: We don't start Readiness promise here - it's calculated later with real data
-      const sleepPromiseStart = Date.now();
-      console.log(`[TIMING] sleepPromise created at ${sleepPromiseStart - start}ms`);
-      const sleepPromise = calculateSleepScore();
-      const stressStart = Date.now();
+      // Cache-first: check FinalizationService for Sleep+Readiness
+      const todayStr = ReadinessScoreHistoryService.getTodayDateString();
+      const cachedEntry = await getFinalizationEntry(todayStr);
+
+      // If cache hit: hydrate Sleep+Readiness immediately so tiles show instantly (don't wait for stress/basic)
+      if (cachedEntry && isMountedRef.current && currentRequestIdRef.current === runId) {
+        const isEmpty = isNoDataSentinel(cachedEntry.sleepSummary);
+        const cachedSleep = isEmpty ? null : (cachedEntry.sleepSummary as { sleepScoreComponents: SleepScoreComponents; detailedSleepData: DetailedSleepStats });
+        const cachedReadiness = isNoDataSentinel(cachedEntry.readinessResults) ? null : (cachedEntry.readinessResults as { readinessComponents: ReadinessComponents; readinessData: ReadinessData });
+        const cSleep = cachedSleep?.sleepScoreComponents ?? SleepScoreService.createEmptyComponents();
+        const cDetailed = cachedSleep?.detailedSleepData ?? { coreSleep: 0, asleepSleep: 0, deepSleep: 0, remSleep: 0, awakeTime: 0, timeInBed: 0, sleepEfficiency: 0, sleepStartTime: 'N/A', sleepEndTime: 'N/A', sleepStartDate: 'N/A', sleepEndDate: 'N/A', awakenings: 0 };
+        const cTotalHours = cDetailed.coreSleep + cDetailed.asleepSleep + cDetailed.deepSleep + cDetailed.remSleep;
+        const cReadiness = cachedReadiness?.readinessComponents ?? null;
+        const cReadinessData = cachedReadiness?.readinessData ?? null;
+        const partialMetrics: HealthMetrics = {
+          recovery: 0, strain: 0, sleep: cSleep?.final || 0, readiness: cReadiness?.final ?? 0,
+          steps: 0, distance: 0, calories: 0, heartRate: 0, stressScore: 0, stabilityScore: 0,
+          weight: 0, height: 0, bloodPressureSystolic: 120, bloodPressureDiastolic: 80,
+          heartRateVariability: 0, bodyTemperature: 0, sleepDuration: cTotalHours, sleepStages: cDetailed.rawSamples || [],
+          sleepDebt: 0, activityLoad: 0, restingHeartRate: 0,
+          coreSleep: cDetailed.coreSleep, asleepSleep: cDetailed.asleepSleep, deepSleep: cDetailed.deepSleep, remSleep: cDetailed.remSleep,
+          awakeTime: cDetailed.awakeTime, timeInBed: cDetailed.timeInBed, sleepEfficiency: cDetailed.sleepEfficiency,
+          sleepStartTime: cDetailed.sleepStartTime, sleepEndTime: cDetailed.sleepEndTime, sleepStartDate: cDetailed.sleepStartDate, sleepEndDate: cDetailed.sleepEndDate, awakenings: cDetailed.awakenings,
+        } as HealthMetrics;
+        updateState({
+          sleepScoreComponents: cSleep,
+          detailedSleepData: cDetailed,
+          readinessComponents: cReadiness,
+          readinessData: cReadinessData,
+          metrics: partialMetrics,
+          loading: false,
+        });
+        console.log(`[PROGRESSIVE] Cache hit - Sleep+Readiness hydrated immediately for ${todayStr}`);
+        return; // Stress/basic can load in background via other hooks if needed; we have Sleep+Readiness
+      }
+
+      // Start Stress and basic metrics (always). Sleep only when cache miss.
       const stressPromise = calculateStressScore();
-      console.log(`[TIMING] Started Sleep and Stress promises at ${Date.now() - start}ms`);
+      let sleepPromise: Promise<{ hasData: boolean; episodeEnd: string | null; finalizeAt: string; sleepSummary: any }> | null = null;
+      if (!cachedEntry) {
+        const sleepPromiseStart = Date.now();
+        console.log(`[TIMING] Cache miss - starting computeSleepForDate at ${sleepPromiseStart - start}ms`);
+        sleepPromise = computeSleepForDate(todayStr);
+      } else {
+        console.log(`[TIMING] Cache hit for ${todayStr} - skipping Sleep compute`);
+      }
 
       // Fetch all health data in parallel (runs concurrently with Sleep/Stress)
       // NOTE: HeartRate is extremely slow (12-13s), so we fetch it separately and don't block on it
@@ -336,6 +303,7 @@ export const useHealthDataConsolidated = (): UseHealthDataReturn => {
       let sleepScoreComponents: SleepScoreComponents | null = null;
       let detailedSleepData: DetailedSleepStats | null = null;
       let totalSleepHours = 0;
+      let sleepFinalizationResult: Awaited<ReturnType<typeof computeSleepForDate>> | null = null;
 
       // Process Stress immediately when it completes (fastest, ~1-2s)
       try {
@@ -411,23 +379,105 @@ export const useHealthDataConsolidated = (): UseHealthDataReturn => {
         }
       }
 
-      // Process Sleep immediately when it completes (medium, ~2-5s)
+      // Cache hit: merge cached Sleep+Readiness with Stress + basic metrics, set state, done
+      if (cachedEntry && isMountedRef.current && currentRequestIdRef.current === runId) {
+        const isEmpty = isNoDataSentinel(cachedEntry.sleepSummary);
+        const cachedSleep = isEmpty ? null : (cachedEntry.sleepSummary as { sleepScoreComponents: SleepScoreComponents; detailedSleepData: DetailedSleepStats });
+        const cachedReadiness = isNoDataSentinel(cachedEntry.readinessResults) ? null : (cachedEntry.readinessResults as { readinessComponents: ReadinessComponents; readinessData: ReadinessData });
+
+        const cSleepScoreComponents = cachedSleep?.sleepScoreComponents ?? SleepScoreService.createEmptyComponents();
+        const cDetailedSleepData = cachedSleep?.detailedSleepData ?? {
+          coreSleep: 0, asleepSleep: 0, deepSleep: 0, remSleep: 0, awakeTime: 0, timeInBed: 0, sleepEfficiency: 0,
+          sleepStartTime: 'N/A', sleepEndTime: 'N/A', sleepStartDate: 'N/A', sleepEndDate: 'N/A', awakenings: 0,
+        };
+        const cTotalSleepHours = cDetailedSleepData.coreSleep + cDetailedSleepData.asleepSleep + cDetailedSleepData.deepSleep + cDetailedSleepData.remSleep;
+        const cReadinessComponents = cachedReadiness?.readinessComponents ?? null;
+        const cReadinessData = cachedReadiness?.readinessData ?? null;
+        const cReadiness = cReadinessComponents?.final ?? 0;
+
+        const sleepMetrics: Partial<HealthMetrics> = {
+          sleep: cSleepScoreComponents?.final || 0,
+          sleepDuration: cTotalSleepHours,
+          sleepStages: cDetailedSleepData.rawSamples || [],
+          coreSleep: cDetailedSleepData.coreSleep,
+          asleepSleep: cDetailedSleepData.asleepSleep,
+          deepSleep: cDetailedSleepData.deepSleep,
+          remSleep: cDetailedSleepData.remSleep,
+          awakeTime: cDetailedSleepData.awakeTime,
+          timeInBed: cDetailedSleepData.timeInBed,
+          sleepEfficiency: cDetailedSleepData.sleepEfficiency,
+          sleepStartTime: cDetailedSleepData.sleepStartTime,
+          sleepEndTime: cDetailedSleepData.sleepEndTime,
+          sleepStartDate: cDetailedSleepData.sleepStartDate,
+          sleepEndDate: cDetailedSleepData.sleepEndDate,
+          awakenings: cDetailedSleepData.awakenings,
+        };
+
+        const finalMetrics: HealthMetrics = {
+          recovery: 0,
+          strain: 0,
+          sleep: cSleepScoreComponents?.final || 0,
+          steps: steps.status === 'fulfilled' ? steps.value : 0,
+          distance: distance.status === 'fulfilled' ? distance.value : 0,
+          calories: calories.status === 'fulfilled' ? calories.value : 0,
+          heartRate: heartRate.status === 'fulfilled' ? heartRate.value : 0,
+          readiness: cReadiness,
+          stressScore: stressData?.stressScore || 0,
+          stabilityScore: 0,
+          weight: weight.status === 'fulfilled' ? weight.value : 0,
+          height: height.status === 'fulfilled' ? height.value : 0,
+          bloodPressureSystolic: 120,
+          bloodPressureDiastolic: 80,
+          heartRateVariability: heartRateVariability.status === 'fulfilled' ? heartRateVariability.value : 0,
+          bodyTemperature: bodyTemperature.status === 'fulfilled' ? bodyTemperature.value : 0,
+          sleepDuration: cTotalSleepHours,
+          sleepStages: cDetailedSleepData.rawSamples || [],
+          sleepDebt: 0,
+          activityLoad: calories.status === 'fulfilled' ? calories.value : 0,
+          restingHeartRate: restingHeartRate.status === 'fulfilled' ? restingHeartRate.value : 0,
+          ...sleepMetrics,
+        } as HealthMetrics;
+
+        console.log(`[PROGRESSIVE] Cache hit - hydrating state from FinalizationService for ${todayStr}`);
+        updateState({
+          sleepScoreComponents: cSleepScoreComponents,
+          detailedSleepData: cDetailedSleepData,
+          readinessComponents: cReadinessComponents,
+          readinessData: cReadinessData,
+          metrics: finalMetrics,
+          loading: false,
+        });
+        return;
+      }
+
+      // Process Sleep when it completes (cache miss path)
+      // If we have cachedEntry but no sleepPromise, we skipped the cache-hit block (e.g. runId
+      // was overwritten by a newer fetch). Don't touch state — the current request will handle it.
+      if (!sleepPromise) {
+        return;
+      }
+
       try {
         const sleepAwaitStart = Date.now();
         const sleepResult = await sleepPromise;
         const sleepAwaitTime = Date.now() - sleepAwaitStart;
-        const totalFromPromiseCreation = Date.now() - sleepPromiseStart;
-        console.log(`[TIMING] Sleep promise resolved after ${sleepAwaitTime}ms (total from creation: ${totalFromPromiseCreation}ms)`);
-        
-        sleepScoreComponents = sleepResult.components;
-        detailedSleepData = sleepResult.detailedSleepData;
-        
-        // Calculate total sleep hours with null safety
-        if (!detailedSleepData) {
-          throw new Error('Sleep calculation returned null detailedSleepData');
+        console.log(`[TIMING] Sleep promise resolved after ${sleepAwaitTime}ms`);
+        sleepFinalizationResult = sleepResult;
+
+        if (sleepResult.hasData && sleepResult.sleepSummary && !isNoDataSentinel(sleepResult.sleepSummary)) {
+          const summary = sleepResult.sleepSummary as { sleepScoreComponents: SleepScoreComponents; detailedSleepData: DetailedSleepStats };
+          sleepScoreComponents = summary.sleepScoreComponents;
+          detailedSleepData = summary.detailedSleepData;
+          totalSleepHours = detailedSleepData.coreSleep + detailedSleepData.asleepSleep +
+            detailedSleepData.deepSleep + detailedSleepData.remSleep;
+        } else {
+          sleepScoreComponents = SleepScoreService.createEmptyComponents();
+          detailedSleepData = {
+            coreSleep: 0, asleepSleep: 0, deepSleep: 0, remSleep: 0, awakeTime: 0, timeInBed: 0, sleepEfficiency: 0,
+            sleepStartTime: 'N/A', sleepEndTime: 'N/A', sleepStartDate: 'N/A', sleepEndDate: 'N/A', awakenings: 0,
+          };
+          totalSleepHours = 0;
         }
-        totalSleepHours = detailedSleepData.coreSleep + detailedSleepData.asleepSleep + 
-                          detailedSleepData.deepSleep + detailedSleepData.remSleep;
 
         // Build sleep-related metrics
         const sleepMetrics: Partial<HealthMetrics> = {
@@ -546,13 +596,16 @@ export const useHealthDataConsolidated = (): UseHealthDataReturn => {
       }
 
       // Process Readiness when it completes (slowest, ~15-20s)
-      // NOTE: Readiness calculation happens here (not a promise we started earlier)
-      // It uses detailedSleepData and totalSleepHours from Sleep (or defaults if Sleep failed)
-      // Wrap in try-catch to isolate errors from Sleep/Stress
+      // Skip when Sleep has no data — store NO_DATA_SENTINEL for both (per plan)
       let readinessComponents: ReadinessComponents | null = null;
       let readiness = 0;
       let readinessData: ReadinessData | null = null;
 
+      if (!sleepFinalizationResult?.hasData) {
+        // No sleep data: skip Readiness compute, will save NO_DATA_SENTINEL for both
+        readinessComponents = null;
+        readinessData = null;
+      } else {
       try {
         // Create readiness data from real HealthKit data if we have relevant metrics
         const rhrValue = restingHeartRate.status === 'fulfilled' ? restingHeartRate.value : 0;
@@ -673,6 +726,28 @@ export const useHealthDataConsolidated = (): UseHealthDataReturn => {
           }
         }
         
+        // Save to FinalizationService for cache-first on next load — must await so cache
+        // is persisted before user can force-close; otherwise second load misses cache
+        if (sleepFinalizationResult && isMountedRef.current && currentRequestIdRef.current === runId) {
+          const sleepSummary = sleepFinalizationResult.hasData && !isNoDataSentinel(sleepFinalizationResult.sleepSummary)
+            ? sleepFinalizationResult.sleepSummary
+            : NO_DATA_SENTINEL;
+          const readinessResults = (readinessComponents && readinessData)
+            ? { readinessComponents, readinessData }
+            : NO_DATA_SENTINEL;
+          try {
+            await setFinalizationEntry({
+              date: todayStr,
+              episodeEnd: sleepFinalizationResult.episodeEnd,
+              finalizeAt: sleepFinalizationResult.finalizeAt,
+              sleepSummary,
+              readinessResults,
+            });
+          } catch (err) {
+            console.error('Failed to save FinalizationService:', err);
+          }
+        }
+
         // Update state with Readiness data (preserve Stress and Sleep data)
         if (isMountedRef.current && currentRequestIdRef.current === runId) {
           console.log(`[PROGRESSIVE] Readiness updated at ${Date.now()}`);
@@ -743,6 +818,32 @@ export const useHealthDataConsolidated = (): UseHealthDataReturn => {
           }));
         }
       }
+      }
+
+      // Save to FinalizationService when we skipped Readiness (no sleep data)
+      if (sleepFinalizationResult && !sleepFinalizationResult.hasData && isMountedRef.current && currentRequestIdRef.current === runId) {
+        try {
+          await setFinalizationEntry({
+            date: todayStr,
+            episodeEnd: sleepFinalizationResult.episodeEnd,
+            finalizeAt: sleepFinalizationResult.finalizeAt,
+            sleepSummary: NO_DATA_SENTINEL,
+            readinessResults: NO_DATA_SENTINEL,
+          });
+        } catch (err) {
+          console.error('Failed to save FinalizationService:', err);
+        }
+      }
+
+      // Update state when we skipped Readiness (no sleep)
+      if (!sleepFinalizationResult?.hasData && isMountedRef.current && currentRequestIdRef.current === runId) {
+        updateState(prev => ({
+          ...prev,
+          readinessComponents: null,
+          readinessData: null,
+          loading: false,
+        }));
+      }
     } catch (error) {
       console.error('Health data fetch failed:', error);
       const errorMessage = error instanceof Error ? error.message : 'Failed to fetch health data';
@@ -761,7 +862,7 @@ export const useHealthDataConsolidated = (): UseHealthDataReturn => {
         }
       }
     }
-  }, [permissionState, requestPermissions, calculateSleepScore, calculateStressScore, updateState]);
+  }, [permissionState, requestPermissions, calculateStressScore, updateState]);
 
   const refetch = useCallback(async (): Promise<void> => {
     await fetchHealthData();
