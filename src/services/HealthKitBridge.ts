@@ -122,6 +122,53 @@ const DEFAULT_DATE_RANGES = {
   DAYS_1: 1,
 } as const;
 
+/** Local date string YYYY-MM-DD for step deduplication. */
+function getLocalDateKey(d: Date): string {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+/**
+ * Deduplicate step samples so we don't sum Watch + Whoop + Oura for the same day.
+ * For each date, uses only the source that contributed the most steps (dominant device).
+ * Native react-native-health returns sourceName (and start/end), not sourceRevision.
+ */
+export function deduplicateStepSamplesBySource(
+  samples: Array<{
+    startDate?: string;
+    start?: string;
+    value?: number;
+    quantity?: number;
+    sourceName?: string;
+    sourceRevision?: { source: { name: string } };
+  }>
+): Map<string, number> {
+  const byDateBySource = new Map<string, Map<string, number>>();
+  for (const sample of samples) {
+    const dateStr = sample.startDate ?? sample.start;
+    if (!dateStr) continue;
+    const dateKey = getLocalDateKey(new Date(dateStr));
+    const steps = typeof (sample.quantity ?? sample.value) === 'number'
+      ? (sample.quantity ?? sample.value)!
+      : 0;
+    const source = sample.sourceName ?? sample.sourceRevision?.source?.name ?? 'Unknown';
+    if (!byDateBySource.has(dateKey)) byDateBySource.set(dateKey, new Map());
+    const bySource = byDateBySource.get(dateKey)!;
+    bySource.set(source, (bySource.get(source) ?? 0) + steps);
+  }
+  const byDate = new Map<string, number>();
+  byDateBySource.forEach((bySource, dateKey) => {
+    let maxTotal = 0;
+    bySource.forEach((total) => {
+      if (total > maxTotal) maxTotal = total;
+    });
+    byDate.set(dateKey, maxTotal);
+  });
+  return byDate;
+}
+
 const SLEEP_STAGE_VALUES = {
   INBED: 0,
   ASLEEP: 1,
@@ -505,12 +552,11 @@ class HealthKitService {
         if (error) {
           if (this.isPermissionError(error)) {
             reject(new Error('HealthKit permissions required. Please grant access in Settings > Health > Data Access & Devices > Majestic'));
-        } else {
+          } else {
             reject(parseHealthKitError(error, 'steps'));
           }
-          } else {
-          const steps = result?.value || 0;
-          resolve(steps);
+        } else {
+          resolve(result?.value ?? 0);
         }
       });
     });
