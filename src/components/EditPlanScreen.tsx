@@ -161,7 +161,6 @@ const EditPlanScreen: React.FC<EditPlanScreenProps> = ({
 
             {/* Steppers per category */}
             {CATEGORY_KEYS.map(({ key, label }) => {
-              const range = guidance[key];
               const recent = fourWeekAverage ? Math.round(fourWeekAverage[key]) : null;
               return (
                 <View key={key} style={styles.stepperSection}>
@@ -175,7 +174,6 @@ const EditPlanScreen: React.FC<EditPlanScreenProps> = ({
                       <Text style={styles.stepperBtnText}>+</Text>
                     </TouchableOpacity>
                   </View>
-                  <Text style={styles.guidanceText}>Typical for this plan: {range.min}–{range.max} min</Text>
                   <Text style={styles.recommendedText}>Recommended: {recommended[key]} min</Text>
                   {recent !== null && (
                     <Text style={styles.recentText}>Your recent average (4-week): {recent} min</Text>
@@ -198,9 +196,6 @@ const EditPlanScreen: React.FC<EditPlanScreenProps> = ({
                   <Text style={styles.stepperBtnText}>+</Text>
                 </TouchableOpacity>
               </View>
-              <Text style={styles.guidanceText}>
-                Typical for this plan: {formatSteps(stepsRange.min)}–{formatSteps(stepsRange.max)} steps/day
-              </Text>
               <Text style={styles.recommendedText}>
                 Recommended: {formatSteps(Math.round((recommended.stepsPerWeek ?? STEPS_TARGET_DEFAULT) / 7))} steps/day
               </Text>
@@ -323,15 +318,10 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     textAlign: 'center',
   },
-  guidanceText: {
-    fontSize: 13,
-    color: 'rgba(255,255,255,0.6)',
-    marginTop: 8,
-  },
   recommendedText: {
     fontSize: 13,
     color: 'rgba(255,255,255,0.85)',
-    marginTop: 4,
+    marginTop: 6,
   },
   resetRow: {
     marginTop: 16,

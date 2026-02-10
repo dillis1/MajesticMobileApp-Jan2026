@@ -541,7 +541,7 @@ export class SymptomRadarService {
    * Fetch today's signal values from HealthKit
    */
   private static async fetchTodaySignals(): Promise<TodaySignals> {
-    const FETCH_TIMEOUT_MS = 8000; // 8 second timeout for all fetches
+    const FETCH_TIMEOUT_MS = 18000; // 18s for slow HealthKit on device
 
     try {
       // Fetch sleep data, steps, temperature, and respiratory rate
@@ -555,7 +555,7 @@ export class SymptomRadarService {
       
       const timeoutPromise = new Promise<never>((_, reject) => 
         setTimeout(() => {
-          console.log('[SymptomRadar] ⏰ fetchTodaySignals timed out after 8s');
+          console.warn('[SymptomRadar] ⏰ fetchTodaySignals timed out');
           reject(new Error('fetchTodaySignals timeout'));
         }, FETCH_TIMEOUT_MS)
       );
@@ -664,7 +664,12 @@ export class SymptomRadarService {
         hrvSampleCount,
       };
     } catch (error) {
-      console.error('❌ Error fetching today signals:', error);
+      const isTimeout = (error as Error)?.message === 'fetchTodaySignals timeout';
+      if (isTimeout) {
+        console.warn('[SymptomRadar] Today signals timed out; using nulls.');
+      } else {
+        console.error('❌ Error fetching today signals:', error);
+      }
       return {
         temp: null,
         rhr: null,
