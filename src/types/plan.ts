@@ -85,6 +85,8 @@ export interface PlanState {
   planId: PlanId;
   weeklyTargets: WeeklyTargets;
   lastUpdated: string; // ISO
+  /** If true, do not replace weeklyTargets with system suggestion when VO2/suggestion changes. */
+  userHasOverridden?: boolean;
 }
 
 /** Zero category minutes */

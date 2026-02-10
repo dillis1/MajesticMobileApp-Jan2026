@@ -38,6 +38,9 @@ export class PlanService {
       if (parsed.weeklyTargets.stepsPerWeek == null) {
         parsed.weeklyTargets.stepsPerWeek = STEPS_TARGET_DEFAULT;
       }
+      if (parsed.userHasOverridden === undefined) {
+        parsed.userHasOverridden = true;
+      }
       this.cached = parsed;
       return parsed;
     } catch {
@@ -45,11 +48,16 @@ export class PlanService {
     }
   }
 
-  async savePlan(planId: PlanId, weeklyTargets: WeeklyTargets): Promise<PlanState> {
+  async savePlan(
+    planId: PlanId,
+    weeklyTargets: WeeklyTargets,
+    options?: { userHasOverridden?: boolean }
+  ): Promise<PlanState> {
     const state: PlanState = {
       planId,
       weeklyTargets,
       lastUpdated: new Date().toISOString(),
+      userHasOverridden: options?.userHasOverridden ?? this.cached?.userHasOverridden ?? false,
     };
     try {
       await AsyncStorage.setItem(PLAN_STORAGE_KEY, JSON.stringify(state));
@@ -66,6 +74,7 @@ export class PlanService {
       planId: DEFAULT_PLAN_ID,
       weeklyTargets: { ...DEFAULT_WEEKLY_TARGETS },
       lastUpdated: new Date().toISOString(),
+      userHasOverridden: false,
     };
     this.cached = state;
     return state;

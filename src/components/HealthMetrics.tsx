@@ -187,7 +187,11 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
   
   const { chronologicalAge: profileAge, sex: profileSex, loading: profileLoading } = useUserProfile();
   const readinessScore = readinessComponents?.final ?? null;
-  const { planState, zoneData, loading: planLoading, refetch: refetchPlan, savePlan } = usePlan(readinessScore);
+  const { planState, zoneData, loading: planLoading, refetch: refetchPlan, savePlan, resetToRecommended, getRecommendedTargets } = usePlan(
+    readinessScore,
+    vo2MaxValue,
+    { fitnessLoadComplete: !fitnessLoading }
+  );
   
   const { 
     data: physicalEffortData, 
@@ -897,6 +901,10 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
             const shouldShowBanner = 
               permissionState === 'denied' || 
               (permissionState === 'granted' && !loading && anyRequiredSignalMissing);
+
+            if (shouldShowBanner) {
+              console.log('[BANNER_DEBUG] BANNER SHOWN — reason:', permissionState === 'denied' ? 'permissions_denied' : 'data_missing', { loading, hasSleepData, hasReadinessData, hasStressData, anyRequiredSignalMissing });
+            }
             
             return shouldShowBanner ? (
               <View style={styles.noDataBanner}>
@@ -1503,8 +1511,11 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
         visible={showPlanDetails}
         onClose={() => setShowPlanDetails(false)}
         planId={planState?.planId ?? 'feel_better'}
+        planState={planState}
         zoneData={zoneData}
         onSavePlan={savePlan}
+        getRecommendedTargets={getRecommendedTargets}
+        resetToRecommended={resetToRecommended}
         onRefetch={refetchPlan}
       />
 

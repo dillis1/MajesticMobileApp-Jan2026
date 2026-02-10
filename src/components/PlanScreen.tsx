@@ -75,8 +75,11 @@ interface PlanScreenProps {
   visible: boolean;
   onClose: () => void;
   planId: PlanId;
+  planState: { userHasOverridden?: boolean } | null;
   zoneData: PlanDerivedData | null;
-  onSavePlan: (planId: PlanId, weeklyTargets: WeeklyTargets) => Promise<void>;
+  onSavePlan: (planId: PlanId, weeklyTargets: WeeklyTargets, options?: { userHasOverridden?: boolean }) => Promise<void>;
+  getRecommendedTargets: (planId: PlanId) => WeeklyTargets;
+  resetToRecommended: () => Promise<void>;
   onRefetch?: () => Promise<void>;
 }
 
@@ -84,8 +87,11 @@ const PlanScreen: React.FC<PlanScreenProps> = ({
   visible,
   onClose,
   planId,
+  planState,
   zoneData,
   onSavePlan,
+  getRecommendedTargets,
+  resetToRecommended,
   onRefetch,
 }) => {
   const [showEditPlan, setShowEditPlan] = useState(false);
@@ -151,7 +157,7 @@ const PlanScreen: React.FC<PlanScreenProps> = ({
                 <TouchableOpacity
                   key={id}
                   style={[styles.planChip, planId === id && styles.planChipActive]}
-                  onPress={() => planId !== id && onSavePlan(id, thisWeekTarget)}
+                  onPress={() => planId !== id && onSavePlan(id, getRecommendedTargets(id), { userHasOverridden: false })}
                 >
                   <Text style={[styles.planChipText, planId === id && styles.planChipTextActive]}>
                     {PLAN_LABELS[id]}
@@ -209,7 +215,7 @@ const PlanScreen: React.FC<PlanScreenProps> = ({
               <Text style={styles.progressLabel}>Progress Today</Text>
               <Text style={styles.progressValue}>{Math.round(progressTodayPct)}%</Text>
             </View>
-            <Text style={styles.progressCaption}>Daily targets adjust based on your Readiness today.</Text>
+            <Text style={styles.progressCaption}>Daily training minutes adjust based on Readiness; steps stay at weekly ÷ 7.</Text>
           </View>
 
           {/* This Week */}
@@ -350,7 +356,10 @@ const PlanScreen: React.FC<PlanScreenProps> = ({
         fourWeekAverage={zoneData.fourWeekAverage}
         stepsFourWeekAverage={zoneData.stepsFourWeekAverage}
         stepsDataAvailable={zoneData.stepsDataAvailable}
-        onSave={onSavePlan}
+        getRecommendedTargets={getRecommendedTargets}
+        resetToRecommended={resetToRecommended}
+        userHasOverridden={planState?.userHasOverridden}
+        onSave={(planId, targets) => onSavePlan(planId, targets, { userHasOverridden: true })}
       />
     </Modal>
   );

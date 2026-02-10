@@ -4,10 +4,31 @@
  * See docs/plan-app-user-metadata.md for full spec.
  */
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import DeviceInfo from 'react-native-device-info';
 import { getSupabaseClient } from '../config/supabase';
 
+let _deviceInfo: { getVersion(): string; getBuildNumber(): string; getModel(): string; getSystemVersion(): string } | null | undefined = undefined;
+function getDeviceInfo() {
+  if (_deviceInfo === undefined) {
+    try {
+      _deviceInfo = require('react-native-device-info').default;
+    } catch {
+      _deviceInfo = null;
+    }
+  }
+  return _deviceInfo;
+}
+
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** UUID v4. Uses crypto.randomUUID() when available (e.g. after native rebuild); otherwise pure-JS fallback so app runs without RNGetRandomValues. */
+function randomUUID(): string {
+  if (typeof globalThis.crypto !== 'undefined' && typeof globalThis.crypto.randomUUID === 'function') {
+    return globalThis.crypto.randomUUID();
+  }
+  const hex = (n: number) => Math.floor(n).toString(16).padStart(2, '0');
+  const r = () => (Math.random() * 0x100000000) >>> 0;
+  return `${hex(r())}${hex(r())}-${hex(r())}-4${hex((r() >>> 4) & 0x0fff)}-${hex((r() >>> 2) & 0x3fff | 0x8000)}-${hex(r())}${hex(r())}${hex(r())}`;
+}
 
 const STORAGE_KEYS = {
   APP_INSTALL_ID: 'app_install_id',
@@ -33,8 +54,9 @@ function generateAnonLabel(): string {
 }
 
 function getAppBuild(): string {
-  const version = DeviceInfo.getVersion();
-  const build = DeviceInfo.getBuildNumber();
+  const di = getDeviceInfo();
+  const version = di?.getVersion?.() ?? '0.0.0';
+  const build = di?.getBuildNumber?.() ?? '0';
   return `${version} (${build})`;
 }
 
@@ -54,11 +76,11 @@ function safeParseIdentity(raw: string | null): Record<string, unknown> | null {
 async function runStep1(): Promise<void> {
   let appInstallId = await AsyncStorage.getItem(STORAGE_KEYS.APP_INSTALL_ID);
   if (!UUID_REGEX.test(appInstallId ?? '')) {
-    appInstallId = crypto.randomUUID();
+    appInstallId = randomUUID();
     await AsyncStorage.setItem(STORAGE_KEYS.APP_INSTALL_ID, appInstallId);
   }
 
-  const deviceModel = DeviceInfo.getModel();
+  const deviceModel = getDeviceInfo()?.getModel?.() ?? 'unknown';
   const installTimezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const cache = { device_model: deviceModel, install_timezone: installTimezone };
   await AsyncStorage.setItem(STORAGE_KEYS.DEVICE_STATIC_CACHE, JSON.stringify(cache));
@@ -78,9 +100,9 @@ async function runStep2(authUserId: string): Promise<void> {
   let identity = safeParseIdentity(await AsyncStorage.getItem(key));
 
   if (!identity) {
-    const nowIos = DeviceInfo.getSystemVersion();
+    const nowIos = getDeviceInfo()?.getSystemVersion?.() ?? '';
     identity = {
-      anon_user_id: crypto.randomUUID(),
+      anon_user_id: randomUUID(),
       anon_label: generateAnonLabel(),
       install_at: new Date().toISOString(),
       session_index: 0,
@@ -99,7 +121,7 @@ async function runStep2(authUserId: string): Promise<void> {
 
   let appInstallId = await AsyncStorage.getItem(STORAGE_KEYS.APP_INSTALL_ID);
   if (!UUID_REGEX.test(appInstallId ?? '')) {
-    appInstallId = crypto.randomUUID();
+    appInstallId = randomUUID();
     await AsyncStorage.setItem(STORAGE_KEYS.APP_INSTALL_ID, appInstallId);
   }
 
@@ -115,7 +137,7 @@ async function runStep2(authUserId: string): Promise<void> {
       install_at: identity.install_at,
       session_index: Number(identity.session_index) ?? 0,
       device_model: deviceStaticCache.device_model ?? '',
-      ios_version: DeviceInfo.getSystemVersion(),
+      ios_version: getDeviceInfo()?.getSystemVersion?.() ?? '',
       app_build: appBuild,
       timezone: identity.cached_timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone,
       last_active_at: new Date().toISOString(),
@@ -159,7 +181,7 @@ async function runStep3(authUserId: string): Promise<void> {
           install_at: data.install_at,
           last_synced_build: data.app_build ?? null,
           cached_timezone: data.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone,
-          cached_ios: data.ios_version ?? DeviceInfo.getSystemVersion(),
+          cached_ios: data.ios_version ?? getDeviceInfo()?.getSystemVersion?.() ?? '',
         };
         await AsyncStorage.setItem(key, JSON.stringify(identity));
       } else if (error) {
@@ -182,7 +204,7 @@ async function runStep3(authUserId: string): Promise<void> {
 
   const nowTz = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const nowBuild = getAppBuild();
-  const nowIos = DeviceInfo.getSystemVersion();
+  const nowIos = getDeviceInfo()?.getSystemVersion?.() ?? '';
 
   const payload: Record<string, unknown> = {
     session_index: identity.session_index,
@@ -197,7 +219,7 @@ async function runStep3(authUserId: string): Promise<void> {
 
   let appInstallId = await AsyncStorage.getItem(STORAGE_KEYS.APP_INSTALL_ID);
   if (!UUID_REGEX.test(appInstallId ?? '')) {
-    appInstallId = crypto.randomUUID();
+    appInstallId = randomUUID();
     await AsyncStorage.setItem(STORAGE_KEYS.APP_INSTALL_ID, appInstallId);
   }
 

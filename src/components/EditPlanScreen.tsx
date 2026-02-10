@@ -53,6 +53,9 @@ interface EditPlanScreenProps {
   fourWeekAverage: CompletedMinutes | null;
   stepsFourWeekAverage: number | null;
   stepsDataAvailable: boolean;
+  getRecommendedTargets: (planId: PlanId) => WeeklyTargets;
+  resetToRecommended: () => Promise<void>;
+  userHasOverridden?: boolean;
   onSave: (planId: PlanId, weeklyTargets: WeeklyTargets) => Promise<void>;
 }
 
@@ -66,6 +69,9 @@ const EditPlanScreen: React.FC<EditPlanScreenProps> = ({
   fourWeekAverage,
   stepsFourWeekAverage,
   stepsDataAvailable,
+  getRecommendedTargets,
+  resetToRecommended,
+  userHasOverridden,
   onSave,
 }) => {
   const [selectedPlanId, setSelectedPlanId] = useState<PlanId>(planId);
@@ -75,32 +81,9 @@ const EditPlanScreen: React.FC<EditPlanScreenProps> = ({
   useEffect(() => {
     if (visible) {
       setSelectedPlanId(planId);
-      const next = { ...weeklyTargets };
-      const g = PLAN_GUIDANCE[planId];
-      const smin = g.steps.min;
-      const smax = g.steps.max;
-      if (next.stepsPerWeek != null) {
-        const stepsPerDayRaw = Math.round(next.stepsPerWeek / 7);
-        const stepsPerDaySnapped = snapStepsPerDayToNearest1000(stepsPerDayRaw, smin, smax);
-        next.stepsPerWeek = stepsPerDaySnapped * 7;
-      }
-      setTargets(next);
+      setTargets({ ...weeklyTargets });
     }
   }, [visible, planId, weeklyTargets]);
-
-  useEffect(() => {
-    if (!visible) return;
-    setTargets((prev) => {
-      const g = PLAN_GUIDANCE[selectedPlanId];
-      const smin = g.steps.min;
-      const smax = g.steps.max;
-      const stepsPerDay = Math.round((prev.stepsPerWeek ?? STEPS_TARGET_DEFAULT) / 7);
-      const snapped = snapStepsPerDayToNearest1000(stepsPerDay, smin, smax);
-      const newWeekly = snapped * 7;
-      if (newWeekly === (prev.stepsPerWeek ?? 0)) return prev;
-      return { ...prev, stepsPerWeek: newWeekly };
-    });
-  }, [visible, selectedPlanId]);
 
   const clamp = (v: number) => Math.max(MIN, Math.min(MAX, Math.round(v / STEP) * STEP));
 
@@ -130,6 +113,7 @@ const EditPlanScreen: React.FC<EditPlanScreenProps> = ({
 
   const guidance = PLAN_GUIDANCE[selectedPlanId];
   const stepsRange = guidance.steps;
+  const recommended = getRecommendedTargets(selectedPlanId);
   const clampStepsPerDay = (v: number) =>
     Math.max(stepsRange.min, Math.min(stepsRange.max, Math.round(v / STEPS_STEP_DAILY) * STEPS_STEP_DAILY));
   const stepsIncrement = () => {
@@ -192,8 +176,9 @@ const EditPlanScreen: React.FC<EditPlanScreenProps> = ({
                     </TouchableOpacity>
                   </View>
                   <Text style={styles.guidanceText}>Typical for this plan: {range.min}–{range.max} min</Text>
+                  <Text style={styles.recommendedText}>Recommended: {recommended[key]} min</Text>
                   {recent !== null && (
-                    <Text style={styles.recentText}>Your recent average: {recent} min</Text>
+                    <Text style={styles.recentText}>Your recent average (4-week): {recent} min</Text>
                   )}
                 </View>
               );
@@ -216,6 +201,9 @@ const EditPlanScreen: React.FC<EditPlanScreenProps> = ({
               <Text style={styles.guidanceText}>
                 Typical for this plan: {formatSteps(stepsRange.min)}–{formatSteps(stepsRange.max)} steps/day
               </Text>
+              <Text style={styles.recommendedText}>
+                Recommended: {formatSteps(Math.round((recommended.stepsPerWeek ?? STEPS_TARGET_DEFAULT) / 7))} steps/day
+              </Text>
               {stepsDataAvailable && stepsFourWeekAverage !== null ? (
                 <Text style={styles.recentText}>
                   Your recent average: {formatSteps(Math.round(stepsFourWeekAverage / 7))} steps/day
@@ -225,7 +213,13 @@ const EditPlanScreen: React.FC<EditPlanScreenProps> = ({
               )}
             </View>
 
-            <Text style={styles.footer}>Your plan defines intent. Daily recommendations adapt automatically.</Text>
+            {userHasOverridden && (
+              <View style={styles.resetRow}>
+                <Button title="Reset to recommended" variant="secondary" onPress={() => resetToRecommended().then(onClose)} />
+              </View>
+            )}
+
+            <Text style={styles.footer}>Your plan defines intent. Daily training minutes adapt with Readiness; steps stay fixed at weekly ÷ 7.</Text>
           </ScrollView>
 
           <View style={styles.footerBtn}>
@@ -333,6 +327,15 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: 'rgba(255,255,255,0.6)',
     marginTop: 8,
+  },
+  recommendedText: {
+    fontSize: 13,
+    color: 'rgba(255,255,255,0.85)',
+    marginTop: 4,
+  },
+  resetRow: {
+    marginTop: 16,
+    marginBottom: 8,
   },
   recentText: {
     fontSize: 13,

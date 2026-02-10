@@ -21,6 +21,7 @@ import {
   ZERO_MINUTES,
   STEPS_TARGET_DEFAULT,
 } from '../types/plan';
+import { getSystemSuggestedTargets } from '../services/PlanVo2Lookup';
 
 /** Readiness low threshold (Section 11) */
 const READINESS_LOW = 40;
@@ -56,7 +57,9 @@ export interface UsePlanReturn {
   loading: boolean;
   error: string | null;
   refetch: () => Promise<void>;
-  savePlan: (planId: PlanId, weeklyTargets: WeeklyTargets) => Promise<void>;
+  savePlan: (planId: PlanId, weeklyTargets: WeeklyTargets, options?: { userHasOverridden?: boolean }) => Promise<void>;
+  resetToRecommended: () => Promise<void>;
+  getRecommendedTargets: (planId: PlanId) => WeeklyTargets;
 }
 
 function sumMinutes(m: CompletedMinutes): number {
@@ -112,13 +115,10 @@ function deriveDailyTargets(
 
 const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
 
-/** Progress today: per-category completion ratios, mean, capped at 100% */
+/** Progress today: training minutes only (no steps), per plan spec */
 function computeProgressToday(
   completed: CompletedMinutes,
-  planned: DailyTargets,
-  stepsToday: number,
-  stepsTargetDaily: number,
-  stepsDataAvailable: boolean
+  planned: DailyTargets
 ): number {
   const ratios: number[] = [];
   for (const key of ['zone1', 'zones2to3', 'zones4to5', 'strength'] as const) {
@@ -126,31 +126,18 @@ function computeProgressToday(
       ratios.push(clamp01(completed[key] / planned[key]));
     }
   }
-  if (stepsTargetDaily > 0 && stepsDataAvailable) {
-    ratios.push(clamp01(stepsToday / stepsTargetDaily));
-  }
   if (ratios.length === 0) return 100;
   return Math.round(100 * (ratios.reduce((a, b) => a + b, 0) / ratios.length));
 }
 
-/** This week status: ahead / on_track / behind */
+/** This week status: training minutes only (no steps), per plan spec */
 function computeThisWeekStatus(
   completed: CompletedMinutes,
-  target: WeeklyTargets,
-  stepsThisWeek: number,
-  stepsTargetWeekly: number,
-  stepsDataAvailable: boolean
+  target: WeeklyTargets
 ): 'ahead' | 'on_track' | 'behind' | null {
-  const ratios: number[] = [];
   const sumT = sumMinutes(target);
-  if (sumT > 0) {
-    ratios.push(clamp01(sumMinutes(completed) / sumT));
-  }
-  if (stepsTargetWeekly > 0 && stepsDataAvailable) {
-    ratios.push(clamp01(stepsThisWeek / stepsTargetWeekly));
-  }
-  if (ratios.length === 0) return null;
-  const Rweek = ratios.reduce((a, b) => a + b, 0) / ratios.length;
+  if (sumT <= 0) return null;
+  const Rweek = clamp01(sumMinutes(completed) / sumT);
   const daysElapsed = 8 - getRemainingDays();
   const expected = daysElapsed / 7;
   if (Rweek > expected + 0.1) return 'ahead';
@@ -158,24 +145,14 @@ function computeThisWeekStatus(
   return 'on_track';
 }
 
-/** Last week status: above_target / on_target / slightly_under (raw ratios, no clamp) */
+/** Last week status: training minutes only (no steps), per plan spec */
 function computeLastWeekStatus(
   completed: CompletedMinutes,
-  target: WeeklyTargets,
-  stepsLastWeek: number,
-  stepsTargetWeekly: number,
-  stepsDataAvailable: boolean
+  target: WeeklyTargets
 ): 'above_target' | 'on_target' | 'slightly_under' | null {
-  const ratios: number[] = [];
   const sumT = sumMinutes(target);
-  if (sumT > 0) {
-    ratios.push(sumMinutes(completed) / sumT);
-  }
-  if (stepsTargetWeekly > 0 && stepsDataAvailable) {
-    ratios.push(stepsLastWeek / stepsTargetWeekly);
-  }
-  if (ratios.length === 0) return null;
-  const Rlast = ratios.reduce((a, b) => a + b, 0) / ratios.length;
+  if (sumT <= 0) return null;
+  const Rlast = sumMinutes(completed) / sumT;
   if (Rlast > 1.05) return 'above_target';
   if (Rlast >= 0.9) return 'on_target';
   return 'slightly_under';
@@ -199,31 +176,13 @@ function buildDerivedData(
   return {
     todayPlanned,
     todayCompleted: zones.todayCompleted,
-    progressTodayPct: computeProgressToday(
-      zones.todayCompleted,
-      todayPlanned,
-      steps.stepsToday,
-      stepsTargetDaily,
-      steps.stepsDataAvailable
-    ),
+    progressTodayPct: computeProgressToday(zones.todayCompleted, todayPlanned),
     thisWeekCompleted: zones.thisWeekCompleted,
     thisWeekTarget: plan.weeklyTargets,
-    thisWeekStatus: computeThisWeekStatus(
-      zones.thisWeekCompleted,
-      plan.weeklyTargets,
-      steps.stepsThisWeek,
-      stepsTargetWeekly,
-      steps.stepsDataAvailable
-    ),
+    thisWeekStatus: computeThisWeekStatus(zones.thisWeekCompleted, plan.weeklyTargets),
     lastWeekCompleted: zones.lastWeekCompleted,
     lastWeekTarget: plan.weeklyTargets,
-    lastWeekStatus: computeLastWeekStatus(
-      zones.lastWeekCompleted,
-      plan.weeklyTargets,
-      steps.stepsLastWeek,
-      stepsTargetWeekly,
-      steps.stepsDataAvailable
-    ),
+    lastWeekStatus: computeLastWeekStatus(zones.lastWeekCompleted, plan.weeklyTargets),
     fourWeekAverage: zones.fourWeekAverage,
     stepsToday: steps.stepsToday,
     stepsThisWeek: steps.stepsThisWeek,
@@ -235,9 +194,28 @@ function buildDerivedData(
   };
 }
 
-export function usePlan(readinessScore: number | null): UsePlanReturn {
+function targetsDiffer(a: WeeklyTargets, b: WeeklyTargets): boolean {
+  return (
+    a.zone1 !== b.zone1 ||
+    a.zones2to3 !== b.zones2to3 ||
+    a.zones4to5 !== b.zones4to5 ||
+    a.strength !== b.strength ||
+    (a.stepsPerWeek ?? STEPS_TARGET_DEFAULT) !== (b.stepsPerWeek ?? STEPS_TARGET_DEFAULT)
+  );
+}
+
+export interface UsePlanOptions {
+  fitnessLoadComplete?: boolean;
+}
+
+export function usePlan(
+  readinessScore: number | null,
+  vo2MaxValue: number,
+  options?: UsePlanOptions
+): UsePlanReturn {
   const { chronologicalAge } = useUserProfile();
   const age = chronologicalAge ?? 35;
+  const fitnessLoadComplete = options?.fitnessLoadComplete ?? false;
 
   const [planState, setPlanState] = useState<PlanState | null>(null);
   const [zoneData, setZoneData] = useState<PlanDerivedData | null>(null);
@@ -247,7 +225,22 @@ export function usePlan(readinessScore: number | null): UsePlanReturn {
   const refetch = useCallback(async () => {
     console.log('[usePlan] refetch started');
     setError(null);
-    const plan = await planService.loadPlan();
+    let plan = await planService.loadPlan();
+
+    const effectiveVo2 =
+      fitnessLoadComplete && vo2MaxValue === 0 ? null : vo2MaxValue;
+    const suggestion = getSystemSuggestedTargets(effectiveVo2, plan.planId);
+    const mayPersistSuggestion =
+      fitnessLoadComplete || vo2MaxValue !== 0;
+    if (
+      mayPersistSuggestion &&
+      !plan.userHasOverridden &&
+      targetsDiffer(plan.weeklyTargets, suggestion)
+    ) {
+      plan = await planService.savePlan(plan.planId, suggestion, {
+        userHasOverridden: false,
+      });
+    }
     setPlanState(plan);
 
     const cached = await loadPlanCache();
@@ -255,7 +248,6 @@ export function usePlan(readinessScore: number | null): UsePlanReturn {
       console.log('[usePlan] Using cached zone+steps (cache-first)');
       setZoneData(buildDerivedData(plan, cached.zoneData, cached.stepsData, readinessScore));
       setLoading(false);
-      // Run aggregation in background; update when done
       Promise.all([aggregatePlanZoneData(age), aggregatePlanStepsData()])
         .then(([zones, steps]) => {
           setZoneData(buildDerivedData(plan, zones, steps, readinessScore));
@@ -279,17 +271,39 @@ export function usePlan(readinessScore: number | null): UsePlanReturn {
     } finally {
       setLoading(false);
     }
-  }, [age, readinessScore]);
+  }, [age, readinessScore, vo2MaxValue, fitnessLoadComplete]);
 
   useEffect(() => {
     refetch();
   }, [refetch]);
 
-  const savePlan = useCallback(async (planId: PlanId, weeklyTargets: WeeklyTargets) => {
-    const updated = await planService.savePlan(planId, weeklyTargets);
-    setPlanState(updated);
-    await refetch();
-  }, [refetch]);
+  const savePlan = useCallback(
+    async (
+      planId: PlanId,
+      weeklyTargets: WeeklyTargets,
+      saveOptions?: { userHasOverridden?: boolean }
+    ) => {
+      const updated = await planService.savePlan(planId, weeklyTargets, saveOptions);
+      setPlanState(updated);
+      await refetch();
+    },
+    [refetch]
+  );
+
+  const getRecommendedTargets = useCallback(
+    (planId: PlanId): WeeklyTargets => {
+      const effectiveVo2 =
+        fitnessLoadComplete && vo2MaxValue === 0 ? null : vo2MaxValue;
+      return getSystemSuggestedTargets(effectiveVo2, planId);
+    },
+    [vo2MaxValue, fitnessLoadComplete]
+  );
+
+  const resetToRecommended = useCallback(async () => {
+    if (!planState) return;
+    const suggestion = getRecommendedTargets(planState.planId);
+    await savePlan(planState.planId, suggestion, { userHasOverridden: false });
+  }, [planState, getRecommendedTargets, savePlan]);
 
   return {
     planState,
@@ -298,5 +312,7 @@ export function usePlan(readinessScore: number | null): UsePlanReturn {
     error,
     refetch,
     savePlan,
+    resetToRecommended,
+    getRecommendedTargets,
   };
 }
