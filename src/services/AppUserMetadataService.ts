@@ -6,16 +6,18 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getSupabaseClient } from '../config/supabase';
 
-let _deviceInfo: { getVersion(): string; getBuildNumber(): string; getModel(): string; getSystemVersion(): string } | null | undefined = undefined;
-function getDeviceInfo() {
-  if (_deviceInfo === undefined) {
-    try {
-      _deviceInfo = require('react-native-device-info').default;
-    } catch {
-      _deviceInfo = null;
-    }
-  }
-  return _deviceInfo;
+/** Device info: use fallbacks so we never require react-native-device-info (avoids RNDeviceInfo null until native rebuild). */
+function safeGetVersion(): string {
+  return '0.0.0';
+}
+function safeGetBuildNumber(): string {
+  return '0';
+}
+function safeGetModel(): string {
+  return 'unknown';
+}
+function safeGetSystemVersion(): string {
+  return '';
 }
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -54,10 +56,7 @@ function generateAnonLabel(): string {
 }
 
 function getAppBuild(): string {
-  const di = getDeviceInfo();
-  const version = di?.getVersion?.() ?? '0.0.0';
-  const build = di?.getBuildNumber?.() ?? '0';
-  return `${version} (${build})`;
+  return `${safeGetVersion()} (${safeGetBuildNumber()})`;
 }
 
 // Per (auth_user_id, process) — each user gets exactly one increment per boot
@@ -80,7 +79,7 @@ async function runStep1(): Promise<void> {
     await AsyncStorage.setItem(STORAGE_KEYS.APP_INSTALL_ID, appInstallId);
   }
 
-  const deviceModel = getDeviceInfo()?.getModel?.() ?? 'unknown';
+  const deviceModel = safeGetModel();
   const installTimezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const cache = { device_model: deviceModel, install_timezone: installTimezone };
   await AsyncStorage.setItem(STORAGE_KEYS.DEVICE_STATIC_CACHE, JSON.stringify(cache));
@@ -100,7 +99,7 @@ async function runStep2(authUserId: string): Promise<void> {
   let identity = safeParseIdentity(await AsyncStorage.getItem(key));
 
   if (!identity) {
-    const nowIos = getDeviceInfo()?.getSystemVersion?.() ?? '';
+    const nowIos = safeGetSystemVersion();
     identity = {
       anon_user_id: randomUUID(),
       anon_label: generateAnonLabel(),
@@ -137,7 +136,7 @@ async function runStep2(authUserId: string): Promise<void> {
       install_at: identity.install_at,
       session_index: Number(identity.session_index) ?? 0,
       device_model: deviceStaticCache.device_model ?? '',
-      ios_version: getDeviceInfo()?.getSystemVersion?.() ?? '',
+      ios_version: safeGetSystemVersion(),
       app_build: appBuild,
       timezone: identity.cached_timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone,
       last_active_at: new Date().toISOString(),
@@ -181,7 +180,7 @@ async function runStep3(authUserId: string): Promise<void> {
           install_at: data.install_at,
           last_synced_build: data.app_build ?? null,
           cached_timezone: data.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone,
-          cached_ios: data.ios_version ?? getDeviceInfo()?.getSystemVersion?.() ?? '',
+          cached_ios: data.ios_version ?? safeGetSystemVersion(),
         };
         await AsyncStorage.setItem(key, JSON.stringify(identity));
       } else if (error) {
@@ -204,7 +203,7 @@ async function runStep3(authUserId: string): Promise<void> {
 
   const nowTz = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const nowBuild = getAppBuild();
-  const nowIos = getDeviceInfo()?.getSystemVersion?.() ?? '';
+  const nowIos = safeGetSystemVersion();
 
   const payload: Record<string, unknown> = {
     session_index: identity.session_index,
