@@ -24,6 +24,7 @@ export interface UseHealthspanV1_2Return {
   loading: boolean;
   error: string | null;
   refresh: () => Promise<void>;
+  forceRefresh: () => Promise<void>;
   qualityFlags: {
     insufficientSleep?: boolean;
     missingWorkouts?: boolean;
@@ -150,11 +151,24 @@ export function useHealthspanV1_2(): UseHealthspanV1_2Return {
     await fetchData();
   }, [fetchData]);
 
+  const forceRefresh = useCallback(async () => {
+    try {
+      await AsyncStorage.multiRemove([
+        MAJESTIC_AGE_CACHE_KEY,
+        'healthspan_workout_zones_v2',
+      ]);
+    } catch {
+      // ignore cache clear errors
+    }
+    await fetchData();
+  }, [fetchData]);
+
   return {
     paceResult,
     loading,
     error,
     refresh,
+    forceRefresh,
     qualityFlags,
     lastUpdated,
   };

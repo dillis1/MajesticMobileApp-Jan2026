@@ -207,6 +207,7 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
     loading: majesticAgeV1_2Loading,
     error: majesticAgeV1_2Error,
     refresh: refreshMajesticAge,
+    forceRefresh: forceRefreshMajesticAge,
   } = useHealthspanV1_2();
   
   // Create enhanced metrics with stability and fitness scores
@@ -1566,6 +1567,7 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
         paceResult={majesticAgeV1_2Result}
         visible={showMajesticAgeDetailsV1_2}
         onClose={() => setShowMajesticAgeDetailsV1_2(false)}
+        onForceRefresh={forceRefreshMajesticAge}
       />
     </>
   );

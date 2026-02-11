@@ -295,7 +295,9 @@ const TrainingLoadScoreDetailsScreen: React.FC<TrainingLoadScoreDetailsScreenPro
                 <Text style={styles.dataValue}>{Math.round(loadFocus.highAerobicPct)}%</Text>
               </View>
               <View style={styles.dataItem}>
-                <Text style={styles.dataLabel}>Anaerobic / Strength</Text>
+                <Text style={styles.dataLabel} numberOfLines={1} adjustsFontSizeToFit>
+                  Anaerobic / Strength
+                </Text>
                 <Text style={styles.dataValue}>{Math.round(loadFocus.anaerobicPct)}%</Text>
               </View>
             </View>
@@ -474,11 +476,11 @@ const TrainingLoadScoreDetailsScreen: React.FC<TrainingLoadScoreDetailsScreenPro
 
             <View style={styles.infoSection}>
               <Text style={styles.infoSectionTitle}>What the Status Means</Text>
-              <Text style={styles.infoBody}>Below Your Usual</Text>
+              <Text style={styles.infoSubheading}>Below Your Usual</Text>
               <Text style={styles.infoBody}>Your recent training is lighter than your typical level.</Text>
-              <Text style={styles.infoBody}>Balanced</Text>
+              <Text style={styles.infoSubheading}>Balanced</Text>
               <Text style={styles.infoBody}>Your current load is close to your usual weekly level.</Text>
-              <Text style={styles.infoBody}>Above Your Usual</Text>
+              <Text style={styles.infoSubheading}>Above Your Usual</Text>
               <Text style={styles.infoBody}>You’re training above your typical level. Recovery becomes more important.</Text>
             </View>
 
@@ -486,16 +488,16 @@ const TrainingLoadScoreDetailsScreen: React.FC<TrainingLoadScoreDetailsScreenPro
               <Text style={styles.infoSectionTitle}>Load Ratio Guidelines</Text>
               <View style={styles.infoGuidelines}>
                 <Text style={styles.infoGuidelineText}>
-                  • <Text style={styles.infoGuidelineBold}>&lt; 0.7:</Text> Training is lighter than usual
+                  <Text style={styles.infoGuidelineBold}>&lt; 70%:</Text> Training is lighter than usual
                 </Text>
                 <Text style={styles.infoGuidelineText}>
-                  • <Text style={styles.infoGuidelineBold}>0.8 – 1.3:</Text> Balanced range
+                  <Text style={styles.infoGuidelineBold}>80–130%:</Text> Balanced range
                 </Text>
                 <Text style={styles.infoGuidelineText}>
-                  • <Text style={styles.infoGuidelineBold}>1.4 – 1.5:</Text> Elevated load, monitor recovery
+                  <Text style={styles.infoGuidelineBold}>140–150%:</Text> Elevated load, monitor recovery
                 </Text>
                 <Text style={styles.infoGuidelineText}>
-                  • <Text style={styles.infoGuidelineBold}>&gt; 1.5:</Text> High load, prioritize recovery
+                  <Text style={styles.infoGuidelineBold}>&gt; 150%:</Text> High load, prioritize recovery
                 </Text>
               </View>
             </View>
@@ -843,6 +845,14 @@ const styles = StyleSheet.create({
     color: 'rgba(255,255,255,0.78)',
     lineHeight: 23,
     marginBottom: 16,
+  },
+  infoSubheading: {
+    fontSize: 15,
+    fontWeight: '600',
+    letterSpacing: 0.2,
+    color: '#FFFFFF',
+    marginTop: 12,
+    marginBottom: 4,
   },
   infoGuidelines: {
     backgroundColor: '#2C2C2E',

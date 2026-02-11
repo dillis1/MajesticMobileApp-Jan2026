@@ -75,7 +75,9 @@ export function hrSleepConsistency(pct?: number): HazardCurveResult {
 
   // Clamp for calculation only (display shows actual value)
   const p = clamp(pct, 50, 90);
-  const ln = -0.015 * (p - 70);
+  let ln = -0.015 * (p - 70);
+  // Cap benefit to avoid overly large negative impacts at high consistency
+  ln = Math.max(ln, -0.08);
 
   return {
     hr: Math.exp(ln),
@@ -100,13 +102,16 @@ export function hrSteps(steps?: number, age?: number): HazardCurveResult {
     return { hr: 1, valueText: "—", referentText: "~8k–10k/day plateau", included: false };
   }
 
-  // Diminishing returns above 10k
-  const eff = Math.min(steps, 10000);
-
-  // Age factor: older adults benefit more per step
-  const ageFactor = 1 + 0.015 * (age - 40);
-
-  const ln = -0.000035 * eff * ageFactor;
+  const neutral = 8500;
+  const capped = clamp(steps, 0, 12000);
+  let ln = 0;
+  if (capped < neutral) {
+    // Penalty for low steps (modest)
+    ln = 0.000022 * (neutral - capped);
+  } else {
+    // Modest benefit above neutral with diminishing returns
+    ln = -0.00003 * (capped - neutral);
+  }
 
   return {
     hr: Math.exp(ln),
@@ -147,17 +152,17 @@ export function hrHrzCombined(
   const z23 = z2to3MinPerWeek ?? 0;
 
   // Zone 2-3: Primary driver with sqrt diminishing returns
-  // sqrt(200) ≈ 14.1, so -0.028 * 14.1 ≈ -0.40 → ~-4y max
+  // sqrt(200) ≈ 14.1, so -0.02 * 14.1 ≈ -0.28 → ~-2.8y max
   const z23Capped = clamp(z23, 0, 200);
-  const lnZ23 = -0.028 * Math.sqrt(z23Capped);
+  const lnZ23 = -0.02 * Math.sqrt(z23Capped);
 
   // Zone 1: Secondary driver with sqrt diminishing returns + smooth weighting
   // Smooth multiplier: Z1 benefit decreases as Z2-3 increases
   // At z23=0: weight=1.0, at z23=200: weight=0.25, at z23=267+: weight=0.25
   const z1Weight = clamp(1 - z23 / 267, 0.25, 1.0);
   const z1Capped = clamp(z1, 0, 150);
-  // sqrt(150) ≈ 12.2, so -0.012 * 12.2 * 1.0 ≈ -0.15 → ~-1.5y max (full weight)
-  const lnZ1 = -0.012 * Math.sqrt(z1Capped) * z1Weight;
+  // sqrt(150) ≈ 12.2, so -0.008 * 12.2 * 1.0 ≈ -0.10 → ~-1.0y max (full weight)
+  const lnZ1 = -0.008 * Math.sqrt(z1Capped) * z1Weight;
 
   const lnCombined = lnZ23 + lnZ1;
 
@@ -213,8 +218,8 @@ export function hrHrz4to5(minPerWeek?: number): HazardCurveResult {
   const m = clamp(minPerWeek, 0, 40);
 
   // Saturating benefit: ~10 min/wk already captures most of the effect
-  // ln(HR) ranges ~0 .. -0.35 (≈ -0 to -3.5 "years" via 10× rule)
-  const ln = -0.35 * (1 - Math.exp(-m / 10));
+  // ln(HR) ranges ~0 .. -0.25 (≈ -0 to -2.5 "years" via 10× rule)
+  const ln = -0.25 * (1 - Math.exp(-m / 10));
 
   return {
     hr: Math.exp(ln),
@@ -237,8 +242,15 @@ export function hrStrength(minPerWeek?: number): HazardCurveResult {
 
   const m = clamp(minPerWeek, 0, 120);
 
-  // Linear benefit up to 60 min, then flat
-  const ln = m <= 60 ? -0.006 * m : -0.36;
+  // Penalize low strength, neutral around ~30-45 min/wk, modest benefit above 60
+  let ln = 0;
+  if (m < 30) {
+    ln = 0.0054 * (30 - m);
+  } else if (m <= 60) {
+    ln = -0.0025 * (m - 30);
+  } else {
+    ln = -0.075;
+  }
 
   return {
     hr: Math.exp(ln),
@@ -292,10 +304,11 @@ export function hrRhr(rhr?: number, sex?: Sex): HazardCurveResult {
   const neutral = getNeutralRhr(sex);
 
   // Clamp delta to avoid extreme impacts from outlier RHR values
-  // -20 bpm below neutral → ~-0.6 ln → -6 years (athletic)
-  // +30 bpm above neutral → ~+0.9 ln → +9 years (elevated)
+  // -20 bpm below neutral → ~-0.2 ln → -2 years (athletic)
+  // +30 bpm above neutral → ~+0.3 ln → +3 years (elevated)
   const delta = clamp(rhr - neutral, -20, 30);
-  const ln = +0.03 * delta;
+  // Scale so +3 bpm over neutral ≈ +0.3y (WHOOP-aligned)
+  const ln = +0.01 * delta;
 
   return {
     hr: Math.exp(ln),

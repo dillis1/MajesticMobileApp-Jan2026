@@ -83,12 +83,14 @@ interface MajesticAgeDetailsScreenV1_2Props {
   paceResult: PaceOfAgingResult | null;
   visible: boolean;
   onClose: () => void;
+  onForceRefresh?: () => void | Promise<void>;
 }
 
 export function MajesticAgeDetailsScreenV1_2({
   paceResult,
   visible,
   onClose,
+  onForceRefresh,
 }: MajesticAgeDetailsScreenV1_2Props) {
   // Hooks MUST be called before any early returns (React Rules of Hooks)
   const [interpretation, setInterpretation] = useState<SignalInterpretation | null>(null);
@@ -248,6 +250,15 @@ export function MajesticAgeDetailsScreenV1_2({
                   </Text>
                 </View>
               )}
+
+              {__DEV__ && onForceRefresh && (
+                <TouchableOpacity
+                  onPress={() => onForceRefresh()}
+                  style={styles.devForceRefreshButton}
+                >
+                  <Text style={styles.devForceRefreshText}>Force Refresh (Dev)</Text>
+                </TouchableOpacity>
+              )}
             </>
           )}
         </ScrollView>
@@ -373,6 +384,21 @@ const styles = StyleSheet.create({
     color: HealthspanColors.textTertiary,
     marginTop: 8,
     fontStyle: 'italic',
+  },
+  devForceRefreshButton: {
+    marginTop: 16,
+    alignSelf: 'center',
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.25)',
+  },
+  devForceRefreshText: {
+    fontSize: 12,
+    color: 'rgba(255,255,255,0.7)',
+    fontWeight: '600',
+    letterSpacing: 0.2,
   },
 
   // Empty state

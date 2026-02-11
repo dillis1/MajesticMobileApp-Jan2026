@@ -59,7 +59,7 @@ export function PaceSummaryCard({ result }: PaceSummaryCardProps) {
 
   return (
     <View style={styles.card}>
-      <Text style={styles.title}>Pace of Aging</Text>
+      <Text style={styles.title}>30 Day Aging Trend</Text>
 
       <View style={styles.row}>
         <Text style={[styles.value, { color: '#FFFFFF' }]}>
