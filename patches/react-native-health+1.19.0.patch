@@ -1,19 +1,20 @@
 diff --git a/node_modules/react-native-health/RCTAppleHealthKit/RCTAppleHealthKit+Methods_Activity.h b/node_modules/react-native-health/RCTAppleHealthKit/RCTAppleHealthKit+Methods_Activity.h
-index ca57852..049d59d 100644
+index ca57852..01f1f57 100644
 --- a/node_modules/react-native-health/RCTAppleHealthKit/RCTAppleHealthKit+Methods_Activity.h
 +++ b/node_modules/react-native-health/RCTAppleHealthKit/RCTAppleHealthKit+Methods_Activity.h
-@@ -14,5 +14,6 @@
+@@ -14,5 +14,7 @@
  - (void)activity_getBasalEnergyBurned:(NSDictionary *)input callback:(RCTResponseSenderBlock)callback;
  - (void)activity_getAppleExerciseTime:(NSDictionary *)input callback:(RCTResponseSenderBlock)callback;
  - (void)activity_getAppleStandTime:(NSDictionary *)input callback:(RCTResponseSenderBlock)callback;
 +- (void)activity_getPhysicalEffortSamples:(NSDictionary *)input callback:(RCTResponseSenderBlock)callback;
++- (void)activity_getDailyStepStatistics:(NSDictionary *)input callback:(RCTResponseSenderBlock)callback;
  
  @end
 diff --git a/node_modules/react-native-health/RCTAppleHealthKit/RCTAppleHealthKit+Methods_Activity.m b/node_modules/react-native-health/RCTAppleHealthKit/RCTAppleHealthKit+Methods_Activity.m
-index 6ad2208..b1500de 100644
+index 6ad2208..d915990 100644
 --- a/node_modules/react-native-health/RCTAppleHealthKit/RCTAppleHealthKit+Methods_Activity.m
 +++ b/node_modules/react-native-health/RCTAppleHealthKit/RCTAppleHealthKit+Methods_Activity.m
-@@ -149,7 +149,97 @@ - (void)activity_getAppleStandTime:(NSDictionary *)input callback:(RCTResponseSe
+@@ -149,7 +149,156 @@ - (void)activity_getAppleStandTime:(NSDictionary *)input callback:(RCTResponseSe
                                                callback(@[RCTMakeError(@"error getting stand time:", error, nil)]);
                                                return;
                                            }
@@ -109,6 +110,65 @@ index 6ad2208..b1500de 100644
 +    } else {
 +        callback(@[RCTMakeError(@"Physical Effort requires iOS 17.0 or later", nil, nil)]);
 +    }
++}
++
++- (void)activity_getDailyStepStatistics:(NSDictionary *)input callback:(RCTResponseSenderBlock)callback
++{
++    HKQuantityType *stepType = [HKQuantityType quantityTypeForIdentifier:HKQuantityTypeIdentifierStepCount];
++    if (stepType == nil) {
++        callback(@[RCTMakeError(@"StepCount type not available", nil, nil)]);
++        return;
++    }
++    
++    NSDate *startDate = [RCTAppleHealthKit dateFromOptions:input key:@"startDate" withDefault:nil];
++    NSDate *endDate = [RCTAppleHealthKit dateFromOptions:input key:@"endDate" withDefault:[NSDate date]];
++    if (startDate == nil) {
++        callback(@[RCTMakeError(@"startDate is required in options", nil, nil)]);
++        return;
++    }
++    
++    NSPredicate *predicate = [HKQuery predicateForSamplesWithStartDate:startDate endDate:endDate options:HKQueryOptionStrictStartDate];
++    
++    NSDateComponents *interval = [[NSDateComponents alloc] init];
++    interval.day = 1;
++    
++    NSCalendar *calendar = [NSCalendar currentCalendar];
++    NSDate *anchorDate = [calendar startOfDayForDate:startDate];
++    
++    HKStatisticsCollectionQuery *query = [[HKStatisticsCollectionQuery alloc] initWithQuantityType:stepType
++                                                                            quantitySamplePredicate:predicate
++                                                                                            options:HKStatisticsOptionCumulativeSum
++                                                                                         anchorDate:anchorDate
++                                                                                 intervalComponents:interval];
++    
++    query.initialResultsHandler = ^(HKStatisticsCollectionQuery *query, HKStatisticsCollection *results, NSError *error) {
++        if (error) {
++            callback(@[RCTMakeError(@"error getting daily step statistics", error, nil)]);
++            return;
++        }
++        
++        NSMutableArray *data = [NSMutableArray array];
++        HKUnit *countUnit = [HKUnit countUnit];
++        
++        [results enumerateStatisticsFromDate:startDate
++                                      toDate:endDate
++                                   withBlock:^(HKStatistics *stat, BOOL *stop) {
++            HKQuantity *sum = [stat sumQuantity];
++            double value = sum ? [sum doubleValueForUnit:countUnit] : 0;
++            NSString *bucketStart = [RCTAppleHealthKit buildISO8601StringFromDate:stat.startDate];
++            NSString *bucketEnd = [RCTAppleHealthKit buildISO8601StringFromDate:stat.endDate];
++            NSDictionary *elem = @{
++                @"value": @(value),
++                @"startDate": bucketStart,
++                @"endDate": bucketEnd,
++            };
++            [data addObject:elem];
++        }];
++        
++        callback(@[[NSNull null], data]);
++    };
++    
++    [self.healthStore executeQuery:query];
  }
  
  @end
@@ -204,10 +264,10 @@ index 287399f..3794d0e 100644
          return [HKObjectType quantityTypeForIdentifier:HKQuantityTypeIdentifierBloodPressureSystolic];
      } else if ([@"BloodPressureDiastolic" isEqualToString: key]) {
 diff --git a/node_modules/react-native-health/RCTAppleHealthKit/RCTAppleHealthKit.m b/node_modules/react-native-health/RCTAppleHealthKit/RCTAppleHealthKit.m
-index e8ddce1..c9f65fb 100644
+index e8ddce1..ce3b18c 100644
 --- a/node_modules/react-native-health/RCTAppleHealthKit/RCTAppleHealthKit.m
 +++ b/node_modules/react-native-health/RCTAppleHealthKit/RCTAppleHealthKit.m
-@@ -417,6 +417,12 @@ + (BOOL)requiresMainQueueSetup
+@@ -417,6 +417,18 @@ + (BOOL)requiresMainQueueSetup
      [self activity_getAppleStandTime:input callback:callback];
  }
  
@@ -217,10 +277,16 @@ index e8ddce1..c9f65fb 100644
 +    [self activity_getPhysicalEffortSamples:input callback:callback];
 +}
 +
++RCT_EXPORT_METHOD(getDailyStepStatistics:(NSDictionary *)input callback:(RCTResponseSenderBlock)callback)
++{
++    [self _initializeHealthStore];
++    [self activity_getDailyStepStatistics:input callback:callback];
++}
++
  RCT_EXPORT_METHOD(getVo2MaxSamples:(NSDictionary *)input callback:(RCTResponseSenderBlock)callback)
  {
      [self _initializeHealthStore];
-@@ -429,6 +435,12 @@ + (BOOL)requiresMainQueueSetup
+@@ -429,6 +441,12 @@ + (BOOL)requiresMainQueueSetup
      [self vitals_getBodyTemperatureSamples:input callback:callback];
  }
  

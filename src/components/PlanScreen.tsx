@@ -86,7 +86,7 @@ const CATEGORY_LABELS: { key: keyof CompletedMinutes; label: string }[] = [
   { key: 'strength', label: 'Strength' },
 ];
 
-const formatSteps = (n: number): string => n.toLocaleString('en-US');
+const formatSteps = (n: number): string => Math.round(n).toLocaleString('en-US');
 
 interface PlanScreenProps {
   visible: boolean;

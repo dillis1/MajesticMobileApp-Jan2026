@@ -400,13 +400,16 @@ async function getPlanStepsByDateWithBackfillCheck(
   startDate: Date,
   endDate: Date
 ): Promise<Map<string, number>> {
-  const samples = await HealthKitService.getStepSamples(startDate, endDate) ?? [];
+  const samples = await HealthKitService.getDailyStepStatistics(startDate, endDate) ?? [];
   const byDate = new Map<string, number>();
   for (const sample of samples) {
     const dateStr = sample.start || sample.startDate;
     if (!dateStr) continue;
     const dateKey = getLocalDateString(new Date(dateStr));
-    const steps = sample.quantity ?? sample.value ?? 0;
+    const steps =
+      typeof sample.value === 'number'
+        ? sample.value
+        : Number(sample.value ?? sample.quantity ?? 0) || 0;
     byDate.set(dateKey, (byDate.get(dateKey) || 0) + steps);
   }
   const cache = await loadPlanStepsCache();

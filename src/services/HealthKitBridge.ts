@@ -99,6 +99,8 @@ export interface HealthKitBridge {
   getRestingHeartRateSamples?: (options: HealthKitDateRange, callback: HealthKitSamplesCallback) => void;
   // Generic samples method for step data
   getSamples?: (options: { type: string; startDate: string; endDate: string; limit?: number }, callback: HealthKitSamplesCallback) => void;
+  // Daily step statistics (1-day buckets, cumulative sum)
+  getDailyStepStatistics?: (options: HealthKitDateRange, callback: HealthKitSamplesCallback) => void;
   // Physical Effort (iOS 17+ only)
   getPhysicalEffortSamples?: (options: HealthKitDateRange, callback: HealthKitSamplesCallback) => void;
   // User characteristics (profile data)
@@ -1804,6 +1806,53 @@ class HealthKitService {
     const promise = this._fetchStepSamplesInternal(startDate, endDate);
     this.pendingRequests.set(key, promise);
     
+    try {
+      const result = await promise;
+      const isHistorical = (endDate.getTime() - startDate.getTime()) > 86400000;
+      this.setCache(key, result, isHistorical ? this.HISTORICAL_CACHE_TTL : this.DEFAULT_CACHE_TTL);
+      return result;
+    } finally {
+      this.pendingRequests.delete(key);
+    }
+  }
+
+  /**
+   * Get daily step statistics (pre-aggregated by HealthKit)
+   */
+  async getDailyStepStatistics(startDate: Date, endDate: Date): Promise<HealthKitSample[]> {
+    const key = this.getCacheKey('dailySteps', startDate, endDate);
+    const cached = this.getCached<HealthKitSample[]>(key);
+    if (cached) return cached;
+
+    const pending = this.pendingRequests.get(key);
+    if (pending) {
+      console.log(`[HealthKit] Dedup HIT: ${key}`);
+      return pending;
+    }
+
+    const promise = new Promise<HealthKitSample[]>((resolve) => {
+      if (!this.healthKit?.getDailyStepStatistics) {
+        console.log('[HealthKit] getDailyStepStatistics not available');
+        resolve([]);
+        return;
+      }
+
+      const options = {
+        startDate: startDate.toISOString(),
+        endDate: endDate.toISOString(),
+      };
+
+      this.healthKit.getDailyStepStatistics(options, (error: string, results: HealthKitSample[]) => {
+        if (error || !results) {
+          console.log('[HealthKit] Daily step statistics fetch error:', error);
+          resolve([]);
+          return;
+        }
+        resolve(results);
+      });
+    });
+
+    this.pendingRequests.set(key, promise);
     try {
       const result = await promise;
       const isHistorical = (endDate.getTime() - startDate.getTime()) > 86400000;

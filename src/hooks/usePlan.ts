@@ -3,7 +3,7 @@
  * Fetches plan state, zone data, derives daily targets, progress.
  */
 
-import { useState, useCallback, useEffect } from 'react';
+import { useState, useCallback, useEffect, useRef } from 'react';
 import { planService } from '../services/PlanService';
 import {
   aggregatePlanZoneData,
@@ -221,6 +221,13 @@ export function usePlan(
   const [zoneData, setZoneData] = useState<PlanDerivedData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const currentZoneDataRef = useRef<{
+    todayCompleted: CompletedMinutes;
+    thisWeekCompleted: CompletedMinutes;
+    lastWeekCompleted: CompletedMinutes;
+    fourWeekAverage: CompletedMinutes | null;
+  } | null>(null);
+  const zoneVersionRef = useRef(0);
 
   const refetch = useCallback(async () => {
     console.log('[usePlan] refetch started');
@@ -247,10 +254,23 @@ export function usePlan(
     if (cached) {
       console.log('[usePlan] Using cached zone+steps (cache-first)');
       setZoneData(buildDerivedData(plan, cached.zoneData, cached.stepsData, readinessScore));
+      currentZoneDataRef.current = cached.zoneData;
+      zoneVersionRef.current += 1;
       setLoading(false);
+      const stepRefreshVersion = zoneVersionRef.current;
+      aggregatePlanStepsData()
+        .then((freshSteps) => {
+          if (zoneVersionRef.current !== stepRefreshVersion) return;
+          const latestZones = currentZoneDataRef.current;
+          if (!latestZones) return;
+          setZoneData(buildDerivedData(plan, latestZones, freshSteps, readinessScore));
+        })
+        .catch(() => {});
       Promise.all([aggregatePlanZoneData(age), aggregatePlanStepsData()])
         .then(([zones, steps]) => {
           setZoneData(buildDerivedData(plan, zones, steps, readinessScore));
+          currentZoneDataRef.current = zones;
+          zoneVersionRef.current += 1;
           savePlanCache(zones, steps).catch(() => {});
         })
         .catch((e) => setError(e instanceof Error ? e.message : 'Failed to load plan'));
@@ -265,6 +285,8 @@ export function usePlan(
         aggregatePlanStepsData(),
       ]);
       setZoneData(buildDerivedData(plan, zones, steps, readinessScore));
+      currentZoneDataRef.current = zones;
+      zoneVersionRef.current += 1;
       await savePlanCache(zones, steps);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed to load plan');
