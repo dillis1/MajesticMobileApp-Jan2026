@@ -210,12 +210,6 @@ const PlanScreen: React.FC<PlanScreenProps> = ({
                         <Text style={styles.planCardTitle}>{title}</Text>
                         <Text style={styles.planCardSubtitle}>{subtitle}</Text>
                       </View>
-                      <SFIcon
-                        name={CHEVRON_RIGHT}
-                        size={18}
-                        color={isSelected ? 'rgba(120, 180, 255, 0.95)' : 'rgba(255,255,255,0.45)'}
-                        weight="medium"
-                      />
                     </View>
                   </LinearGradient>
                 </TouchableOpacity>
