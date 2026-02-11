@@ -1,8 +1,8 @@
 /**
  * Healthspan v1.2 React Hook
  *
- * Cache-first, once per day (Progressive Loading Plan Phase 2).
- * Load cache for today first, render immediately; aggregate async, save cache.
+ * Cache-first, recalc at most weekly unless LBM changes.
+ * Load cache immediately; recompute only if stale.
  */
 
 import { useState, useEffect, useCallback } from 'react';
@@ -12,7 +12,8 @@ import { computePaceOfAging } from '../services/healthspanV1_2/HealthspanService
 import { aggregateHealthspanInputs, AggregatorResult } from '../services/healthspanV1_2/HealthspanAggregator';
 import { useUserProfile } from './useUserProfile';
 
-const MAJESTIC_AGE_CACHE_PREFIX = 'majestic_age_';
+const MAJESTIC_AGE_CACHE_KEY = 'majestic_age_cache_v1';
+const MAJESTIC_AGE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
 
 // ============================================================================
 // TYPES
@@ -47,31 +48,49 @@ export function useHealthspanV1_2(): UseHealthspanV1_2Return {
   const { profile } = useUserProfile();
 
   const fetchData = useCallback(async () => {
-    const todayStr = `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, '0')}-${String(new Date().getDate()).padStart(2, '0')}`;
-    const cacheKey = MAJESTIC_AGE_CACHE_PREFIX + todayStr;
-
     try {
-      setLoading(true);
       setError(null);
 
+      let hasFreshCache = false;
+      // Placeholder: detect lean body mass change when a lightweight signal is available.
+      // For now, assume no change unless we have a dedicated LBM watcher.
+      const hasLbmChanged = false;
+      let cachedAt: Date | null = null;
+
       // Cache-first: try cache immediately (no profile needed)
-      const cachedRaw = await AsyncStorage.getItem(cacheKey);
+      const cachedRaw = await AsyncStorage.getItem(MAJESTIC_AGE_CACHE_KEY);
       if (cachedRaw) {
         try {
-          const cached = JSON.parse(cachedRaw) as { result: PaceOfAgingResult; qualityFlags: AggregatorResult['qualityFlags'] };
-          if (cached.result && cached.qualityFlags) {
+          const cached = JSON.parse(cachedRaw) as {
+            result: PaceOfAgingResult;
+            qualityFlags: AggregatorResult['qualityFlags'];
+            computedAt: string;
+            lbmPct_180d?: number | null;
+          };
+          if (cached.result && cached.qualityFlags && cached.computedAt) {
+            cachedAt = new Date(cached.computedAt);
+            const ageMs = Date.now() - cachedAt.getTime();
+            hasFreshCache = ageMs < MAJESTIC_AGE_MAX_AGE_MS;
             console.log('[MajesticAge] CACHE HIT: using cached result');
             setPaceResult(cached.result);
             setQualityFlags(cached.qualityFlags);
-            setLastUpdated(new Date());
-            setLoading(false);
-            return;
+            setLastUpdated(cachedAt);
+            const shouldRecalculate = !hasFreshCache || hasLbmChanged;
+            if (!shouldRecalculate) {
+              setLoading(false);
+              return;
+            }
           }
         } catch {
           console.log('[MajesticAge] CACHE MISS: invalid or parse error');
         }
       } else {
-        console.log('[MajesticAge] CACHE MISS: no cached entry for', cacheKey);
+        console.log('[MajesticAge] CACHE MISS: no cached entry');
+      }
+
+      // No fresh cache; show loading only if nothing to display yet
+      if (!cachedAt) {
+        setLoading(true);
       }
 
       // Need profile for aggregation
@@ -106,8 +125,14 @@ export function useHealthspanV1_2(): UseHealthspanV1_2Return {
 
       setPaceResult(result);
       setQualityFlags(aggregatorResult.qualityFlags);
-      setLastUpdated(new Date());
-      await AsyncStorage.setItem(cacheKey, JSON.stringify({ result, qualityFlags: aggregatorResult.qualityFlags }));
+      const computedAt = new Date();
+      setLastUpdated(computedAt);
+      // LBM placeholder: use lbmPct_180d if available; trigger logic can be added later.
+      const lbmPct_180d = aggregatorResult.inputs.lbmPct_180d ?? null;
+      await AsyncStorage.setItem(
+        MAJESTIC_AGE_CACHE_KEY,
+        JSON.stringify({ result, qualityFlags: aggregatorResult.qualityFlags, computedAt: computedAt.toISOString(), lbmPct_180d })
+      );
     } catch (err) {
       console.error('[useHealthspanV1_2] Error:', err);
       setError(err instanceof Error ? err.message : 'Failed to calculate Majestic Age');

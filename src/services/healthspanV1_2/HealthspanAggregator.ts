@@ -123,6 +123,10 @@ const HR_METADATA_WINDOW_DAYS = 180;
 const STEPS_CACHE_KEY = 'steps_cache_180d_v1';
 const STEPS_CACHE_DAYS = 180;
 
+// Plan-specific steps cache: 30 days only (today + 4 weeks)
+const STEPS_CACHE_KEY_PLAN = 'steps_cache_plan_30d_v1';
+const STEPS_CACHE_DAYS_PLAN = 30;
+
 // Strength training workout types
 const STRENGTH_WORKOUT_TYPES = [
   'HKWorkoutActivityTypeFunctionalStrengthTraining',
@@ -344,6 +348,24 @@ async function saveStepsCache(cache: StepsCache): Promise<void> {
   }
 }
 
+async function loadPlanStepsCache(): Promise<StepsCache> {
+  try {
+    const raw = await AsyncStorage.getItem(STEPS_CACHE_KEY_PLAN);
+    if (raw) return JSON.parse(raw);
+  } catch {
+    // ignore
+  }
+  return {};
+}
+
+async function savePlanStepsCache(cache: StepsCache): Promise<void> {
+  try {
+    await AsyncStorage.setItem(STEPS_CACHE_KEY_PLAN, JSON.stringify(cache));
+  } catch {
+    // ignore
+  }
+}
+
 /**
  * Get daily steps for range with backfill detection (Progressive Loading Plan Phase 4).
  * Fetches from HealthKit, compares to cache, updates cache if mismatch, returns daily totals.
@@ -371,6 +393,32 @@ async function getStepsByDateWithBackfillCheck(
     }
   });
   if (changed) await saveStepsCache(cache);
+  return byDate;
+}
+
+async function getPlanStepsByDateWithBackfillCheck(
+  startDate: Date,
+  endDate: Date
+): Promise<Map<string, number>> {
+  const samples = await HealthKitService.getStepSamples(startDate, endDate) ?? [];
+  const byDate = new Map<string, number>();
+  for (const sample of samples) {
+    const dateStr = sample.start || sample.startDate;
+    if (!dateStr) continue;
+    const dateKey = getLocalDateString(new Date(dateStr));
+    const steps = sample.quantity ?? sample.value ?? 0;
+    byDate.set(dateKey, (byDate.get(dateKey) || 0) + steps);
+  }
+  const cache = await loadPlanStepsCache();
+  let changed = false;
+  byDate.forEach((steps, dateKey) => {
+    const cached = cache[dateKey];
+    if (cached === undefined || cached !== steps) {
+      cache[dateKey] = steps;
+      changed = true;
+    }
+  });
+  if (changed) await savePlanStepsCache(cache);
   return byDate;
 }
 
@@ -1080,9 +1128,9 @@ export async function aggregatePlanStepsData(): Promise<PlanStepsData> {
   const todayStr = getLocalDateString(now);
   const thisWeekEnd = new Date(thisWeekStart.getTime() + 7 * MS_PER_DAY);
 
-  // Use 180-day cache with backfill check (plan needs 4 weeks, cache covers 180d)
-  const day180Ago = new Date(now.getTime() - STEPS_CACHE_DAYS * MS_PER_DAY);
-  const byDate = await getStepsByDateWithBackfillCheck(day180Ago, now);
+  // Use plan-specific 30-day cache with backfill check
+  const day30Ago = new Date(now.getTime() - STEPS_CACHE_DAYS_PLAN * MS_PER_DAY);
+  const byDate = await getPlanStepsByDateWithBackfillCheck(day30Ago, now);
 
   if (byDate.size === 0) {
     return {

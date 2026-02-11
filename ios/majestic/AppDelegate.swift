@@ -46,8 +46,8 @@ class ReactNativeDelegate: RCTDefaultReactNativeFactoryDelegate {
     let bundleURLProvider = RCTBundleURLProvider.sharedSettings()
     
     // Set the current IP address (can be configured via Dev Menu after app loads)
-    // Current IP detected: 172.20.10.12 (hotspot)
-    bundleURLProvider.jsLocation = "172.20.10.12"
+    // Current IP detected: 192.168.1.2
+    bundleURLProvider.jsLocation = "192.168.1.2"
     
     // Get bundle URL from provider (handles all URL construction properly)
     if let metroURL = bundleURLProvider.jsBundleURL(forBundleRoot: "index") {
