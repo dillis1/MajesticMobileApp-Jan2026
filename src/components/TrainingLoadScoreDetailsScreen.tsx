@@ -10,6 +10,7 @@ import {
   LayoutAnimation,
   Platform,
   UIManager,
+  SafeAreaView,
 } from 'react-native';
 import { HEALTH_COLORS } from '../constants/healthConstants';
 import { TrainingLoadMetrics } from '../types/trainingLoad';
@@ -40,6 +41,7 @@ const TrainingLoadScoreDetailsScreen: React.FC<TrainingLoadScoreDetailsScreenPro
   const { acuteLoad, chronicLoad, loadRatio, loadFocus, lastWorkoutEPOC, lastWorkoutDate, totalWorkouts7d, totalWorkouts28d } = trainingLoadMetrics;
   const [interpretation, setInterpretation] = useState<SignalInterpretation | null>(null);
   const [showBreakdown, setShowBreakdown] = useState(false);
+  const [showTrainingLoadInfo, setShowTrainingLoadInfo] = useState(false);
 
   // Check for empty state (no qualifying workouts)
   const isEmpty = acuteLoad === 0 && chronicLoad === 0;
@@ -86,6 +88,15 @@ const TrainingLoadScoreDetailsScreen: React.FC<TrainingLoadScoreDetailsScreenPro
     if (ratio <= 1.3) return 'Optimal';
     if (ratio <= 1.5) return 'Overreaching';
     return 'Overtraining';
+  };
+
+  const getStrainLabel = (value: number) => {
+    if (value <= 20) return 'Minimal';
+    if (value <= 50) return 'Light';
+    if (value <= 90) return 'Moderate';
+    if (value <= 140) return 'High';
+    if (value <= 200) return 'Very High';
+    return 'Peak';
   };
 
   const formatValue = (value: number, decimals: number = 1) => {
@@ -137,14 +148,16 @@ const TrainingLoadScoreDetailsScreen: React.FC<TrainingLoadScoreDetailsScreenPro
   };
 
   const contributorFills = getContributorFills();
+  const typicalWeekLoad = chronicLoad * 7;
 
   return (
-    <Modal
-      visible={visible}
-      animationType="slide"
-      presentationStyle="pageSheet"
-    >
-      <View style={styles.container}>
+    <>
+      <Modal
+        visible={visible}
+        animationType="slide"
+        presentationStyle="fullScreen"
+      >
+        <View style={styles.container}>
         {/* Header */}
         <View style={styles.header}>
           <Text style={styles.title}>Training Load</Text>
@@ -170,13 +183,24 @@ const TrainingLoadScoreDetailsScreen: React.FC<TrainingLoadScoreDetailsScreenPro
             <>
               {/* Current Score Display */}
               <View style={styles.scoreSection}>
-                <View style={styles.scoreContainer}>
-                  <Text style={styles.scoreValue}>{formatValue(loadRatio, 2)}</Text>
-                  <Text style={styles.scoreUnit}>ratio</Text>
+                <View style={styles.scoreHeaderRow}>
+                  <View style={styles.scoreHeaderText}>
+                    <Text style={styles.scoreStatusPrimary}>{getLoadRatioStatus(loadRatio)}</Text>
+                    <Text style={styles.scoreStatusSecondary}>
+                      This week: {Math.round(loadRatio * 100)}% of your normal training level
+                    </Text>
+                  </View>
+                  <TouchableOpacity
+                    style={styles.scoreInfoButton}
+                    onPress={() => setShowTrainingLoadInfo(true)}
+                    activeOpacity={0.7}
+                    hitSlop={10}
+                    accessibilityRole="button"
+                    accessibilityLabel="Training Load information"
+                  >
+                    <Text style={styles.scoreInfoIcon}>ⓘ</Text>
+                  </TouchableOpacity>
                 </View>
-                <Text style={[styles.scoreStatus, { color: '#0A84FF' }]}>
-                  {getLoadRatioStatus(loadRatio)}
-                </Text>
               </View>
 
               {/* Interpretation Block */}
@@ -192,13 +216,13 @@ const TrainingLoadScoreDetailsScreen: React.FC<TrainingLoadScoreDetailsScreenPro
             <Text style={styles.sectionTitle}>Contributors</Text>
             <ListSection>
               <ListItemWithBar
-                label="Total Load (7 days)"
-                value={`${Math.round(acuteLoad).toLocaleString()} EPOC`}
+                label="7-Day Strain"
+                value={`${Math.round(acuteLoad).toLocaleString()} EPOC · ${getStrainLabel(acuteLoad)}`}
                 barFillPercent={contributorFills.totalLoad}
               />
               <ListItemWithBar
                 label="Balance"
-                value={`${loadRatio.toFixed(2)}x your usual`}
+                value={`${Math.round(loadRatio * 100)}% your usual`}
                 barFillPercent={contributorFills.balance}
               />
               <ListItemWithBar
@@ -214,12 +238,12 @@ const TrainingLoadScoreDetailsScreen: React.FC<TrainingLoadScoreDetailsScreenPro
             <Text style={styles.sectionTitle}>Training Load Metrics</Text>
             <View style={styles.dataGrid}>
               <View style={styles.dataItem}>
-                <Text style={styles.dataLabel}>Acute Load (7d)</Text>
+                <Text style={styles.dataLabel}>This Week</Text>
                 <Text style={styles.dataValue}>{Math.round(acuteLoad)}</Text>
               </View>
               <View style={styles.dataItem}>
-                <Text style={styles.dataLabel}>Chronic Load (28d)</Text>
-                <Text style={styles.dataValue}>{Math.round(chronicLoad)}</Text>
+                <Text style={styles.dataLabel}>Typical Week</Text>
+                <Text style={styles.dataValue}>{Math.round(typicalWeekLoad)}</Text>
               </View>
               <View style={styles.dataItem}>
                 <Text style={styles.dataLabel}>Last Workout EPOC</Text>
@@ -242,7 +266,7 @@ const TrainingLoadScoreDetailsScreen: React.FC<TrainingLoadScoreDetailsScreenPro
 
           {/* Load Focus Distribution */}
           <View style={styles.section}>
-            <Text style={styles.sectionTitle}>Load Focus Distribution</Text>
+            <Text style={styles.sectionTitle}>Intensity Mix</Text>
             <View style={styles.dataGrid}>
               <View style={styles.dataItem}>
                 <Text style={styles.dataLabel}>Low Aerobic</Text>
@@ -253,32 +277,8 @@ const TrainingLoadScoreDetailsScreen: React.FC<TrainingLoadScoreDetailsScreenPro
                 <Text style={styles.dataValue}>{Math.round(loadFocus.highAerobicPct)}%</Text>
               </View>
               <View style={styles.dataItem}>
-                <Text style={styles.dataLabel}>Anaerobic</Text>
+                <Text style={styles.dataLabel}>Anaerobic / Strength</Text>
                 <Text style={styles.dataValue}>{Math.round(loadFocus.anaerobicPct)}%</Text>
-              </View>
-            </View>
-          </View>
-
-          {/* Load Ratio Guidelines - moved above Calculation Breakdown */}
-          <View style={styles.section}>
-            <Text style={styles.sectionTitle}>Load Ratio Guidelines</Text>
-            <View style={styles.qualityContent}>
-              <Text style={styles.qualityText}>
-                Training load balance recommendations:
-              </Text>
-              <View style={styles.methodologyList}>
-                <Text style={styles.methodologyItem}>
-                  • <Text style={styles.methodologyBold}>&lt; 0.7:</Text> Under-training risk - consider increasing intensity
-                </Text>
-                <Text style={styles.methodologyItem}>
-                  • <Text style={styles.methodologyBold}>0.8 - 1.3:</Text> Optimal training zone - maintain current approach
-                </Text>
-                <Text style={styles.methodologyItem}>
-                  • <Text style={styles.methodologyBold}>1.4 - 1.5:</Text> Overreaching - monitor recovery closely
-                </Text>
-                <Text style={styles.methodologyItem}>
-                  • <Text style={styles.methodologyBold}>&gt; 1.5:</Text> Overtraining risk - reduce intensity and focus on recovery
-                </Text>
               </View>
             </View>
           </View>
@@ -388,22 +388,116 @@ const TrainingLoadScoreDetailsScreen: React.FC<TrainingLoadScoreDetailsScreenPro
             </>
           )}
         </ScrollView>
+          
       </View>
-    </Modal>
+      </Modal>
+
+      <Modal
+        visible={showTrainingLoadInfo}
+        animationType="slide"
+        presentationStyle="fullScreen"
+        onRequestClose={() => setShowTrainingLoadInfo(false)}
+      >
+        <SafeAreaView style={styles.infoScreen}>
+          <View style={styles.infoTopBar}>
+            <TouchableOpacity
+              onPress={() => setShowTrainingLoadInfo(false)}
+              activeOpacity={0.7}
+              style={styles.infoCloseButton}
+              accessibilityRole="button"
+              accessibilityLabel="Close"
+            >
+              <Text style={styles.infoCloseIcon}>×</Text>
+            </TouchableOpacity>
+            <Text style={styles.infoKicker}>TRAINING LOAD</Text>
+            <View style={styles.infoTopSpacer} />
+          </View>
+          <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.infoContent}>
+            <Text style={styles.infoTitleLarge}>How Training Load Works</Text>
+
+            <View style={styles.infoSection}>
+              <Text style={styles.infoSectionTitle}>Training Load</Text>
+              <Text style={styles.infoBody}>Reflects how much stress your training places on your body.</Text>
+              <Text style={styles.infoBody}>Based on workout intensity and duration.</Text>
+            </View>
+
+            <View style={styles.infoSection}>
+              <Text style={styles.infoSectionTitle}>What It Does</Text>
+              <Text style={styles.infoBody}>
+                Training Load helps you understand whether you’re training below, at, or above your usual level.
+              </Text>
+              <Text style={styles.infoBody}>
+                It gives context to your recent workouts so you can stay consistent without overdoing it.
+              </Text>
+            </View>
+
+            <View style={styles.infoSection}>
+              <Text style={styles.infoSectionTitle}>How It’s Calculated</Text>
+              <Text style={styles.infoBody}>Each workout adds strain based on:</Text>
+              <Text style={styles.infoBody}>• How hard you worked (heart rate intensity)</Text>
+              <Text style={styles.infoBody}>• How long you worked</Text>
+              <Text style={styles.infoBody}>Harder and longer sessions increase your load.</Text>
+              <Text style={styles.infoBody}>
+                Your total from the past 7 days is compared to your typical week, based on the last four weeks.
+              </Text>
+            </View>
+
+            <View style={styles.infoSection}>
+              <Text style={styles.infoSectionTitle}>Typical Week</Text>
+              <Text style={styles.infoBody}>
+                Your Typical Week is your average weekly training load over the past four weeks.
+              </Text>
+              <Text style={styles.infoBody}>
+                It serves as a comparison point for your current training.
+              </Text>
+            </View>
+
+            <View style={styles.infoSection}>
+              <Text style={styles.infoSectionTitle}>What the Status Means</Text>
+              <Text style={styles.infoBody}>Below Your Usual</Text>
+              <Text style={styles.infoBody}>Your recent training is lighter than your typical level.</Text>
+              <Text style={styles.infoBody}>Balanced</Text>
+              <Text style={styles.infoBody}>Your current load is close to your usual weekly level.</Text>
+              <Text style={styles.infoBody}>Above Your Usual</Text>
+              <Text style={styles.infoBody}>You’re training above your typical level. Recovery becomes more important.</Text>
+            </View>
+
+            <View style={styles.infoSection}>
+              <Text style={styles.infoSectionTitle}>Load Ratio Guidelines</Text>
+              <View style={styles.infoGuidelines}>
+                <Text style={styles.infoGuidelineText}>
+                  • <Text style={styles.infoGuidelineBold}>&lt; 0.7:</Text> Training is lighter than usual
+                </Text>
+                <Text style={styles.infoGuidelineText}>
+                  • <Text style={styles.infoGuidelineBold}>0.8 – 1.3:</Text> Balanced range
+                </Text>
+                <Text style={styles.infoGuidelineText}>
+                  • <Text style={styles.infoGuidelineBold}>1.4 – 1.5:</Text> Elevated load, monitor recovery
+                </Text>
+                <Text style={styles.infoGuidelineText}>
+                  • <Text style={styles.infoGuidelineBold}>&gt; 1.5:</Text> High load, prioritize recovery
+                </Text>
+              </View>
+            </View>
+          </ScrollView>
+        </SafeAreaView>
+      </Modal>
+    </>
   );
 };
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: HEALTH_COLORS.background,
+    backgroundColor: '#0D0D0F',
   },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 20,
-    paddingVertical: 16,
+    paddingTop: 60,
+    paddingBottom: 16,
     borderBottomWidth: 1,
     borderBottomColor: HEALTH_COLORS.cardBorder,
   },
@@ -420,26 +514,37 @@ const styles = StyleSheet.create({
     paddingVertical: 32,
     paddingHorizontal: 20,
   },
-  scoreContainer: {
+  scoreHeaderRow: {
+    width: '100%',
     flexDirection: 'row',
-    alignItems: 'baseline',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
+  scoreHeaderText: {
+    flex: 1,
+  },
+  scoreStatusPrimary: {
+    fontSize: 28,
+    fontWeight: '700',
+    color: HEALTH_COLORS.text.primary,
     marginBottom: 8,
   },
-  scoreValue: {
-    fontSize: 48,
-    fontWeight: '600', // Semibold per Majestic Design System
-    color: HEALTH_COLORS.text.primary,
-  },
-  scoreUnit: {
-    fontSize: 24,
-    fontWeight: '600',
+  scoreStatusSecondary: {
+    fontSize: 15,
     color: HEALTH_COLORS.text.secondary,
-    marginLeft: 4,
+    textAlign: 'left',
   },
-  scoreStatus: {
+  scoreInfoButton: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  scoreInfoIcon: {
     fontSize: 16,
-    fontWeight: '600',
-    marginBottom: 16,
+    color: HEALTH_COLORS.text.secondary,
   },
   section: {
     paddingHorizontal: 20,
@@ -658,6 +763,80 @@ const styles = StyleSheet.create({
   },
   breakdownChevronExpanded: {
     transform: [{ rotate: '45deg' }],
+  },
+  infoScreen: {
+    flex: 1,
+    backgroundColor: HEALTH_COLORS.background,
+  },
+  infoTopBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 20,
+    paddingTop: 6,
+    paddingBottom: 8,
+  },
+  infoCloseButton: {
+    width: 36,
+    height: 36,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  infoCloseIcon: {
+    fontSize: 26,
+    color: HEALTH_COLORS.text.primary,
+  },
+  infoKicker: {
+    fontSize: 12,
+    fontWeight: '600',
+    letterSpacing: 1.5,
+    color: 'rgba(255,255,255,0.6)',
+  },
+  infoTopSpacer: {
+    width: 36,
+    height: 36,
+  },
+  infoContent: {
+    paddingHorizontal: 22,
+    paddingBottom: 40,
+  },
+  infoTitleLarge: {
+    fontSize: 30,
+    fontWeight: '700',
+    letterSpacing: -0.5,
+    color: HEALTH_COLORS.text.primary,
+    marginBottom: 24,
+  },
+  infoSection: {
+    marginBottom: 30,
+  },
+  infoSectionTitle: {
+    fontSize: 20,
+    fontWeight: '700',
+    letterSpacing: -0.2,
+    color: HEALTH_COLORS.text.primary,
+    marginBottom: 12,
+  },
+  infoBody: {
+    fontSize: 16,
+    fontWeight: '400',
+    color: 'rgba(255,255,255,0.78)',
+    lineHeight: 23,
+    marginBottom: 16,
+  },
+  infoGuidelines: {
+    backgroundColor: '#2C2C2E',
+    padding: 16,
+    borderRadius: 12,
+  },
+  infoGuidelineText: {
+    fontSize: 14,
+    color: HEALTH_COLORS.text.primary,
+    marginBottom: 8,
+    lineHeight: 20,
+  },
+  infoGuidelineBold: {
+    fontWeight: '600',
   },
 });
 

@@ -542,7 +542,7 @@ const StressScoreDetailsScreenV1_3: React.FC<StressScoreDetailsScreenV1_3Props> 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: HEALTH_COLORS.background,
+    backgroundColor: '#0D0D0F',
   },
   header: {
     flexDirection: 'row',

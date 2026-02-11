@@ -1943,7 +1943,7 @@ export async function getTrainingLoadInterpretation(
     relativeToBaseline: relative !== 'typical' ? relative : undefined,
     primaryDriver: driver,
     headline: template.headline,
-    body: `Your 7-day load is ${loadRatio.toFixed(2)}x your 28-day average${relativeText}.`,
+    body: `Your 7-day load is ${Math.round(loadRatio * 100)}% of your typical week (last 4 weeks)${relativeText}.`,
     trend,
     guidance: template.guidance,
   };

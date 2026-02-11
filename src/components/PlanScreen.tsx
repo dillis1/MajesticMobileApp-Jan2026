@@ -378,29 +378,31 @@ const PlanScreen: React.FC<PlanScreenProps> = ({
           </View>
 
           {/* Reminders (inside ScrollView) */}
-          <View style={styles.remindersSection}>
-          <Pressable style={styles.remindersHeaderRow} onPress={() => setRemindersOn((v) => !v)}>
-            <Text style={styles.sectionTitle}>Reminders</Text>
-            <Toggle value={remindersOn} onChange={setRemindersOn} />
-          </Pressable>
-            {remindersOn && (
-              <>
-                <Text style={styles.reminderHelper}>Get reminders for today's plan</Text>
-                <Pressable style={styles.reminderRow} onPress={() => setMorningOn((v) => !v)}>
-                  <Text style={styles.reminderLabel}>Morning (8–10am)</Text>
-                  <Toggle value={morningOn} onChange={setMorningOn} />
-                </Pressable>
-                <Pressable style={styles.reminderRow} onPress={() => setMiddayOn((v) => !v)}>
-                  <Text style={styles.reminderLabel}>Midday (12–2pm)</Text>
-                  <Toggle value={middayOn} onChange={setMiddayOn} />
-                </Pressable>
-              <Pressable style={styles.reminderRow} onPress={() => setEveningOn((v) => !v)}>
-                  <Text style={styles.reminderLabel}>Evening (5–7pm)</Text>
-                  <Toggle value={eveningOn} onChange={setEveningOn} />
-                </Pressable>
-            </>
-            )}
-          </View>
+          {false && (
+            <View style={styles.remindersSection}>
+              <Pressable style={styles.remindersHeaderRow} onPress={() => setRemindersOn((v) => !v)}>
+                <Text style={styles.sectionTitle}>Reminders</Text>
+                <Toggle value={remindersOn} onChange={setRemindersOn} />
+              </Pressable>
+              {remindersOn && (
+                <>
+                  <Text style={styles.reminderHelper}>Get reminders for today's plan</Text>
+                  <Pressable style={styles.reminderRow} onPress={() => setMorningOn((v) => !v)}>
+                    <Text style={styles.reminderLabel}>Morning (8–10am)</Text>
+                    <Toggle value={morningOn} onChange={setMorningOn} />
+                  </Pressable>
+                  <Pressable style={styles.reminderRow} onPress={() => setMiddayOn((v) => !v)}>
+                    <Text style={styles.reminderLabel}>Midday (12–2pm)</Text>
+                    <Toggle value={middayOn} onChange={setMiddayOn} />
+                  </Pressable>
+                  <Pressable style={styles.reminderRow} onPress={() => setEveningOn((v) => !v)}>
+                    <Text style={styles.reminderLabel}>Evening (5–7pm)</Text>
+                    <Toggle value={eveningOn} onChange={setEveningOn} />
+                  </Pressable>
+                </>
+              )}
+            </View>
+          )}
         </ScrollView>
       </View>
 
