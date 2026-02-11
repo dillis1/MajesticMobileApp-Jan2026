@@ -1529,13 +1529,11 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
         />
       )}
 
-      {trainingLoadMetrics && (
-        <TrainingLoadScoreDetailsScreen
-          trainingLoadMetrics={trainingLoadMetrics}
-          visible={showTrainingLoadDetails}
-          onClose={() => setShowTrainingLoadDetails(false)}
-        />
-      )}
+      <TrainingLoadScoreDetailsScreen
+        trainingLoadMetrics={trainingLoadMetrics}
+        visible={showTrainingLoadDetails}
+        onClose={() => setShowTrainingLoadDetails(false)}
+      />
 
       <StabilityScoreDetailsScreen
         stabilityComponents={stabilityComponents}

@@ -26,7 +26,7 @@ if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental
 }
 
 interface TrainingLoadScoreDetailsScreenProps {
-  trainingLoadMetrics: TrainingLoadMetrics;
+  trainingLoadMetrics: TrainingLoadMetrics | null;
   visible: boolean;
   onClose: () => void;
 }
@@ -38,13 +38,30 @@ const TrainingLoadScoreDetailsScreen: React.FC<TrainingLoadScoreDetailsScreenPro
   visible,
   onClose,
 }) => {
-  const { acuteLoad, chronicLoad, loadRatio, loadFocus, lastWorkoutEPOC, lastWorkoutDate, totalWorkouts7d, totalWorkouts28d } = trainingLoadMetrics;
+  const {
+    acuteLoad,
+    chronicLoad,
+    loadRatio,
+    loadFocus,
+    lastWorkoutEPOC,
+    lastWorkoutDate,
+    totalWorkouts7d,
+    totalWorkouts28d,
+  } = trainingLoadMetrics ?? {
+    acuteLoad: 0,
+    chronicLoad: 0,
+    loadRatio: 0,
+    loadFocus: { lowAerobicPct: 0, highAerobicPct: 0, anaerobicPct: 0 },
+    lastWorkoutEPOC: 0,
+    lastWorkoutDate: new Date().toISOString(),
+    totalWorkouts7d: 0,
+    totalWorkouts28d: 0,
+  };
   const [interpretation, setInterpretation] = useState<SignalInterpretation | null>(null);
   const [showBreakdown, setShowBreakdown] = useState(false);
   const [showTrainingLoadInfo, setShowTrainingLoadInfo] = useState(false);
 
-  // Check for empty state (no qualifying workouts)
-  const isEmpty = acuteLoad === 0 && chronicLoad === 0;
+  const isEmpty = !trainingLoadMetrics || (acuteLoad === 0 && chronicLoad === 0);
 
   // Load interpretation when metrics change
   useEffect(() => {
@@ -58,6 +75,7 @@ const TrainingLoadScoreDetailsScreen: React.FC<TrainingLoadScoreDetailsScreenPro
     }
     loadInterpretation();
   }, [loadRatio, acuteLoad, chronicLoad]);
+
 
   // Recreate the calculation steps for display
   const getTrainingLoadCalculationBreakdown = () => {
@@ -396,7 +414,9 @@ const TrainingLoadScoreDetailsScreen: React.FC<TrainingLoadScoreDetailsScreenPro
         visible={showTrainingLoadInfo}
         animationType="slide"
         presentationStyle="fullScreen"
-        onRequestClose={() => setShowTrainingLoadInfo(false)}
+        onRequestClose={() => {
+          setShowTrainingLoadInfo(false);
+        }}
       >
         <SafeAreaView style={styles.infoScreen}>
           <View style={styles.infoTopBar}>
@@ -766,7 +786,7 @@ const styles = StyleSheet.create({
   },
   infoScreen: {
     flex: 1,
-    backgroundColor: HEALTH_COLORS.background,
+    backgroundColor: '#0D0D0F',
   },
   infoTopBar: {
     flexDirection: 'row',
@@ -784,7 +804,7 @@ const styles = StyleSheet.create({
   },
   infoCloseIcon: {
     fontSize: 26,
-    color: HEALTH_COLORS.text.primary,
+    color: '#FFFFFF',
   },
   infoKicker: {
     fontSize: 12,
@@ -804,7 +824,7 @@ const styles = StyleSheet.create({
     fontSize: 30,
     fontWeight: '700',
     letterSpacing: -0.5,
-    color: HEALTH_COLORS.text.primary,
+    color: '#FFFFFF',
     marginBottom: 24,
   },
   infoSection: {
@@ -814,7 +834,7 @@ const styles = StyleSheet.create({
     fontSize: 20,
     fontWeight: '700',
     letterSpacing: -0.2,
-    color: HEALTH_COLORS.text.primary,
+    color: '#FFFFFF',
     marginBottom: 12,
   },
   infoBody: {
@@ -831,7 +851,7 @@ const styles = StyleSheet.create({
   },
   infoGuidelineText: {
     fontSize: 14,
-    color: HEALTH_COLORS.text.primary,
+    color: '#FFFFFF',
     marginBottom: 8,
     lineHeight: 20,
   },
