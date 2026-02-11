@@ -13,7 +13,9 @@ import {
   Modal,
   TouchableOpacity,
   Pressable,
+  SafeAreaView,
 } from 'react-native';
+import LinearGradient from 'react-native-linear-gradient';
 
 const HORIZONTAL_PADDING = 16;
 import { HEALTH_COLORS, CARD_BORDER } from '../constants/healthConstants';
@@ -52,15 +54,30 @@ const Toggle = ({
   </Pressable>
 );
 import Button from './ui/Button';
+import SFIcon from './ui/SFIcon';
+import type { SFIconName } from './ui/SFIcon';
 import type { PlanId, CompletedMinutes, DailyTargets, WeeklyTargets } from '../types/plan';
 import type { PlanDerivedData } from '../hooks/usePlan';
 import EditPlanScreen from './EditPlanScreen';
 
-const PLAN_LABELS: Record<PlanId, string> = {
-  feel_better: 'Feel Better',
-  improve_cardio: 'Improve Cardio Fitness',
-  get_stronger: 'Get Stronger',
-};
+const PLAN_CARDS: { id: PlanId; title: string; subtitle: string }[] = [
+  {
+    id: 'improve_cardio',
+    title: 'Improve Cardio Fitness',
+    subtitle: 'Increase aerobic capacity and raise VO₂max',
+  },
+  {
+    id: 'get_stronger',
+    title: 'Get Stronger',
+    subtitle: 'Build strength and durability',
+  },
+  {
+    id: 'feel_better',
+    title: 'Feel Better',
+    subtitle: 'Prioritize energy and consistency',
+  },
+];
+const CHEVRON_RIGHT = 'chevron.right' as SFIconName;
 
 const CATEGORY_LABELS: { key: keyof CompletedMinutes; label: string }[] = [
   { key: 'zone1', label: 'Zone 1' },
@@ -95,6 +112,7 @@ const PlanScreen: React.FC<PlanScreenProps> = ({
   onRefetch,
 }) => {
   const [showEditPlan, setShowEditPlan] = useState(false);
+  const [showPlanInfo, setShowPlanInfo] = useState(false);
 
   useEffect(() => {
     if (visible && onRefetch) onRefetch();
@@ -150,21 +168,59 @@ const PlanScreen: React.FC<PlanScreenProps> = ({
           contentContainerStyle={styles.scrollContent}
           showsVerticalScrollIndicator={false}
         >
-          {/* Plan selector */}
-          <View style={styles.planSelector}>
-            <View style={styles.planChips}>
-              {(['feel_better', 'improve_cardio', 'get_stronger'] as PlanId[]).map((id) => (
+          {/* Adaptive Plan header + cards */}
+          <View style={styles.adaptiveHeader}>
+            <View style={styles.adaptiveHeaderRow}>
+              <Text style={styles.adaptiveTitle}>Adaptive Plan</Text>
+              <Pressable
+                onPress={() => setShowPlanInfo(true)}
+                hitSlop={10}
+                style={styles.adaptiveInfoButton}
+                accessibilityRole="button"
+                accessibilityLabel="How your plan works"
+              >
+                <Text style={styles.adaptiveInfoIcon}>ⓘ</Text>
+              </Pressable>
+            </View>
+            <Text style={styles.adaptiveSubtitle}>Personalized to your current fitness</Text>
+          </View>
+          <View style={styles.planCards}>
+            {PLAN_CARDS.map(({ id, title, subtitle }) => {
+              const isSelected = planId === id;
+              return (
                 <TouchableOpacity
                   key={id}
-                  style={[styles.planChip, planId === id && styles.planChipActive]}
+                  activeOpacity={0.85}
+                  style={[styles.planCard, isSelected && styles.planCardSelected]}
                   onPress={() => planId !== id && onSavePlan(id, getRecommendedTargets(id), { userHasOverridden: false })}
                 >
-                  <Text style={[styles.planChipText, planId === id && styles.planChipTextActive]}>
-                    {PLAN_LABELS[id]}
-                  </Text>
+                  <LinearGradient
+                    colors={
+                      isSelected
+                        ? ['rgba(36, 54, 88, 0.75)', 'rgba(22, 30, 52, 0.85)']
+                        : ['rgba(30, 32, 38, 0.85)', 'rgba(20, 22, 28, 0.95)']
+                    }
+                    start={{ x: 0, y: 0 }}
+                    end={{ x: 1, y: 1 }}
+                    style={styles.planCardGradient}
+                  >
+                    {isSelected && <View style={styles.planCardGlow} />}
+                    <View style={styles.planCardContent}>
+                      <View style={styles.planCardText}>
+                        <Text style={styles.planCardTitle}>{title}</Text>
+                        <Text style={styles.planCardSubtitle}>{subtitle}</Text>
+                      </View>
+                      <SFIcon
+                        name={CHEVRON_RIGHT}
+                        size={18}
+                        color={isSelected ? 'rgba(120, 180, 255, 0.95)' : 'rgba(255,255,255,0.45)'}
+                        weight="medium"
+                      />
+                    </View>
+                  </LinearGradient>
                 </TouchableOpacity>
-              ))}
-            </View>
+              );
+            })}
           </View>
 
           {/* Today */}
@@ -348,6 +404,80 @@ const PlanScreen: React.FC<PlanScreenProps> = ({
         </ScrollView>
       </View>
 
+      <Modal
+        visible={showPlanInfo}
+        animationType="slide"
+        presentationStyle="fullScreen"
+        onRequestClose={() => setShowPlanInfo(false)}
+      >
+        <SafeAreaView style={styles.infoSheetScreen}>
+          <View style={styles.infoSheetTopBar}>
+            <Pressable
+              onPress={() => setShowPlanInfo(false)}
+              hitSlop={10}
+              style={styles.infoSheetCloseButton}
+              accessibilityRole="button"
+              accessibilityLabel="Close"
+            >
+              <Text style={styles.infoSheetCloseIcon}>×</Text>
+            </Pressable>
+            <Text style={styles.infoSheetKicker}>PLAN</Text>
+            <View style={styles.infoSheetTopSpacer} />
+          </View>
+          <ScrollView
+            showsVerticalScrollIndicator={false}
+            contentContainerStyle={styles.infoSheetContent}
+          >
+            <Text style={styles.infoSheetTitleLarge}>How Your Plan Works</Text>
+            <LinearGradient
+              colors={['rgba(30, 36, 48, 0.85)', 'rgba(18, 20, 28, 0.95)']}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+              style={styles.infoHero}
+            >
+              <Text style={styles.infoHeroBadge}>Adaptive Plan</Text>
+              <Text style={styles.infoHeroTitle}>Adaptive to your fitness and recovery</Text>
+              <Text style={styles.infoHeroSubtitle}>
+                Weekly targets from VO₂max • Daily targets adjust with Readiness
+              </Text>
+            </LinearGradient>
+
+            <View style={styles.infoSection}>
+              <Text style={styles.infoSectionTitle}>What It Does</Text>
+              <Text style={styles.infoBody}>
+                Your plan adapts to your fitness and recovery to guide how much effort makes sense each day.
+              </Text>
+              <Text style={styles.infoBody}>
+                It’s designed to improve performance without pushing beyond what your body is ready for.
+              </Text>
+            </View>
+
+            <View style={styles.infoSection}>
+              <Text style={styles.infoSectionTitle}>Weekly Plan</Text>
+              <Text style={styles.infoBody}>
+                Your weekly targets are set using your VO₂max — the most widely used measure of cardiovascular fitness.
+              </Text>
+              <Text style={styles.infoBody}>
+                VO₂max reflects how efficiently your body uses oxygen during exercise and is a strong overall indicator
+                of aerobic capacity.
+              </Text>
+            </View>
+
+            <View style={styles.infoSection}>
+              <Text style={styles.infoSectionTitle}>Daily Plan</Text>
+              <Text style={styles.infoBody}>
+                Each day’s targets come from your weekly plan.
+              </Text>
+              <Text style={styles.infoBody}>
+                They automatically adjust based on your Readiness, which reflects recovery, sleep, and overall strain —
+                so training matches how prepared your body is today.
+              </Text>
+            </View>
+
+          </ScrollView>
+        </SafeAreaView>
+      </Modal>
+
       <EditPlanScreen
         visible={showEditPlan}
         onClose={() => setShowEditPlan(false)}
@@ -396,34 +526,180 @@ const styles = StyleSheet.create({
     color: 'rgba(255,255,255,0.7)',
     fontSize: 16,
   },
-  planSelector: {
+  adaptiveHeader: {
+    marginBottom: 16,
+  },
+  adaptiveHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
+  adaptiveTitle: {
+    fontSize: 23,
+    fontWeight: '600',
+    color: '#FFFFFF',
+    marginBottom: 6,
+  },
+  adaptiveInfoButton: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  adaptiveInfoIcon: {
+    fontSize: 16,
+    color: 'rgba(255,255,255,0.75)',
+  },
+  adaptiveSubtitle: {
+    fontSize: 16,
+    color: 'rgba(255,255,255,0.75)',
+    marginBottom: 6,
+  },
+  adaptiveMeta: {
+    fontSize: 13,
+    color: 'rgba(255,255,255,0.58)',
+  },
+  planCards: {
+    gap: 12,
     marginBottom: 24,
   },
-  helperText: {
-    fontSize: 13,
+  planCard: {
+    borderRadius: 18,
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.08)',
+  },
+  planCardSelected: {
+    borderWidth: 2,
+    borderColor: HEALTH_COLORS.primary,
+    shadowColor: HEALTH_COLORS.primary,
+    shadowOpacity: 0.18,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 4 },
+  },
+  planCardGradient: {
+    paddingVertical: 14,
+    paddingHorizontal: 16,
+  },
+  planCardGlow: {
+    position: 'absolute',
+    top: 2,
+    bottom: 2,
+    left: 2,
+    right: 2,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: 'rgba(90, 150, 255, 0.25)',
+  },
+  planCardContent: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
+  planCardText: {
+    flex: 1,
+  },
+  planCardTitle: {
+    fontSize: 17,
+    fontWeight: '600',
+    color: '#FFFFFF',
+    marginBottom: 4,
+  },
+  planCardSubtitle: {
+    fontSize: 14,
     color: 'rgba(255,255,255,0.7)',
+  },
+  infoSheetScreen: {
+    flex: 1,
+    backgroundColor: '#0D0D0F',
+  },
+  infoSheetTopBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 20,
+    paddingTop: 6,
+    paddingBottom: 8,
+  },
+  infoSheetCloseButton: {
+    width: 36,
+    height: 36,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  infoSheetCloseIcon: {
+    fontSize: 26,
+    color: '#FFFFFF',
+  },
+  infoSheetKicker: {
+    fontSize: 12,
+    fontWeight: '600',
+    letterSpacing: 1.5,
+    color: 'rgba(255,255,255,0.6)',
+  },
+  infoSheetTopSpacer: {
+    width: 36,
+    height: 36,
+  },
+  infoSheetContent: {
+    paddingHorizontal: 22,
+    paddingBottom: 40,
+  },
+  infoSheetTitleLarge: {
+    fontSize: 30,
+    fontWeight: '700',
+    letterSpacing: -0.5,
+    color: '#FFFFFF',
+    marginBottom: 24,
+  },
+  infoHero: {
+    borderRadius: 22,
+    paddingHorizontal: 18,
+    paddingVertical: 18,
+    marginBottom: 28,
+  },
+  infoHeroBadge: {
+    alignSelf: 'flex-start',
+    fontSize: 12,
+    fontWeight: '600',
+    letterSpacing: 0.4,
+    color: 'rgba(255,255,255,0.75)',
+    backgroundColor: 'rgba(255,255,255,0.12)',
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 12,
     marginBottom: 12,
   },
-  planChips: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-  },
-  planChip: {
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: 20,
-    backgroundColor: 'rgba(255,255,255,0.1)',
-  },
-  planChipActive: {
-    backgroundColor: HEALTH_COLORS.primary,
-  },
-  planChipText: {
-    fontSize: 14,
-    color: 'rgba(255,255,255,0.9)',
-  },
-  planChipTextActive: {
+  infoHeroTitle: {
+    fontSize: 18,
+    fontWeight: '600',
     color: '#FFFFFF',
+    marginBottom: 8,
+  },
+  infoHeroSubtitle: {
+    fontSize: 13,
+    color: 'rgba(255,255,255,0.7)',
+    lineHeight: 18,
+  },
+  infoSection: {
+    marginBottom: 30,
+  },
+  infoSectionTitle: {
+    fontSize: 20,
+    fontWeight: '700',
+    letterSpacing: -0.2,
+    color: '#FFFFFF',
+    marginBottom: 12,
+  },
+  infoBody: {
+    fontSize: 16,
+    fontWeight: '400',
+    color: 'rgba(255,255,255,0.78)',
+    lineHeight: 23,
+    marginBottom: 16,
   },
   section: {
     marginTop: 28,

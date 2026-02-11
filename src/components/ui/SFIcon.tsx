@@ -19,6 +19,7 @@ import {
   Bed,
   Dumbbell,
   Orbit,
+  ChevronRight,
 } from 'lucide-react-native';
 
 export type SFIconName =
@@ -43,7 +44,8 @@ export type SFIconName =
   | 'shoe.fill'
   | 'flame.fill'
   | 'orbit'
-  | 'activity';
+  | 'activity'
+  | 'chevron.right';
 
 export type SFIconWeight = 'regular' | 'medium' | 'semibold';
 
@@ -85,6 +87,7 @@ const ICON_COMPONENTS: Record<SFIconName, React.ComponentType<any>> = {
   'activity': Activity,
   'circle.lefthalf.filled': Moon,
   'circle.dashed': Target,
+  'chevron.right': ChevronRight,
 };
 
 /**
