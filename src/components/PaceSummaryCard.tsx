@@ -36,12 +36,13 @@ interface PaceSummaryCardProps {
 
 export function PaceSummaryCard({ result }: PaceSummaryCardProps) {
   // Calculate display multiplier (1.0× = normal)
-  const multiplier = 1 + result.pace;
+  const multiplier = result.paceMultiplierClamped ?? (1 + result.pace);
 
   // Determine pace interpretation
-  const isNormal = Math.abs(result.pace) < 0.01;
-  const isSlowing = result.pace < -0.01;
-  const isAccelerating = result.pace > 0.01;
+  const paceValue = result.paceClamped ?? result.pace;
+  const isNormal = Math.abs(paceValue) < 0.01;
+  const isSlowing = paceValue < -0.01;
+  const isAccelerating = paceValue > 0.01;
 
   // Get color based on pace
   const getPaceColor = () => {
@@ -53,8 +54,8 @@ export function PaceSummaryCard({ result }: PaceSummaryCardProps) {
   // Get subtitle text
   const getSubtitle = () => {
     if (isNormal) return 'Aging at normal rate';
-    if (isSlowing) return `Reversing ${Math.abs(result.pace).toFixed(1)} years/year`;
-    return `Aging ${result.pace.toFixed(1)} extra years/year`;
+    if (isSlowing) return `Reversing ${Math.abs(paceValue).toFixed(1)} years/year`;
+    return `Aging ${paceValue.toFixed(1)} extra years/year`;
   };
 
   return (

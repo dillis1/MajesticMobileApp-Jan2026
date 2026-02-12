@@ -8,7 +8,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { PaceOfAgingResult, Sex } from '../types/healthspanV1_2';
-import { computePaceOfAging } from '../services/healthspanV1_2/HealthspanServiceV1_2';
+import { computePaceOfAging, runMajesticAgeFullAudit } from '../services/healthspanV1_2/HealthspanServiceV1_2';
 import { aggregateHealthspanInputs, AggregatorResult } from '../services/healthspanV1_2/HealthspanAggregator';
 import { useUserProfile } from './useUserProfile';
 
@@ -48,7 +48,7 @@ export function useHealthspanV1_2(): UseHealthspanV1_2Return {
   // Get user profile for age and sex
   const { profile } = useUserProfile();
 
-  const fetchData = useCallback(async () => {
+  const fetchData = useCallback(async (options?: { auditAfter?: boolean }) => {
     try {
       setError(null);
 
@@ -134,6 +134,9 @@ export function useHealthspanV1_2(): UseHealthspanV1_2Return {
         MAJESTIC_AGE_CACHE_KEY,
         JSON.stringify({ result, qualityFlags: aggregatorResult.qualityFlags, computedAt: computedAt.toISOString(), lbmPct_180d })
       );
+      if (options?.auditAfter && __DEV__) {
+        runMajesticAgeFullAudit(aggregatorResult.inputs);
+      }
     } catch (err) {
       console.error('[useHealthspanV1_2] Error:', err);
       setError(err instanceof Error ? err.message : 'Failed to calculate Majestic Age');
@@ -160,7 +163,7 @@ export function useHealthspanV1_2(): UseHealthspanV1_2Return {
     } catch {
       // ignore cache clear errors
     }
-    await fetchData();
+    await fetchData({ auditAfter: true });
   }, [fetchData]);
 
   return {

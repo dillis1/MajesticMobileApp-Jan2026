@@ -90,13 +90,14 @@ export function MajesticAgeScoreCardV1_2({
     );
   }
 
-  const { ageNow, pace, isProvisional } = paceResult;
+  const { ageNow, pace, paceClamped, paceMultiplierClamped, isProvisional } = paceResult;
 
   // Calculate display values
   const majesticAge = ageNow.ageYears;
   const chronoAge = ageNow.chronoAgeYears;
   const delta = majesticAge - chronoAge;
-  const paceMultiplier = 1 + pace;
+  const paceValue = paceClamped ?? pace;
+  const paceMultiplier = paceMultiplierClamped ?? (1 + paceValue);
 
   // Determine colors based on delta and pace
   const getDeltaColor = () => {
@@ -107,10 +108,10 @@ export function MajesticAgeScoreCardV1_2({
 
   // Get pace level label
   const getPaceLabel = () => {
-    if (Math.abs(pace) < 0.05) return 'Normal';
-    if (pace < -0.5) return 'Reversing';
-    if (pace < 0) return 'Slowing';
-    if (pace > 1) return 'Accelerated';
+    if (Math.abs(paceValue) < 0.05) return 'Normal';
+    if (paceValue < -0.5) return 'Reversing';
+    if (paceValue < 0) return 'Slowing';
+    if (paceValue > 1) return 'Accelerated';
     return 'Elevated';
   };
 

@@ -122,21 +122,20 @@ export interface PaceOfAgingResult {
   ageProj: HealthspanAgeResult;  // 30d window → projected if recent behavior continues
 
   /**
-   * Pace of Aging: deviation from normal aging rate.
+   * Pace of Aging (extra rate): deviation from normal aging rate.
    * 
-   * Formula: clamp((ageProj - ageNow) / 0.5, -1.0, 3.0)
-   * 
-   * Interpretation:
-   *   pace =  0.0 → Aging at normal rate (1 bio year per chrono year)
-   *   pace =  1.0 → Aging 1 extra bio year per chrono year (2× speed)
-   *   pace =  2.0 → Aging 2 extra bio years per chrono year (3× speed)
-   *   pace = -1.0 → Reverse aging 1 bio year per chrono year (getting younger)
-   * 
-   * The 0.5 divisor normalizes to "extra years per 6 months" → "extra years per year".
+   * Derived from the projection delta (per 6 months → per year),
+   * then converted to a multiplier and clamped for production display.
    */
-  pace: number;
+  pace: number; // clamped extra rate used for UI
+  paceRaw: number;
+  paceClamped: number;
+  paceMultiplierRaw: number;
+  paceMultiplierClamped: number;
 
-  deltaYearsIn6Months: number;   // ageProj.ageYears - ageNow.ageYears
+  deltaYearsIn6MonthsRaw: number;
+  deltaYearsIn6MonthsClamped: number;
+  deltaYearsIn6Months: number;   // clamped delta used for UI
   isProvisional: boolean;
   basedOnDays: { age: number; pace: number };
 }

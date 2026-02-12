@@ -105,12 +105,13 @@ export function MajesticAgeDetailsScreenV1_2({
     async function loadInterpretation() {
       const { ageNow } = paceResult!;
       const { best, worst } = findBestWorstContributors(ageNow.contributors);
+      const paceValue = paceResult!.paceClamped ?? paceResult!.pace;
       const interp = await getMajesticAgeInterpretation({
         majesticAge: ageNow.ageYears,
         chronoAge: ageNow.chronoAgeYears,
         delta: ageNow.deltaYears,
-        pace: paceResult!.pace,
-        paceLabel: getPaceLabel(paceResult!.pace),
+        pace: paceValue,
+        paceLabel: getPaceLabel(paceValue),
         isProvisional: paceResult!.isProvisional,
         bestContributor: best,
         worstContributor: worst,

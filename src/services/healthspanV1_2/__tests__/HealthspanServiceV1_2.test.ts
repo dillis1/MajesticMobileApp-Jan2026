@@ -115,7 +115,13 @@ describe('HealthspanServiceV1_2', () => {
       const result = computePaceOfAging(fullInputs, { age: 180, pace: 30 });
 
       expect(typeof result.pace).toBe('number');
+      expect(typeof result.paceRaw).toBe('number');
+      expect(typeof result.paceClamped).toBe('number');
+      expect(typeof result.paceMultiplierRaw).toBe('number');
+      expect(typeof result.paceMultiplierClamped).toBe('number');
       expect(typeof result.deltaYearsIn6Months).toBe('number');
+      expect(typeof result.deltaYearsIn6MonthsRaw).toBe('number');
+      expect(typeof result.deltaYearsIn6MonthsClamped).toBe('number');
       expect(result.ageNow.window).toBe('180d');
       expect(result.ageProj.window).toBe('30d');
     });
@@ -143,8 +149,10 @@ describe('HealthspanServiceV1_2', () => {
     it('should clamp pace to valid range', () => {
       const result = computePaceOfAging(fullInputs, { age: 180, pace: 30 });
 
-      expect(result.pace).toBeGreaterThanOrEqual(-1.0);
-      expect(result.pace).toBeLessThanOrEqual(3.0);
+      expect(result.pace).toBeGreaterThanOrEqual(-0.2);
+      expect(result.pace).toBeLessThanOrEqual(0.5);
+      expect(result.paceMultiplierClamped).toBeGreaterThanOrEqual(0.8);
+      expect(result.paceMultiplierClamped).toBeLessThanOrEqual(1.5);
     });
   });
 

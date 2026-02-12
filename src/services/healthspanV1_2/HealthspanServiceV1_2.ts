@@ -296,6 +296,305 @@ export function computeMajesticAge(
 // PACE OF AGING CALCULATION
 // ============================================================================
 
+const PACE_STABILIZATION_DEV = {
+  enabled: __DEV__,
+  missingnessGate: true,
+  residualClamp: {
+    enabled: true,
+    maxAbsYears: 0.2,
+  },
+  movementLimits: {
+    enabled: true,
+    sleepHoursMaxDelta: 0.75,
+    stepsPerDayMaxDelta: 5000,
+    strengthMinPerWeekMaxDelta: 15,
+    vo2MaxDelta: 2,
+    rhrBpmDelta: 4,
+    hrzMinutesPerWeekMaxDelta: 60,
+  },
+  logClamps: true,
+};
+
+function applyMissingnessGate(
+  inputs: HealthspanInputs
+): { gatedInputs: HealthspanInputs; gatedContributors: ContributorId[] } {
+  const values180 = getWindowValues(inputs, '180d');
+  const values30 = getWindowValues(inputs, '30d');
+  const gatedInputs: HealthspanInputs = { ...inputs };
+  const gatedContributors: ContributorId[] = [];
+
+  CONTRIBUTORS.forEach((c) => {
+    const key = mapContributorToValueKey(c.id);
+    const has180 = (values180 as any)[key] != null;
+    const has30 = (values30 as any)[key] != null;
+    if (has30 && !has180) {
+      gatedContributors.push(c.id);
+      switch (c.id) {
+        case 'sleep_duration':
+          gatedInputs.sleepHours_30d = gatedInputs.sleepHours_180d;
+          break;
+        case 'sleep_consistency':
+          gatedInputs.sleepConsistencyPct_30d = gatedInputs.sleepConsistencyPct_180d;
+          break;
+        case 'steps':
+          gatedInputs.stepsPerDay_30d = gatedInputs.stepsPerDay_180d;
+          break;
+        case 'hrz_1_3':
+          gatedInputs.hrz1MinPerWeek_30d = gatedInputs.hrz1MinPerWeek_180d;
+          gatedInputs.hrz2to3MinPerWeek_30d = gatedInputs.hrz2to3MinPerWeek_180d;
+          gatedInputs.hrz1to3MinPerWeek_30d = gatedInputs.hrz1to3MinPerWeek_180d;
+          break;
+        case 'hrz_4_5':
+          gatedInputs.hrz4to5MinPerWeek_30d = gatedInputs.hrz4to5MinPerWeek_180d;
+          break;
+        case 'strength':
+          gatedInputs.strengthMinPerWeek_30d = gatedInputs.strengthMinPerWeek_180d;
+          break;
+        case 'vo2max':
+          gatedInputs.vo2Max_30d = gatedInputs.vo2Max_180d;
+          break;
+        case 'rhr':
+          gatedInputs.rhrBpm_30d = gatedInputs.rhrBpm_180d;
+          break;
+        case 'lbm':
+          gatedInputs.lbmPct_30d = gatedInputs.lbmPct_180d;
+          break;
+        default:
+          break;
+      }
+    }
+  });
+
+  return { gatedInputs, gatedContributors };
+}
+
+function computeSumSingleSwapDeltas(
+  baseInputs180: HealthspanInputs,
+  swapInputs30: HealthspanInputs,
+  baseAgeYears: number
+): number {
+  const values30 = getWindowValues(swapInputs30, '30d');
+  const baseInputs = { ...baseInputs180 };
+
+  const applySwap = (id: ContributorId): HealthspanInputs => {
+    const next = { ...baseInputs };
+    switch (id) {
+      case 'sleep_duration':
+        next.sleepHours_180d = values30.sleepHours ?? next.sleepHours_180d;
+        break;
+      case 'sleep_consistency':
+        next.sleepConsistencyPct_180d = values30.sleepConsistencyPct ?? next.sleepConsistencyPct_180d;
+        break;
+      case 'steps':
+        next.stepsPerDay_180d = values30.stepsPerDay ?? next.stepsPerDay_180d;
+        break;
+      case 'hrz_1_3':
+        next.hrz1MinPerWeek_180d = values30.hrz1MinPerWeek ?? next.hrz1MinPerWeek_180d;
+        next.hrz2to3MinPerWeek_180d = values30.hrz2to3MinPerWeek ?? next.hrz2to3MinPerWeek_180d;
+        next.hrz1to3MinPerWeek_180d = values30.hrz1to3MinPerWeek ?? next.hrz1to3MinPerWeek_180d;
+        break;
+      case 'hrz_4_5':
+        next.hrz4to5MinPerWeek_180d = values30.hrz4to5MinPerWeek ?? next.hrz4to5MinPerWeek_180d;
+        break;
+      case 'strength':
+        next.strengthMinPerWeek_180d = values30.strengthMinPerWeek ?? next.strengthMinPerWeek_180d;
+        break;
+      case 'vo2max':
+        next.vo2Max_180d = values30.vo2Max ?? next.vo2Max_180d;
+        break;
+      case 'rhr':
+        next.rhrBpm_180d = values30.rhrBpm ?? next.rhrBpm_180d;
+        break;
+      case 'lbm':
+        next.lbmPct_180d = values30.lbmPct ?? next.lbmPct_180d;
+        break;
+      default:
+        break;
+    }
+    return next;
+  };
+
+  return CONTRIBUTORS.reduce((sum, c) => {
+    const swapped = applySwap(c.id);
+    const result = computeMajesticAge(swapped, '180d');
+    return sum + (result.ageYears - baseAgeYears);
+  }, 0);
+}
+
+function applyMovementLimits(
+  inputs: HealthspanInputs
+): { limitedInputs: HealthspanInputs; clamps: Array<{ id: ContributorId; before: number; after: number }> } {
+  const limits = PACE_STABILIZATION_DEV.movementLimits;
+  const limitedInputs: HealthspanInputs = { ...inputs };
+  const clamps: Array<{ id: ContributorId; before: number; after: number }> = [];
+
+  const clampDelta = (base: number | undefined, value: number | undefined, maxDelta: number): number | undefined => {
+    if (base == null || value == null) return value;
+    const next = base + clamp(value - base, -maxDelta, maxDelta);
+    return next;
+  };
+
+  const clampAndRecord = (
+    id: ContributorId,
+    base: number | undefined,
+    current: number | undefined,
+    maxDelta: number,
+    apply: (next: number | undefined) => void
+  ) => {
+    if (base == null || current == null) return;
+    const next = clampDelta(base, current, maxDelta);
+    if (next != null && next !== current) {
+      clamps.push({ id, before: current, after: next });
+      apply(next);
+    }
+  };
+
+  if (limits.enabled) {
+    clampAndRecord(
+      'sleep_duration',
+      inputs.sleepHours_180d,
+      inputs.sleepHours_30d,
+      limits.sleepHoursMaxDelta,
+      (next) => { limitedInputs.sleepHours_30d = next; }
+    );
+    clampAndRecord(
+      'steps',
+      inputs.stepsPerDay_180d,
+      inputs.stepsPerDay_30d,
+      limits.stepsPerDayMaxDelta,
+      (next) => { limitedInputs.stepsPerDay_30d = next; }
+    );
+    clampAndRecord(
+      'strength',
+      inputs.strengthMinPerWeek_180d,
+      inputs.strengthMinPerWeek_30d,
+      limits.strengthMinPerWeekMaxDelta,
+      (next) => { limitedInputs.strengthMinPerWeek_30d = next; }
+    );
+    clampAndRecord(
+      'vo2max',
+      inputs.vo2Max_180d,
+      inputs.vo2Max_30d,
+      limits.vo2MaxDelta,
+      (next) => { limitedInputs.vo2Max_30d = next; }
+    );
+    clampAndRecord(
+      'rhr',
+      inputs.rhrBpm_180d,
+      inputs.rhrBpm_30d,
+      limits.rhrBpmDelta,
+      (next) => { limitedInputs.rhrBpm_30d = next; }
+    );
+
+    // HR zone minutes: clamp split if present, else combined
+    clampAndRecord(
+      'hrz_1_3',
+      inputs.hrz1MinPerWeek_180d,
+      inputs.hrz1MinPerWeek_30d,
+      limits.hrzMinutesPerWeekMaxDelta,
+      (next) => { limitedInputs.hrz1MinPerWeek_30d = next; }
+    );
+    clampAndRecord(
+      'hrz_1_3',
+      inputs.hrz2to3MinPerWeek_180d,
+      inputs.hrz2to3MinPerWeek_30d,
+      limits.hrzMinutesPerWeekMaxDelta,
+      (next) => { limitedInputs.hrz2to3MinPerWeek_30d = next; }
+    );
+    clampAndRecord(
+      'hrz_1_3',
+      inputs.hrz1to3MinPerWeek_180d,
+      inputs.hrz1to3MinPerWeek_30d,
+      limits.hrzMinutesPerWeekMaxDelta,
+      (next) => { limitedInputs.hrz1to3MinPerWeek_30d = next; }
+    );
+    clampAndRecord(
+      'hrz_4_5',
+      inputs.hrz4to5MinPerWeek_180d,
+      inputs.hrz4to5MinPerWeek_30d,
+      limits.hrzMinutesPerWeekMaxDelta,
+      (next) => { limitedInputs.hrz4to5MinPerWeek_30d = next; }
+    );
+  }
+
+  return { limitedInputs, clamps };
+}
+
+function computeStabilizedProjection(
+  inputs: HealthspanInputs,
+  ageNow: HealthspanAgeResult,
+  estimatedZones?: boolean
+) {
+  const ageProjRaw = computeMajesticAge(inputs, "30d", estimatedZones);
+  let projInputsFinalForPace = inputs;
+  let ageProjFinalForPace = ageProjRaw;
+  let gatedContributors: ContributorId[] = [];
+  const movementClamps: Array<{ id: ContributorId; before: number; after: number }> = [];
+
+  if (PACE_STABILIZATION_DEV.enabled && PACE_STABILIZATION_DEV.missingnessGate) {
+    const gate = applyMissingnessGate(inputs);
+    gatedContributors = gate.gatedContributors;
+    if (gatedContributors.length > 0) {
+      projInputsFinalForPace = gate.gatedInputs;
+      ageProjFinalForPace = computeMajesticAge(projInputsFinalForPace, "30d", estimatedZones);
+      if (PACE_STABILIZATION_DEV.logClamps) {
+        console.log('[PaceStabilization] Missingness gating applied', {
+          gatedContributors,
+        });
+      }
+    }
+  }
+
+  if (PACE_STABILIZATION_DEV.enabled && PACE_STABILIZATION_DEV.movementLimits.enabled) {
+    const limited = applyMovementLimits(projInputsFinalForPace);
+    projInputsFinalForPace = limited.limitedInputs;
+    movementClamps.push(...limited.clamps);
+    if (limited.clamps.length > 0) {
+      ageProjFinalForPace = computeMajesticAge(projInputsFinalForPace, "30d", estimatedZones);
+      if (PACE_STABILIZATION_DEV.logClamps) {
+        console.log('[PaceStabilization] Movement limits applied', limited.clamps);
+      }
+    }
+  }
+
+  let deltaFinal = ageProjFinalForPace.ageYears - ageNow.ageYears;
+  let sumSingleDeltas: number | null = null;
+  let interactionResidual: number | null = null;
+  let clampedResidual: number | null = null;
+
+  if (PACE_STABILIZATION_DEV.enabled && PACE_STABILIZATION_DEV.residualClamp.enabled) {
+    sumSingleDeltas = computeSumSingleSwapDeltas(inputs, projInputsFinalForPace, ageNow.ageYears);
+    interactionResidual = deltaFinal - sumSingleDeltas;
+    const maxAbs = PACE_STABILIZATION_DEV.residualClamp.maxAbsYears;
+    if (Math.abs(interactionResidual) > maxAbs) {
+      clampedResidual = clamp(interactionResidual, -maxAbs, maxAbs);
+      const clampedDelta = sumSingleDeltas + clampedResidual;
+      if (PACE_STABILIZATION_DEV.logClamps) {
+        console.log('[PaceStabilization] Interaction residual clamped', {
+          before: interactionResidual,
+          after: clampedResidual,
+          deltaBefore: deltaFinal,
+          deltaAfter: clampedDelta,
+        });
+      }
+      deltaFinal = clampedDelta;
+    }
+  }
+
+  return {
+    ageProjRaw,
+    ageProjFinalForPace,
+    projInputsFinalForPace,
+    deltaFinal,
+    deltaRaw: ageProjRaw.ageYears - ageNow.ageYears,
+    gatedContributors,
+    movementClamps,
+    sumSingleDeltas,
+    interactionResidual,
+    clampedResidual,
+  };
+}
+
 /**
  * Compute Pace of Aging by comparing 180-day (current) and 30-day (projected) windows.
  * 
@@ -307,24 +606,240 @@ export function computePaceOfAging(
   estimatedZones?: boolean
 ): PaceOfAgingResult {
   const ageNow = computeMajesticAge(inputs, "180d", estimatedZones);
-  const ageProj = computeMajesticAge(inputs, "30d", estimatedZones);
-
-  const deltaYearsIn6Months = ageProj.ageYears - ageNow.ageYears;
+  const projection = computeStabilizedProjection(inputs, ageNow, estimatedZones);
+  const deltaYearsIn6MonthsRaw = projection.deltaRaw;
+  const deltaYearsIn6MonthsClamped = projection.deltaFinal;
 
   // Pace = extra bio years per chrono year (deviation from normal)
   // Divide by 0.5 to convert "per 6 months" → "per year"
   // pace=0 → normal aging, pace=1 → 2× aging, pace=-0.5 → 0.5× aging (floor)
   // Clamped to -0.5 minimum (0.50× multiplier) as 0× aging is biologically impossible
-  const pace = clamp(deltaYearsIn6Months / 0.5, -0.5, 3.0);
+  const paceRaw = deltaYearsIn6MonthsClamped / 0.5;
+  const paceMultiplierRaw = 1 + paceRaw;
+  const paceMultiplierClamped = clamp(paceMultiplierRaw, 0.8, 1.5);
+  const paceClamped = paceMultiplierClamped - 1;
+  const pace = paceClamped;
 
   return {
     ageNow,
-    ageProj,
+    ageProj: projection.ageProjRaw,
     pace,
-    deltaYearsIn6Months,
+    paceRaw,
+    paceClamped,
+    paceMultiplierRaw,
+    paceMultiplierClamped,
+    deltaYearsIn6MonthsRaw,
+    deltaYearsIn6Months: deltaYearsIn6MonthsClamped,
+    deltaYearsIn6MonthsClamped,
     isProvisional: basedOnDays.age < 180 || basedOnDays.pace < 30,
     basedOnDays,
   };
+}
+
+// ============================================================================
+// DEV-ONLY FULL AUDIT
+// ============================================================================
+
+export interface MajesticAgeAuditResult {
+  chronologicalAge: number;
+  ageNow: number;
+  ageProj: number;
+  totalDelta: number;
+  paceNow: number;
+  paceProj: number;
+  differenceInPace: number;
+  contributors: Record<ContributorId, { value180d?: number; value30d?: number; deltaYears: number }>;
+  vo2Overrides: Record<string, { age: number; deltaYears: number; pace: number }>;
+  sumSingleDeltas: number;
+  interactionResidual: number;
+  ranking: Array<{ id: ContributorId; deltaYears: number; pctOfTotal: number; cumulativePct: number }>;
+}
+
+export function runMajesticAgeFullAudit(inputs: HealthspanInputs): MajesticAgeAuditResult | null {
+  if (!__DEV__) return null;
+
+  console.log('[MajesticAgeAudit] Inputs Snapshot', inputs);
+
+  const ageNowResult = computeMajesticAge(inputs, '180d');
+  const ageProjResult = computeMajesticAge(inputs, '30d');
+
+  const chronologicalAge = ageNowResult.chronoAgeYears;
+  const ageNow = ageNowResult.ageYears;
+  const ageProj = ageProjResult.ageYears;
+  const totalDelta = ageProj - ageNow;
+  const paceNow = (ageNow - chronologicalAge) / chronologicalAge;
+  const paceProj = totalDelta / 0.5;
+
+  const values180 = getWindowValues(inputs, '180d');
+  const values30 = getWindowValues(inputs, '30d');
+
+  const baseInputs = { ...inputs };
+
+  const applySwap = (id: ContributorId): HealthspanInputs => {
+    const next = { ...baseInputs };
+    switch (id) {
+      case 'sleep_duration':
+        next.sleepHours_180d = values30.sleepHours ?? next.sleepHours_180d;
+        break;
+      case 'sleep_consistency':
+        next.sleepConsistencyPct_180d = values30.sleepConsistencyPct ?? next.sleepConsistencyPct_180d;
+        break;
+      case 'steps':
+        next.stepsPerDay_180d = values30.stepsPerDay ?? next.stepsPerDay_180d;
+        break;
+      case 'hrz_1_3':
+        next.hrz1MinPerWeek_180d = values30.hrz1MinPerWeek ?? next.hrz1MinPerWeek_180d;
+        next.hrz2to3MinPerWeek_180d = values30.hrz2to3MinPerWeek ?? next.hrz2to3MinPerWeek_180d;
+        next.hrz1to3MinPerWeek_180d = values30.hrz1to3MinPerWeek ?? next.hrz1to3MinPerWeek_180d;
+        break;
+      case 'hrz_4_5':
+        next.hrz4to5MinPerWeek_180d = values30.hrz4to5MinPerWeek ?? next.hrz4to5MinPerWeek_180d;
+        break;
+      case 'strength':
+        next.strengthMinPerWeek_180d = values30.strengthMinPerWeek ?? next.strengthMinPerWeek_180d;
+        break;
+      case 'vo2max':
+        next.vo2Max_180d = values30.vo2Max ?? next.vo2Max_180d;
+        break;
+      case 'rhr':
+        next.rhrBpm_180d = values30.rhrBpm ?? next.rhrBpm_180d;
+        break;
+      case 'lbm':
+        next.lbmPct_180d = values30.lbmPct ?? next.lbmPct_180d;
+        break;
+      default:
+        break;
+    }
+    return next;
+  };
+
+  const contributors: MajesticAgeAuditResult['contributors'] = {} as any;
+  const singleDeltas: Array<{ id: ContributorId; deltaYears: number }> = [];
+
+  CONTRIBUTORS.forEach((c) => {
+    const swapped = applySwap(c.id);
+    const result = computeMajesticAge(swapped, '180d');
+    const deltaYears = result.ageYears - ageNow;
+    contributors[c.id] = {
+      value180d: (values180 as any)[mapContributorToValueKey(c.id)],
+      value30d: (values30 as any)[mapContributorToValueKey(c.id)],
+      deltaYears,
+    };
+    singleDeltas.push({ id: c.id, deltaYears });
+  });
+
+  const sumSingleDeltas = singleDeltas.reduce((sum, d) => sum + d.deltaYears, 0);
+  const interactionResidual = totalDelta - sumSingleDeltas;
+
+  const ranking = singleDeltas
+    .slice()
+    .sort((a, b) => Math.abs(b.deltaYears) - Math.abs(a.deltaYears))
+    .map((entry) => ({
+      id: entry.id,
+      deltaYears: entry.deltaYears,
+      pctOfTotal: totalDelta !== 0 ? (entry.deltaYears / totalDelta) * 100 : 0,
+      cumulativePct: 0,
+    }));
+
+  let cumulative = 0;
+  ranking.forEach((r) => {
+    cumulative += r.pctOfTotal;
+    r.cumulativePct = cumulative;
+  });
+
+  const vo2Overrides: MajesticAgeAuditResult['vo2Overrides'] = {};
+  [34, 41, 43, 45].forEach((vo2) => {
+    const next = { ...inputs, vo2Max_180d: vo2 };
+    const res = computeMajesticAge(next, '180d');
+    const deltaYears = res.ageYears - ageNow;
+    vo2Overrides[String(vo2)] = {
+      age: res.ageYears,
+      deltaYears,
+      pace: deltaYears / 0.5,
+    };
+  });
+
+  const audit: MajesticAgeAuditResult = {
+    chronologicalAge,
+    ageNow,
+    ageProj,
+    totalDelta,
+    paceNow,
+    paceProj,
+    differenceInPace: paceProj - paceNow,
+    contributors,
+    vo2Overrides,
+    sumSingleDeltas,
+    interactionResidual,
+    ranking,
+  };
+
+  if (PACE_STABILIZATION_DEV.enabled) {
+    const stabilized = computeStabilizedProjection(inputs, ageNowResult);
+    console.log('[MajesticAgeAudit] Stabilized Projection', {
+      deltaRaw: ageProj - ageNow,
+      deltaFinal: stabilized.deltaFinal,
+      paceRaw: paceProj,
+      paceFinal: stabilized.deltaFinal / 0.5,
+      gatedContributors: stabilized.gatedContributors,
+      movementClamps: stabilized.movementClamps,
+      interactionResidual: stabilized.interactionResidual,
+      clampedResidual: stabilized.clampedResidual,
+    });
+  }
+
+  console.log('[MajesticAgeAudit] Full Audit', audit);
+  console.log('[MajesticAgeAudit] Contributors', audit.contributors);
+  console.log('[MajesticAgeAudit] VO2 Overrides', audit.vo2Overrides);
+  console.log('[MajesticAgeAudit] VO2 Overrides JSON', JSON.stringify(audit.vo2Overrides, null, 2));
+  console.log('[MajesticAgeAudit] Ranking JSON', JSON.stringify(audit.ranking, null, 2));
+  console.log('[MajesticAgeAudit] Summary', {
+    chronologicalAge,
+    ageNow,
+    ageProj,
+    totalDelta,
+    paceNow,
+    paceProj,
+    differenceInPace: paceProj - paceNow,
+    sumSingleDeltas,
+    interactionResidual,
+  });
+  console.log('[MajesticAgeAudit] Top Contributors', ranking.slice(0, 3));
+  console.table(
+    ranking.map((r) => ({
+      contributor: r.id,
+      deltaYears: Number(r.deltaYears.toFixed(2)),
+      pctOfTotal: Number(r.pctOfTotal.toFixed(1)),
+      cumulativePct: Number(r.cumulativePct.toFixed(1)),
+    }))
+  );
+
+  return audit;
+}
+
+function mapContributorToValueKey(id: ContributorId): keyof WindowValues {
+  switch (id) {
+    case 'sleep_duration':
+      return 'sleepHours';
+    case 'sleep_consistency':
+      return 'sleepConsistencyPct';
+    case 'steps':
+      return 'stepsPerDay';
+    case 'hrz_1_3':
+      return 'hrz1to3MinPerWeek';
+    case 'hrz_4_5':
+      return 'hrz4to5MinPerWeek';
+    case 'strength':
+      return 'strengthMinPerWeek';
+    case 'vo2max':
+      return 'vo2Max';
+    case 'rhr':
+      return 'rhrBpm';
+    case 'lbm':
+      return 'lbmPct';
+    default:
+      return 'stepsPerDay';
+  }
 }
 
 
