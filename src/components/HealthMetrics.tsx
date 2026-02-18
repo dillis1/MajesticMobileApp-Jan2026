@@ -951,7 +951,7 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
                     style={styles.secondaryBannerButton}
                     onPress={async () => {
                       try {
-                        await refetch();
+                        await refetch({ forceRefresh: true });
                       } catch (err) {
                         console.error('Refetch failed:', err);
                       }

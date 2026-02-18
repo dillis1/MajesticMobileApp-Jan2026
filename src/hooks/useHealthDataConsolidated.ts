@@ -40,7 +40,7 @@ interface UseHealthDataReturn extends HealthDataState {
   permissionState: PermissionState;
   requestPermissions: () => Promise<boolean>;
   resetPermissions: () => void;
-  refetch: () => Promise<void>;
+  refetch: (options?: { forceRefresh?: boolean }) => Promise<void>;
 }
 
 export const useHealthDataConsolidated = (): UseHealthDataReturn => {
@@ -163,7 +163,7 @@ export const useHealthDataConsolidated = (): UseHealthDataReturn => {
     }
   }, []);
 
-  const fetchHealthData = useCallback(async (): Promise<void> => {
+  const fetchHealthData = useCallback(async (forceRefresh?: boolean): Promise<void> => {
     const runId = `health-${Date.now()}`;
     const start = Date.now();
     currentRequestIdRef.current = runId; // Track current request to prevent race conditions
@@ -196,12 +196,12 @@ export const useHealthDataConsolidated = (): UseHealthDataReturn => {
         throw new Error('HealthKit is not available on this device');
       }
 
-      // Cache-first: check FinalizationService for Sleep+Readiness
+      // Cache-first: check FinalizationService for Sleep+Readiness (skip cache when forceRefresh)
       const todayStr = ReadinessScoreHistoryService.getTodayDateString();
       const cachedEntry = await getFinalizationEntry(todayStr);
 
-      // If cache hit: hydrate Sleep+Readiness immediately so tiles show instantly (don't wait for stress/basic)
-      if (cachedEntry && isMountedRef.current && currentRequestIdRef.current === runId) {
+      // If cache hit and not forcing refresh: hydrate Sleep+Readiness immediately so tiles show instantly (don't wait for stress/basic)
+      if (cachedEntry && !forceRefresh && isMountedRef.current && currentRequestIdRef.current === runId) {
         const isEmpty = isNoDataSentinel(cachedEntry.sleepSummary);
         const cachedSleep = isEmpty ? null : (cachedEntry.sleepSummary as { sleepScoreComponents: SleepScoreComponents; detailedSleepData: DetailedSleepStats });
         const cachedReadiness = isNoDataSentinel(cachedEntry.readinessResults) ? null : (cachedEntry.readinessResults as { readinessComponents: ReadinessComponents; readinessData: ReadinessData });
@@ -230,12 +230,12 @@ export const useHealthDataConsolidated = (): UseHealthDataReturn => {
         // Fall through — continue to Stress + basic metrics; loading=false set by cache-hit block after merge
       }
 
-      // Start Stress and basic metrics (always). Sleep only when cache miss.
+      // Start Stress and basic metrics (always). Sleep only when cache miss or forceRefresh.
       const stressPromise = calculateStressScore();
       let sleepPromise: Promise<{ hasData: boolean; episodeEnd: string | null; finalizeAt: string; sleepSummary: any }> | null = null;
-      if (!cachedEntry) {
+      if (!cachedEntry || forceRefresh) {
         const sleepPromiseStart = Date.now();
-        console.log(`[TIMING] Cache miss - starting computeSleepForDate at ${sleepPromiseStart - start}ms`);
+        console.log(`[TIMING] ${forceRefresh ? 'Force refresh' : 'Cache miss'} - starting computeSleepForDate at ${sleepPromiseStart - start}ms`);
         sleepPromise = computeSleepForDate(todayStr);
       } else {
         console.log(`[TIMING] Cache hit for ${todayStr} - skipping Sleep compute`);
@@ -378,8 +378,8 @@ export const useHealthDataConsolidated = (): UseHealthDataReturn => {
         }
       }
 
-      // Cache hit: merge cached Sleep+Readiness with Stress + basic metrics, set state, done
-      if (cachedEntry && isMountedRef.current && currentRequestIdRef.current === runId) {
+      // Cache hit (and not force refresh): merge cached Sleep+Readiness with Stress + basic metrics, set state, done
+      if (cachedEntry && !forceRefresh && isMountedRef.current && currentRequestIdRef.current === runId) {
         const isEmpty = isNoDataSentinel(cachedEntry.sleepSummary);
         const cachedSleep = isEmpty ? null : (cachedEntry.sleepSummary as { sleepScoreComponents: SleepScoreComponents; detailedSleepData: DetailedSleepStats });
         const cachedReadiness = isNoDataSentinel(cachedEntry.readinessResults) ? null : (cachedEntry.readinessResults as { readinessComponents: ReadinessComponents; readinessData: ReadinessData });
@@ -867,8 +867,8 @@ export const useHealthDataConsolidated = (): UseHealthDataReturn => {
     }
   }, [permissionState, requestPermissions, calculateStressScore, updateState]);
 
-  const refetch = useCallback(async (): Promise<void> => {
-    await fetchHealthData();
+  const refetch = useCallback(async (options?: { forceRefresh?: boolean }): Promise<void> => {
+    await fetchHealthData(options?.forceRefresh === true);
   }, [fetchHealthData]);
 
   useEffect(() => {

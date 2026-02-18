@@ -1,0 +1,3 @@
+{
+    "i18next.i18nPaths": "/Users/hnemir/Documents/Projects/majestic-mobile-app/majestic/ios/Pods/RCT-Folly/folly/lang,/Users/hnemir/Documents/Projects/majestic-mobile-app/majestic/ios/Pods/Headers/Private/RCT-Folly/folly/lang,/Users/hnemir/Documents/Projects/majestic-mobile-app/majestic/ios/Pods/Headers/Public/RCT-Folly/folly/lang,/Users/hnemir/Documents/Projects/majestic-mobile-app/majestic/vendor/bundle/ruby/2.6.0/gems/i18n-1.14.7/lib/i18n,/Users/hnemir/Documents/Projects/majestic-mobile-app/majestic/vendor/bundle/ruby/2.6.0/gems/activesupport-6.1.7.10/lib/active_support/locale,/Users/hnemir/Documents/Projects/majestic-mobile-app/majestic/vendor/bundle/ruby/2.6.0/gems/i18n-1.14.7/lib/i18n/locale"
+}
