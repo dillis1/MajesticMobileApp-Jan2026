@@ -8,6 +8,7 @@ import { planService } from '../services/PlanService';
 import {
   aggregatePlanZoneData,
   aggregatePlanStepsData,
+  getPlanCacheDayKey,
   loadPlanCache,
   savePlanCache,
 } from '../services/healthspanV1_2/HealthspanAggregator';
@@ -206,6 +207,7 @@ function targetsDiffer(a: WeeklyTargets, b: WeeklyTargets): boolean {
 
 export interface UsePlanOptions {
   fitnessLoadComplete?: boolean;
+  getRenderId?: () => number;
 }
 
 export function usePlan(
@@ -216,6 +218,7 @@ export function usePlan(
   const { chronologicalAge } = useUserProfile();
   const age = chronologicalAge ?? 35;
   const fitnessLoadComplete = options?.fitnessLoadComplete ?? false;
+  const getRenderId = options?.getRenderId;
 
   const [planState, setPlanState] = useState<PlanState | null>(null);
   const [zoneData, setZoneData] = useState<PlanDerivedData | null>(null);
@@ -228,8 +231,23 @@ export function usePlan(
     fourWeekAverage: CompletedMinutes | null;
   } | null>(null);
   const zoneVersionRef = useRef(0);
+  const runSequenceRef = useRef(0);
+  const isComputingRef = useRef(false);
+  const backgroundRefreshKeyRef = useRef<string | null>(null);
 
   const refetch = useCallback(async () => {
+    if (isComputingRef.current) {
+      console.log('[PlanZoneDiagnostic:GUARD]', 'REFETCH_SKIPPED_ALREADY_COMPUTING');
+      return;
+    }
+
+    const runId = typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+      ? crypto.randomUUID()
+      : `run-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
+    runSequenceRef.current += 1;
+    const runSeq = runSequenceRef.current;
+    const cached = await loadPlanCache(runId);
+
     console.log('[usePlan] refetch started');
     setError(null);
     let plan = await planService.loadPlan();
@@ -250,13 +268,37 @@ export function usePlan(
     }
     setPlanState(plan);
 
-    const cached = await loadPlanCache();
+    function startAggregation(plan: PlanState, runId: string, runSeq: number) {
+      isComputingRef.current = true;
+      try {
+        return Promise.all([
+          aggregatePlanZoneData(age, runId, runSeq),
+          aggregatePlanStepsData(),
+        ])
+          .then(([zones, steps]) => {
+            setZoneData(buildDerivedData(plan, zones, steps, readinessScore));
+            currentZoneDataRef.current = zones;
+            zoneVersionRef.current += 1;
+            savePlanCache(zones, steps).catch(() => {});
+          })
+          .catch((e) =>
+            setError(e instanceof Error ? e.message : 'Failed to load plan')
+          )
+          .finally(() => {
+            isComputingRef.current = false;
+          });
+      } catch (e) {
+        isComputingRef.current = false;
+        throw e;
+      }
+    }
+
     if (cached) {
-      console.log('[usePlan] Using cached zone+steps (cache-first)');
       setZoneData(buildDerivedData(plan, cached.zoneData, cached.stepsData, readinessScore));
       currentZoneDataRef.current = cached.zoneData;
       zoneVersionRef.current += 1;
       setLoading(false);
+      console.log('[usePlan] Using cached zone+steps (cache-first)');
       const stepRefreshVersion = zoneVersionRef.current;
       aggregatePlanStepsData()
         .then((freshSteps) => {
@@ -266,34 +308,34 @@ export function usePlan(
           setZoneData(buildDerivedData(plan, latestZones, freshSteps, readinessScore));
         })
         .catch(() => {});
-      Promise.all([aggregatePlanZoneData(age), aggregatePlanStepsData()])
-        .then(([zones, steps]) => {
-          setZoneData(buildDerivedData(plan, zones, steps, readinessScore));
-          currentZoneDataRef.current = zones;
-          zoneVersionRef.current += 1;
-          savePlanCache(zones, steps).catch(() => {});
-        })
-        .catch((e) => setError(e instanceof Error ? e.message : 'Failed to load plan'));
+
+      const dayKey = getPlanCacheDayKey();
+      if (backgroundRefreshKeyRef.current !== dayKey) {
+        backgroundRefreshKeyRef.current = dayKey;
+        console.log('[PlanZoneDiagnostic:GUARD]', { runId, runSeq, phase: 'cache-hit-background' }, 'ACQUIRED');
+        console.log('[PlanZoneDiagnostic:TRIGGER]', { runId, runSeq, phase: 'cache-hit-background', renderId: getRenderId?.() });
+        startAggregation(plan, runId, runSeq);
+      }
       return;
     }
 
     console.log('[usePlan] No cache, aggregating zones+steps...');
     setLoading(true);
+    if (isComputingRef.current) {
+      console.log('[PlanZoneDiagnostic:GUARD]', { runId, runSeq, phase: 'cache-miss' }, 'ABORT');
+      setLoading(false);
+      return;
+    }
+    console.log('[PlanZoneDiagnostic:GUARD]', { runId, runSeq, phase: 'cache-miss' }, 'ACQUIRED');
+    console.log('[PlanZoneDiagnostic:TRIGGER]', { runId, runSeq, phase: 'cache-miss', renderId: getRenderId?.() });
     try {
-      const [zones, steps] = await Promise.all([
-        aggregatePlanZoneData(age),
-        aggregatePlanStepsData(),
-      ]);
-      setZoneData(buildDerivedData(plan, zones, steps, readinessScore));
-      currentZoneDataRef.current = zones;
-      zoneVersionRef.current += 1;
-      await savePlanCache(zones, steps);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Failed to load plan');
+      await startAggregation(plan, runId, runSeq);
+    } catch (_e) {
+      // startAggregation already setError and clears isComputingRef
     } finally {
       setLoading(false);
     }
-  }, [age, readinessScore, vo2MaxValue, fitnessLoadComplete]);
+  }, [age, readinessScore, vo2MaxValue, fitnessLoadComplete, getRenderId]);
 
   useEffect(() => {
     refetch();

@@ -188,10 +188,18 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
   
   const { chronologicalAge: profileAge, sex: profileSex, loading: profileLoading } = useUserProfile();
   const readinessScore = readinessComponents?.final ?? null;
+  const renderIdRef = useRef(0);
+  renderIdRef.current += 1;
+  console.log('[PlanZoneDiagnostic:UI]', { renderId: renderIdRef.current });
+  const getRenderId = useCallback(() => renderIdRef.current, []);
+  const planOptions = useMemo(
+    () => ({ fitnessLoadComplete: !fitnessLoading, getRenderId }),
+    [fitnessLoading, getRenderId]
+  );
   const { planState, zoneData, loading: planLoading, refetch: refetchPlan, savePlan, resetToRecommended, getRecommendedTargets } = usePlan(
     readinessScore,
     vo2MaxValue,
-    { fitnessLoadComplete: !fitnessLoading }
+    planOptions
   );
   
   const { 

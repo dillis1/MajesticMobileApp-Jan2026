@@ -111,6 +111,8 @@ const ZONE_CACHE_KEY = 'healthspan_workout_zones_v2';
 
 // Plan cache: zones + steps for non-blocking render (invalidates when date/workout/HR changes)
 const PLAN_CACHE_KEY = 'majestic_plan_zone_steps_cache_v1';
+let lastPlanCacheKeyRef: string | null = null;
+let activeRunCounter = 0;
 const ZONE_CACHE_MAX_AGE_DAYS = 180;
 
 // Invalidation metadata (Progressive Loading Plan Phase 3)
@@ -618,22 +620,22 @@ async function calculateWorkoutZones(
   rhr: number | null,
   cache: WorkoutZoneCache,
   priorForPeak: number
-): Promise<{ z1: number; z23: number; z45: number; estimated: boolean; observedPeak: number | null }> {
+): Promise<{ z1: number; z23: number; z45: number; estimated: boolean; observedPeak: number | null; hrSampleCount: number }> {
   const workoutId = (workout as any).uuid || `${workout.startDate}_${workout.value}`;
   const cached = cache[workoutId];
 
   if (cached) {
-    if (cached.estimated) return { ...cached, observedPeak: null };
+    if (cached.estimated) return { ...cached, observedPeak: null, hrSampleCount: 0 };
     const cHrMax = cached.hrMaxUsed;
     const cRhr = cached.rhrUsed;
     if (cHrMax != null && Math.abs(hrMax - cHrMax) > CACHE_HRMAX_TOLERANCE) {
       // hrMax changed, skip cache
     } else if (rhr === null && (cRhr === null || cRhr === undefined)) {
       if (DIAG_PLAN_ZONES) console.log('[PlanZoneDiagnostic] Cache hit', { workoutId });
-      return { ...cached, observedPeak: null };
+      return { ...cached, observedPeak: null, hrSampleCount: 0 };
     } else if (rhr != null && cRhr != null && Math.abs(rhr - cRhr) <= CACHE_RHR_TOLERANCE) {
       if (DIAG_PLAN_ZONES) console.log('[PlanZoneDiagnostic] Cache hit', { workoutId });
-      return { ...cached, observedPeak: null };
+      return { ...cached, observedPeak: null, hrSampleCount: 0 };
     }
   }
   
@@ -708,7 +710,7 @@ async function calculateWorkoutZones(
     });
     const observedPeak = extractObservedPeak(workoutSamples, priorForPeak);
 
-    const result = { z1, z23, z45, estimated: false, observedPeak };
+    const result = { z1, z23, z45, estimated: false, observedPeak, hrSampleCount: sorted.length };
     cache[workoutId] = {
       ...result,
       timestamp: Date.now(),
@@ -728,6 +730,7 @@ async function calculateWorkoutZones(
     z45: durationMin * ratios.z45Ratio,
     estimated: true,
     observedPeak: null as number | null,
+    hrSampleCount: 0,
   };
 
   if (DIAG_PLAN_ZONES) {
@@ -993,33 +996,47 @@ async function shouldInvalidatePlanCache(): Promise<boolean> {
   return false;
 }
 
+/** Day key for plan cache and background refresh policy (local date YYYY-MM-DD). Shared so cache and usePlan stay aligned. */
+export function getPlanCacheDayKey(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
 /** Load Plan cache if valid for today and not invalidated by workout/HR. */
-export async function loadPlanCache(): Promise<{ zoneData: PlanZoneData; stepsData: PlanStepsData } | null> {
+export async function loadPlanCache(runId?: string): Promise<{ zoneData: PlanZoneData; stepsData: PlanStepsData } | null> {
   console.log('[PlanCache] loadPlanCache called');
+  const key = getPlanCacheDayKey();
   try {
-    const today = (() => {
-      const d = new Date();
-      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-    })();
     const raw = await AsyncStorage.getItem(PLAN_CACHE_KEY);
     if (!raw) {
-      console.log('[PlanCache] MISS: no cached entry');
+      const keyStable = key === lastPlanCacheKeyRef;
+      lastPlanCacheKeyRef = key;
+      console.log('[PlanZoneDiagnostic:CACHE]', runId, 'MISS', { key, keyStable });
       return null;
     }
     const entry = JSON.parse(raw) as PlanCacheEntry;
-    if (entry?.date !== today || !entry.zoneData || !entry.stepsData) {
-      console.log('[PlanCache] MISS: wrong date or missing data', { hasEntry: !!entry, date: entry?.date, today });
+    if (entry?.date !== key || !entry.zoneData || !entry.stepsData) {
+      const keyStable = key === lastPlanCacheKeyRef;
+      lastPlanCacheKeyRef = key;
+      console.log('[PlanZoneDiagnostic:CACHE]', runId, 'MISS', { key, keyStable });
       return null;
     }
     console.log('[PlanCache] checking invalidation...');
     if (await shouldInvalidatePlanCache()) {
-      console.log('[PlanCache] MISS: invalidated (workout or HR change)');
+      const keyStable = key === lastPlanCacheKeyRef;
+      lastPlanCacheKeyRef = key;
+      console.log('[PlanZoneDiagnostic:CACHE]', runId, 'MISS', { key, keyStable });
       return null;
     }
-    console.log('[PlanCache] HIT: using cached zone+steps');
+    const keyStable = key === lastPlanCacheKeyRef;
+    lastPlanCacheKeyRef = key;
+    console.log('[PlanZoneDiagnostic:CACHE]', runId, 'HIT', { key, keyStable });
     return entry;
   } catch (e) {
     console.log('[PlanCache] MISS: error', e);
+    const keyStable = key === lastPlanCacheKeyRef;
+    lastPlanCacheKeyRef = key;
+    console.log('[PlanZoneDiagnostic:CACHE]', runId, 'MISS', { key, keyStable });
   }
   return null;
 }
@@ -1027,10 +1044,7 @@ export async function loadPlanCache(): Promise<{ zoneData: PlanZoneData; stepsDa
 /** Save Plan cache for today. */
 export async function savePlanCache(zoneData: PlanZoneData, stepsData: PlanStepsData): Promise<void> {
   try {
-    const today = (() => {
-      const d = new Date();
-      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-    })();
+    const today = getPlanCacheDayKey();
     const entry: PlanCacheEntry = { date: today, zoneData, stepsData };
     await AsyncStorage.setItem(PLAN_CACHE_KEY, JSON.stringify(entry));
   } catch {
@@ -1190,7 +1204,15 @@ export async function aggregatePlanStepsData(): Promise<PlanStepsData> {
  * Aggregate zone data for Plan screen: today, this week, last week, 4-week average.
  * Week boundaries: Monday → Sunday (local time).
  */
-export async function aggregatePlanZoneData(chronoAgeYears: number): Promise<PlanZoneData> {
+export async function aggregatePlanZoneData(
+  chronoAgeYears: number,
+  runId?: string,
+  runSeq?: number
+): Promise<PlanZoneData> {
+  const startTime = Date.now();
+  activeRunCounter++;
+  console.log('[PlanZoneDiagnostic:RUN]', 'START', { runId, runSeq, activeRuns: activeRunCounter });
+
   const now = new Date();
   const thisWeekStart = getWeekStart(now);
   const lastWeekStart = new Date(thisWeekStart);
@@ -1207,6 +1229,8 @@ export async function aggregatePlanZoneData(chronoAgeYears: number): Promise<Pla
   const rhrByDate = await buildRHRByDateMap(fourWeeksAgo, now);
   const cache = await loadZoneCache();
 
+  console.log('[PlanZoneDiagnostic:AGG]', { runId, runSeq, totalWorkouts: workouts.length, processedWorkouts: 0 });
+
   const zero: CompletedMinutes = { zone1: 0, zones2to3: 0, zones4to5: 0, strength: 0 };
   const todayCompleted = { ...zero };
   const thisWeekCompleted = { ...zero };
@@ -1216,6 +1240,7 @@ export async function aggregatePlanZoneData(chronoAgeYears: number): Promise<Pla
   const todayStr = getLocalDateString(now);
   const thisWeekEnd = new Date(thisWeekStart.getTime() + 7 * MS_PER_DAY);
 
+  let processedWorkouts = 0;
   if (DIAG_PLAN_ZONES) {
     console.log('[PlanZoneDiagnostic] aggregatePlanZoneData', {
       todayStr,
@@ -1266,6 +1291,8 @@ export async function aggregatePlanZoneData(chronoAgeYears: number): Promise<Pla
 
     const rhr = getRHRForWorkout(rhrByDate, startDate);
     const zones = await calculateWorkoutZones(workout, hrMax, rhr, cache, priorForPeak);
+    processedWorkouts++;
+    console.log('[PlanZoneDiagnostic:ZONE]', { runId, runSeq, processedWorkouts, workoutId: String(workoutId).slice(0, 50), hrSampleCount: zones.hrSampleCount });
 
     if (!zones.estimated && zones.observedPeak != null && isCredibleForHRmax(workoutType)) {
       observedPeaks.push({
@@ -1364,6 +1391,10 @@ export async function aggregatePlanZoneData(chronoAgeYears: number): Promise<Pla
           strength: mean(weeklyTotals.map(w => w.strength)),
         }
       : null;
+
+  console.log('[PlanZoneDiagnostic:AGG]', 'COMPLETE', { runId, runSeq, processedWorkouts });
+  activeRunCounter--;
+  console.log('[PlanZoneDiagnostic:RUN]', 'END', { runId, runSeq, activeRuns: activeRunCounter, durationMs: Date.now() - startTime });
 
   return {
     todayCompleted,
