@@ -503,6 +503,9 @@ const DIAG_PLAN_ZONES = __DEV__;
 const ENABLE_PARALLEL_HR = true;
 const HR_CONCURRENCY = 4;
 
+// Stage 2.3: single-window HR fetch (rollback: set to false)
+const ENABLE_SINGLE_WINDOW_HR = true;
+
 /** Run logZoneProof only in dev and limit to first workout of the day (avoids doubling HR fetches) */
 const LOG_ZONE_PROOF = __DEV__ && false; // Set true only when debugging zone proofs
 
@@ -622,7 +625,8 @@ async function calculateWorkoutZones(
   hrMax: number,
   rhr: number | null,
   cache: WorkoutZoneCache,
-  priorForPeak: number
+  priorForPeak: number,
+  providedHRSamples?: HealthKitSample[] | null
 ): Promise<{ z1: number; z23: number; z45: number; estimated: boolean; observedPeak: number | null; hrSampleCount: number }> {
   const workoutId = (workout as any).uuid || `${workout.startDate}_${workout.value}`;
   const cached = cache[workoutId];
@@ -648,9 +652,11 @@ async function calculateWorkoutZones(
   const workoutStartMs = startDate.getTime();
   const workoutEndMs = endDate.getTime();
   
-  // Try to get real HR data for this workout
-  const hrSamples = await HealthKitService.getHeartRateSamplesInRange(startDate, endDate);
-  
+  // Try to get real HR data for this workout (or use pre-sliced samples from single-window fetch)
+  const hrSamples =
+    providedHRSamples ??
+    (await HealthKitService.getHeartRateSamplesInRange(startDate, endDate));
+
   if (hrSamples && hrSamples.length >= 5) {
     // Use real HR data with pointer walk algorithm
     let z1 = 0, z23 = 0, z45 = 0;
@@ -1166,6 +1172,44 @@ function getWeekStart(date: Date): Date {
   return d;
 }
 
+/** Binary search: first index where arr[i] >= target (Stage 2.3) */
+function lowerBound(arr: number[], target: number): number {
+  let lo = 0;
+  let hi = arr.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (arr[mid] < target) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
+}
+
+/** Binary search: first index where arr[i] > target (Stage 2.3) */
+function upperBound(arr: number[], target: number): number {
+  let lo = 0;
+  let hi = arr.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (arr[mid] <= target) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
+}
+
+/** Slice HR samples to workout window (Stage 2.3 single-window fetch) */
+function getWorkoutHRSamples(
+  startDate: Date,
+  endDate: Date,
+  hrSamples: HealthKitSample[],
+  hrTimes: number[]
+): HealthKitSample[] {
+  const startMs = startDate.getTime();
+  const endMs = endDate.getTime();
+  const startIdx = lowerBound(hrTimes, startMs);
+  const endIdx = upperBound(hrTimes, endMs);
+  return hrSamples.slice(startIdx, endIdx);
+}
+
 /**
  * Aggregate step data for Plan screen: today, this week, last week, 4-week average.
  * Uses 180-day cache with backfill detection (Progressive Loading Plan Phase 4).
@@ -1352,6 +1396,18 @@ export async function aggregatePlanZoneData(
     });
   }
 
+  // Stage 2.3: single-window HR fetch (one query instead of N)
+  let hrSamples: HealthKitSample[] = [];
+  let hrTimes: number[] = [];
+  if (ENABLE_SINGLE_WINDOW_HR) {
+    const raw = await HealthKitService.getHeartRateSamplesInRange(fourWeeksAgo, now);
+    hrSamples = raw ?? [];
+    hrSamples.sort(
+      (a, b) => new Date(a.startDate).getTime() - new Date(b.startDate).getTime()
+    );
+    hrTimes = hrSamples.map((s) => new Date(s.startDate).getTime());
+  }
+
   function buildPerWorkoutResult(
     item: PlanWorkoutItem,
     zones: { z1: number; z23: number; z45: number; estimated: boolean; observedPeak: number | null; hrSampleCount: number }
@@ -1380,7 +1436,10 @@ export async function aggregatePlanZoneData(
       workoutsToProcess,
       HR_CONCURRENCY,
       async (item, _idx) => {
-        const zones = await calculateWorkoutZones(item.workout, hrMax, item.rhr, cache, priorForPeak);
+        const samples = ENABLE_SINGLE_WINDOW_HR
+          ? getWorkoutHRSamples(item.startDate, item.endDate, hrSamples, hrTimes)
+          : undefined;
+        const zones = await calculateWorkoutZones(item.workout, hrMax, item.rhr, cache, priorForPeak, samples);
         completed++;
         console.log('[PlanZoneDiagnostic:ZONE]', {
           runId,
@@ -1396,7 +1455,10 @@ export async function aggregatePlanZoneData(
   const sequentialFallback = async (): Promise<PerWorkoutZoneResult[]> => {
     const results: PerWorkoutZoneResult[] = [];
     for (const item of workoutsToProcess) {
-      const zones = await calculateWorkoutZones(item.workout, hrMax, item.rhr, cache, priorForPeak);
+      const samples = ENABLE_SINGLE_WINDOW_HR
+        ? getWorkoutHRSamples(item.startDate, item.endDate, hrSamples, hrTimes)
+        : undefined;
+      const zones = await calculateWorkoutZones(item.workout, hrMax, item.rhr, cache, priorForPeak, samples);
       completed++;
       console.log('[PlanZoneDiagnostic:ZONE]', {
         runId,
