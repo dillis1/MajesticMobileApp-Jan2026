@@ -382,8 +382,12 @@ export class SymptomRadarService {
         ? Math.round(100 * sigmoid(1.2 * (idi.smoothed - 1.1)))
         : null;
 
-      const radarLevel = getRadarLevel(radarScore);
-      console.log(`  🧮 [SymptomRadar] Step 8-9: status=${status}, score=${radarScore}, level=${radarLevel}`);
+      let radarLevel = getRadarLevel(radarScore);
+      // Only advise (minor/major signs) when confidence >= 70%; otherwise no_signs to avoid false alarms with partial data (e.g. no overnight sleep)
+      if (confidenceScore < CONFIDENCE_THRESHOLDS.REAL_DATA && radarLevel !== 'no_signs') {
+        radarLevel = 'no_signs';
+      }
+      console.log(`  🧮 [SymptomRadar] Step 8-9: status=${status}, score=${radarScore}, level=${radarLevel} (confidence=${confidenceScore}%)`);
 
       // 10. Get drivers
       const drivers = getDrivers(signals);
