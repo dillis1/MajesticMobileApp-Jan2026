@@ -7,6 +7,7 @@
 import React, { useState } from 'react';
 import { View, Text, TouchableOpacity, ActivityIndicator, StyleSheet } from 'react-native';
 import HealthKitService from '../services/HealthKitBridge';
+import { registerPlanObserversIfNeeded } from '../services/PlanRefreshBridge';
 import { HEALTH_PERMISSIONS } from '../constants/healthConstants';
 
 interface PermissionExplanationScreenProps {
@@ -36,11 +37,14 @@ const PermissionExplanationScreen: React.FC<PermissionExplanationScreenProps> = 
       // Wait for user to complete iOS permission dialog
       await new Promise(resolve => setTimeout(resolve, 2000));
       
+      // Plan observers: register after single permission ask (no second dialog)
+      registerPlanObserversIfNeeded();
       // Always proceed - cannot reliably validate READ permissions
       console.log('[Permissions v3.1.1] Permission request completed, proceeding to hydration');
       onPermissionsGranted();
     } catch (error) {
       console.error('[Permissions] Request failed:', error);
+      registerPlanObserversIfNeeded();
       // Even on error, proceed (iOS may return error for privacy reasons)
       onPermissionsGranted();
     } finally {

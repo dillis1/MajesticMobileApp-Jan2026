@@ -196,7 +196,7 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
     () => ({ fitnessLoadComplete: !fitnessLoading, getRenderId }),
     [fitnessLoading, getRenderId]
   );
-  const { planState, zoneData, loading: planLoading, refetch: refetchPlan, savePlan, resetToRecommended, getRecommendedTargets } = usePlan(
+  const { planState, zoneData, loading: planLoading, refetch: refetchPlan, reloadFromCacheOnly, savePlan, resetToRecommended, getRecommendedTargets } = usePlan(
     readinessScore,
     vo2MaxValue,
     planOptions
@@ -1227,7 +1227,7 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
                 todayPlanned={zoneData?.todayPlanned ?? { zone1: 0, zones2to3: 0, zones4to5: 0, strength: 0 }}
                 todayCompleted={zoneData?.todayCompleted ?? { zone1: 0, zones2to3: 0, zones4to5: 0, strength: 0 }}
                 locked={planLoading && !zoneData}
-                onPress={() => { refetchPlan(); setShowPlanDetails(true); }}
+                onPress={() => { reloadFromCacheOnly(); setShowPlanDetails(true); }}
               />
             )}
           </View>

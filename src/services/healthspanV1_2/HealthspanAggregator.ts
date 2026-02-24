@@ -111,6 +111,9 @@ const ZONE_CACHE_KEY = 'healthspan_workout_zones_v2';
 
 // Plan cache: zones + steps for non-blocking render (invalidates when date/workout/HR changes)
 const PLAN_CACHE_KEY = 'majestic_plan_zone_steps_cache_v1';
+
+/** Age for BG aggregation (FG writes when known; BG JS entrypoint reads). */
+export const PLAN_LAST_KNOWN_AGE_KEY = 'majestic_plan_last_known_age';
 let lastPlanCacheKeyRef: string | null = null;
 let activeRunCounter = 0;
 const ZONE_CACHE_MAX_AGE_DAYS = 180;
@@ -1090,6 +1093,18 @@ export async function savePlanCache(zoneData: PlanZoneData, stepsData: PlanSteps
   } catch {
     // ignore
   }
+}
+
+/**
+ * JS entrypoint for background Plan refresh (native calls this when BG task runs).
+ * Reads age from AsyncStorage, aggregates zones + steps, saves cache. No UI state.
+ */
+export async function runPlanAggregationBackground(): Promise<void> {
+  const raw = await AsyncStorage.getItem(PLAN_LAST_KNOWN_AGE_KEY);
+  const age = raw != null ? Math.max(1, Math.min(120, Number(raw))) : 35;
+  const zones = await aggregatePlanZoneData(age);
+  const steps = await aggregatePlanStepsData();
+  await savePlanCache(zones, steps);
 }
 
 /**

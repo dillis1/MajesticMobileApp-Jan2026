@@ -17,6 +17,7 @@ import OnboardingService from './src/services/OnboardingService';
 import { HEALTH_COLORS } from './src/constants/healthConstants';
 import { useAppBootstrap } from './src/hooks/useAppBootstrap';
 import AnalyticsService from './src/services/AnalyticsService';
+import { subscribeToPlanBackgroundRefresh } from './src/services/PlanRefreshBridge';
 
 // Dev helpers for testing
 if (__DEV__) {
@@ -33,7 +34,12 @@ function App() {
   const [isLoading, setIsLoading] = useState(true);
 
   useAppBootstrap();
-  
+
+  // Plan BG refresh: subscribe to native RunPlanAggregation events (iOS only)
+  useEffect(() => {
+    subscribeToPlanBackgroundRefresh();
+  }, []);
+
   // Onboarding state - start optimistic (show app immediately)
   const [showOnboarding, setShowOnboarding] = useState(false);
 

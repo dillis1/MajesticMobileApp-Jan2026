@@ -4,6 +4,8 @@
  */
 
 import { useState, useCallback, useEffect, useRef } from 'react';
+import { AppState } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { planService } from '../services/PlanService';
 import {
   aggregatePlanZoneData,
@@ -11,7 +13,9 @@ import {
   getPlanCacheDayKey,
   loadPlanCache,
   savePlanCache,
+  PLAN_LAST_KNOWN_AGE_KEY,
 } from '../services/healthspanV1_2/HealthspanAggregator';
+import { tryBeginPlanRefreshAsync, endPlanRefresh } from '../services/PlanRefreshBridge';
 import { useUserProfile } from './useUserProfile';
 import {
   PlanId,
@@ -58,6 +62,7 @@ export interface UsePlanReturn {
   loading: boolean;
   error: string | null;
   refetch: () => Promise<void>;
+  reloadFromCacheOnly: () => Promise<void>;
   savePlan: (planId: PlanId, weeklyTargets: WeeklyTargets, options?: { userHasOverridden?: boolean }) => Promise<void>;
   resetToRecommended: () => Promise<void>;
   getRecommendedTargets: (planId: PlanId) => WeeklyTargets;
@@ -234,6 +239,29 @@ export function usePlan(
   const runSequenceRef = useRef(0);
   const isComputingRef = useRef(false);
   const backgroundRefreshKeyRef = useRef<string | null>(null);
+  const lockDeniedRetryRef = useRef<{ intervalId: ReturnType<typeof setInterval>; timeoutId: ReturnType<typeof setTimeout> } | null>(null);
+
+  // A2: Persist age for BG aggregation (FG writes when known)
+  useEffect(() => {
+    const value = String(age);
+    AsyncStorage.setItem(PLAN_LAST_KNOWN_AGE_KEY, value).catch(() => {});
+  }, [age]);
+
+  const reloadFromCacheOnly = useCallback(async () => {
+    const cached = await loadPlanCache();
+    if (!cached || !planState) return;
+    setZoneData(buildDerivedData(planState, cached.zoneData, cached.stepsData, readinessScore));
+    currentZoneDataRef.current = cached.zoneData;
+    zoneVersionRef.current += 1;
+  }, [planState, readinessScore]);
+
+  // Safeguard 3: Re-read cache on app foreground
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (nextState) => {
+      if (nextState === 'active') reloadFromCacheOnly();
+    });
+    return () => sub.remove();
+  }, [reloadFromCacheOnly]);
 
   const refetch = useCallback(async () => {
     if (isComputingRef.current) {
@@ -268,7 +296,7 @@ export function usePlan(
     }
     setPlanState(plan);
 
-    function startAggregation(plan: PlanState, runId: string, runSeq: number) {
+    function startAggregation(plan: PlanState, runId: string, runSeq: number, nativeRunId?: string) {
       isComputingRef.current = true;
       try {
         return Promise.all([
@@ -280,15 +308,18 @@ export function usePlan(
             currentZoneDataRef.current = zones;
             zoneVersionRef.current += 1;
             savePlanCache(zones, steps).catch(() => {});
+            if (nativeRunId) endPlanRefresh(true, nativeRunId);
           })
-          .catch((e) =>
-            setError(e instanceof Error ? e.message : 'Failed to load plan')
-          )
+          .catch((e) => {
+            setError(e instanceof Error ? e.message : 'Failed to load plan');
+            if (nativeRunId) endPlanRefresh(false, nativeRunId);
+          })
           .finally(() => {
             isComputingRef.current = false;
           });
       } catch (e) {
         isComputingRef.current = false;
+        if (nativeRunId) endPlanRefresh(false, nativeRunId);
         throw e;
       }
     }
@@ -299,37 +330,80 @@ export function usePlan(
       zoneVersionRef.current += 1;
       setLoading(false);
       console.log('[usePlan] Using cached zone+steps (cache-first)');
-      const stepRefreshVersion = zoneVersionRef.current;
-      aggregatePlanStepsData()
-        .then((freshSteps) => {
-          if (zoneVersionRef.current !== stepRefreshVersion) return;
-          const latestZones = currentZoneDataRef.current;
-          if (!latestZones) return;
-          setZoneData(buildDerivedData(plan, latestZones, freshSteps, readinessScore));
-        })
-        .catch(() => {});
-
       const dayKey = getPlanCacheDayKey();
       if (backgroundRefreshKeyRef.current !== dayKey) {
-        backgroundRefreshKeyRef.current = dayKey;
-        console.log('[PlanZoneDiagnostic:GUARD]', { runId, runSeq, phase: 'cache-hit-background' }, 'ACQUIRED');
-        console.log('[PlanZoneDiagnostic:TRIGGER]', { runId, runSeq, phase: 'cache-hit-background', renderId: getRenderId?.() });
-        startAggregation(plan, runId, runSeq);
+        const lock = await tryBeginPlanRefreshAsync('fg');
+        if (lock.ok && lock.runId) {
+          backgroundRefreshKeyRef.current = dayKey;
+          console.log('[PlanZoneDiagnostic:GUARD]', { runId, runSeq, phase: 'cache-hit-background' }, 'ACQUIRED');
+          startAggregation(plan, runId, runSeq, lock.runId);
+        }
       }
       return;
     }
 
     console.log('[usePlan] No cache, aggregating zones+steps...');
     setLoading(true);
+    setError(null);
+
+    // Clear any previous retry timers
+    if (lockDeniedRetryRef.current) {
+      clearInterval(lockDeniedRetryRef.current.intervalId);
+      clearTimeout(lockDeniedRetryRef.current.timeoutId);
+      lockDeniedRetryRef.current = null;
+    }
+
+    const lock = await tryBeginPlanRefreshAsync('fg');
+    if (!lock.ok) {
+      // Safeguard 2: cache miss + lock denied — retry loadPlanCache every 12s for 90s, then one more lock attempt
+      const RETRY_INTERVAL_MS = 12_000;
+      const RETRY_WINDOW_MS = 90_000;
+      let elapsed = 0;
+      const intervalId = setInterval(async () => {
+        elapsed += RETRY_INTERVAL_MS;
+        const cached = await loadPlanCache();
+        if (cached) {
+          if (lockDeniedRetryRef.current) {
+            clearInterval(lockDeniedRetryRef.current.intervalId);
+            clearTimeout(lockDeniedRetryRef.current.timeoutId);
+            lockDeniedRetryRef.current = null;
+          }
+          setZoneData(buildDerivedData(plan, cached.zoneData, cached.stepsData, readinessScore));
+          currentZoneDataRef.current = cached.zoneData;
+          zoneVersionRef.current += 1;
+          setLoading(false);
+          setError(null);
+          return;
+        }
+      }, RETRY_INTERVAL_MS);
+      const timeoutId = setTimeout(async () => {
+        if (lockDeniedRetryRef.current) {
+          clearInterval(lockDeniedRetryRef.current.intervalId);
+          lockDeniedRetryRef.current = null;
+        }
+        const lastLock = await tryBeginPlanRefreshAsync('fg');
+        if (lastLock.ok && lastLock.runId) {
+          try {
+            await startAggregation(plan, runId, runSeq, lastLock.runId);
+          } finally {
+            setLoading(false);
+          }
+        } else {
+          setLoading(false);
+          setError('Plan will update shortly. Pull to refresh.');
+        }
+      }, RETRY_WINDOW_MS);
+      lockDeniedRetryRef.current = { intervalId, timeoutId };
+      return;
+    }
+
     if (isComputingRef.current) {
-      console.log('[PlanZoneDiagnostic:GUARD]', { runId, runSeq, phase: 'cache-miss' }, 'ABORT');
       setLoading(false);
       return;
     }
     console.log('[PlanZoneDiagnostic:GUARD]', { runId, runSeq, phase: 'cache-miss' }, 'ACQUIRED');
-    console.log('[PlanZoneDiagnostic:TRIGGER]', { runId, runSeq, phase: 'cache-miss', renderId: getRenderId?.() });
     try {
-      await startAggregation(plan, runId, runSeq);
+      await startAggregation(plan, runId, runSeq, lock.runId);
     } catch (_e) {
       // startAggregation already setError and clears isComputingRef
     } finally {
@@ -375,6 +449,7 @@ export function usePlan(
     loading,
     error,
     refetch,
+    reloadFromCacheOnly,
     savePlan,
     resetToRecommended,
     getRecommendedTargets,
