@@ -499,6 +499,10 @@ function getWorkoutTypeName(workoutValue: string): string {
 
 const DIAG_PLAN_ZONES = __DEV__;
 
+// Stage 2.2: parallel per-workout HR fetches (rollback: set to false)
+const ENABLE_PARALLEL_HR = true;
+const HR_CONCURRENCY = 4;
+
 /** Run logZoneProof only in dev and limit to first workout of the day (avoids doubling HR fetches) */
 const LOG_ZONE_PROOF = __DEV__ && false; // Set true only when debugging zone proofs
 
@@ -925,6 +929,45 @@ export interface PlanZoneData {
   fourWeekAverage: CompletedMinutes | null; // null when <7 days of data
 }
 
+/** Per-workout result from worker phase (Stage 2.2); reducer aggregates these. */
+interface PerWorkoutZoneResult {
+  workoutId: string;
+  workout: HealthKitSample;
+  workoutType: string;
+  startDate: Date;
+  endDate: Date;
+  dateStr: string;
+  weekKey: string;
+  durationMin: number;
+  isStrength: boolean;
+  strengthMinutes: number;
+  zoneMins: { z1: number; z23: number; z45: number };
+  estimated: boolean;
+  observedPeak: number | null;
+  hrSampleCount: number;
+}
+
+/** Run async worker over items with max concurrency; preserves result order. */
+async function mapWithConcurrency<T, R>(
+  items: T[],
+  concurrency: number,
+  worker: (item: T, index: number) => Promise<R>
+): Promise<R[]> {
+  const results = new Array<R>(items.length);
+  let next = 0;
+  async function runner() {
+    while (true) {
+      const i = next++;
+      if (i >= items.length) return;
+      results[i] = await worker(items[i], i);
+    }
+  }
+  await Promise.all(
+    Array.from({ length: Math.min(concurrency, items.length) }, () => runner())
+  );
+  return results;
+}
+
 /** Plan steps data: today, this week, last week, 4-week average, availability */
 export interface PlanStepsData {
   stepsToday: number;
@@ -1231,7 +1274,6 @@ export async function aggregatePlanZoneData(
   const todayStr = getLocalDateString(now);
   const thisWeekEnd = new Date(thisWeekStart.getTime() + 7 * MS_PER_DAY);
 
-  let processedWorkouts = 0;
   if (DIAG_PLAN_ZONES) {
     console.log('[PlanZoneDiagnostic] aggregatePlanZoneData', {
       todayStr,
@@ -1248,6 +1290,21 @@ export async function aggregatePlanZoneData(
   const isCredibleForHRmax = (t: string) =>
     CREDIBLE_WORKOUT_TYPES.some((c) => t.includes(c.replace('HKWorkoutActivityType', '')));
 
+  /** Filtered item passed to worker (or sequential); no aggregation here. */
+  type PlanWorkoutItem = {
+    workout: HealthKitSample;
+    startDate: Date;
+    endDate: Date;
+    dateStr: string;
+    weekKey: string;
+    durationMin: number;
+    isStrength: boolean;
+    workoutId: string;
+    workoutType: string;
+    rhr: number | null;
+  };
+
+  const workoutsToProcess: PlanWorkoutItem[] = [];
   for (const workout of workouts) {
     const startDate = new Date(workout.startDate);
     const endDate = new Date(workout.endDate);
@@ -1267,8 +1324,9 @@ export async function aggregatePlanZoneData(
     const dateStr = getLocalDateString(startDate);
     const weekStart = getWeekStart(startDate);
     const weekKey = getLocalDateString(weekStart);
-
     const workoutId = (workout as any).uuid || `${workout.startDate}_${workout.value}`;
+    const rhr = getRHRForWorkout(rhrByDate, startDate);
+
     if (DIAG_PLAN_ZONES && dateStr === todayStr) {
       console.log('[PlanZoneDiagnostic] Today workout', {
         workoutId: String(workoutId).slice(0, 50),
@@ -1280,63 +1338,155 @@ export async function aggregatePlanZoneData(
       });
     }
 
-    const rhr = getRHRForWorkout(rhrByDate, startDate);
-    const zones = await calculateWorkoutZones(workout, hrMax, rhr, cache, priorForPeak);
-    processedWorkouts++;
-    console.log('[PlanZoneDiagnostic:ZONE]', { runId, runSeq, processedWorkouts, workoutId: String(workoutId).slice(0, 50), hrSampleCount: zones.hrSampleCount });
+    workoutsToProcess.push({
+      workout,
+      startDate,
+      endDate,
+      dateStr,
+      weekKey,
+      durationMin,
+      isStrength,
+      workoutId,
+      workoutType,
+      rhr,
+    });
+  }
 
-    if (!zones.estimated && zones.observedPeak != null && isCredibleForHRmax(workoutType)) {
-      observedPeaks.push({
-        peak: zones.observedPeak,
-        workoutId: String((workout as any).uuid ?? workout.startDate),
+  function buildPerWorkoutResult(
+    item: PlanWorkoutItem,
+    zones: { z1: number; z23: number; z45: number; estimated: boolean; observedPeak: number | null; hrSampleCount: number }
+  ): PerWorkoutZoneResult {
+    return {
+      workoutId: item.workoutId,
+      workout: item.workout,
+      workoutType: item.workoutType,
+      startDate: item.startDate,
+      endDate: item.endDate,
+      dateStr: item.dateStr,
+      weekKey: item.weekKey,
+      durationMin: item.durationMin,
+      isStrength: item.isStrength,
+      strengthMinutes: item.isStrength ? item.durationMin : 0,
+      zoneMins: { z1: zones.z1, z23: zones.z23, z45: zones.z45 },
+      estimated: zones.estimated,
+      observedPeak: zones.observedPeak ?? null,
+      hrSampleCount: zones.hrSampleCount ?? 0,
+    };
+  }
+
+  let completed = 0;
+  const parallelResults = (): Promise<PerWorkoutZoneResult[]> =>
+    mapWithConcurrency(
+      workoutsToProcess,
+      HR_CONCURRENCY,
+      async (item, _idx) => {
+        const zones = await calculateWorkoutZones(item.workout, hrMax, item.rhr, cache, priorForPeak);
+        completed++;
+        console.log('[PlanZoneDiagnostic:ZONE]', {
+          runId,
+          runSeq,
+          completed,
+          workoutId: String(item.workoutId).slice(0, 50),
+          hrSampleCount: zones.hrSampleCount ?? 0,
+        });
+        return buildPerWorkoutResult(item, zones);
+      }
+    );
+
+  const sequentialFallback = async (): Promise<PerWorkoutZoneResult[]> => {
+    const results: PerWorkoutZoneResult[] = [];
+    for (const item of workoutsToProcess) {
+      const zones = await calculateWorkoutZones(item.workout, hrMax, item.rhr, cache, priorForPeak);
+      completed++;
+      console.log('[PlanZoneDiagnostic:ZONE]', {
+        runId,
+        runSeq,
+        completed,
+        workoutId: String(item.workoutId).slice(0, 50),
+        hrSampleCount: zones.hrSampleCount ?? 0,
       });
+      results.push(buildPerWorkoutResult(item, zones));
+    }
+    return results;
+  };
+
+  const producePhaseStart = Date.now();
+  console.log('[PlanZoneDiagnostic:PRODUCE]', {
+    runId,
+    runSeq,
+    mode: ENABLE_PARALLEL_HR ? 'PARALLEL' : 'SEQUENTIAL',
+    concurrency: ENABLE_PARALLEL_HR ? HR_CONCURRENCY : 1,
+    workoutCount: workoutsToProcess.length,
+  });
+  const perWorkoutResults = ENABLE_PARALLEL_HR
+    ? await parallelResults()
+    : await sequentialFallback();
+  const producePhaseMs = Date.now() - producePhaseStart;
+  console.log('[PlanZoneDiagnostic:PRODUCE]', 'DONE', { runId, runSeq, producePhaseMs, resultCount: perWorkoutResults.length });
+
+  const processedWorkouts = perWorkoutResults.length;
+
+  // Single reducer: same aggregation logic for both parallel and sequential
+  const startMs = (d: Date) => (d instanceof Date ? d : new Date(d)).getTime();
+  const thisWeekStartMs = startMs(thisWeekStart);
+  const thisWeekEndMs = startMs(thisWeekEnd);
+  const lastWeekStartMs = startMs(lastWeekStart);
+  const fourWeeksAgoMs = startMs(fourWeeksAgo);
+
+  for (const result of perWorkoutResults) {
+    const { dateStr, weekKey, durationMin, isStrength, zoneMins, estimated, observedPeak, workout, workoutType } = result;
+    const startDate = result.startDate instanceof Date ? result.startDate : new Date(result.startDate);
+    const t = startDate.getTime();
+
+    if (!estimated && observedPeak != null && isCredibleForHRmax(workoutType)) {
+      observedPeaks.push({ peak: observedPeak, workoutId: result.workoutId });
     }
 
     if (DIAG_PLAN_ZONES && dateStr === todayStr) {
       console.log('[PlanZoneDiagnostic] Today workout zones', {
         durationMin: Math.round(durationMin * 10) / 10,
-        z1: Math.round(zones.z1 * 10) / 10,
-        z23: Math.round(zones.z23 * 10) / 10,
-        z45: Math.round(zones.z45 * 10) / 10,
-        estimated: zones.estimated,
+        z1: Math.round(zoneMins.z1 * 10) / 10,
+        z23: Math.round(zoneMins.z23 * 10) / 10,
+        z45: Math.round(zoneMins.z45 * 10) / 10,
+        estimated,
       });
-      if (LOG_ZONE_PROOF && !zones.estimated) {
-        logZoneProof(workout, hrMax, rhr).catch(() => {});
+      if (LOG_ZONE_PROOF && !estimated) {
+        logZoneProof(workout, hrMax, getRHRForWorkout(rhrByDate, startDate)).catch(() => {});
       }
     }
 
     if (isStrength) {
       if (dateStr === todayStr) todayCompleted.strength += durationMin;
-      if (startDate >= thisWeekStart && startDate < thisWeekEnd) thisWeekCompleted.strength += durationMin;
-      if (startDate >= lastWeekStart && startDate < thisWeekStart) lastWeekCompleted.strength += durationMin;
+      if (t >= thisWeekStartMs && t < thisWeekEndMs) thisWeekCompleted.strength += durationMin;
+      if (t >= lastWeekStartMs && t < thisWeekStartMs) lastWeekCompleted.strength += durationMin;
     }
 
     if (dateStr === todayStr) {
-      todayCompleted.zone1 += zones.z1;
-      todayCompleted.zones2to3 += zones.z23;
-      todayCompleted.zones4to5 += zones.z45;
+      todayCompleted.zone1 += zoneMins.z1;
+      todayCompleted.zones2to3 += zoneMins.z23;
+      todayCompleted.zones4to5 += zoneMins.z45;
     }
-    if (startDate >= thisWeekStart && startDate < thisWeekEnd) {
-      thisWeekCompleted.zone1 += zones.z1;
-      thisWeekCompleted.zones2to3 += zones.z23;
-      thisWeekCompleted.zones4to5 += zones.z45;
+    if (t >= thisWeekStartMs && t < thisWeekEndMs) {
+      thisWeekCompleted.zone1 += zoneMins.z1;
+      thisWeekCompleted.zones2to3 += zoneMins.z23;
+      thisWeekCompleted.zones4to5 += zoneMins.z45;
     }
-    if (startDate >= lastWeekStart && startDate < thisWeekStart) {
-      lastWeekCompleted.zone1 += zones.z1;
-      lastWeekCompleted.zones2to3 += zones.z23;
-      lastWeekCompleted.zones4to5 += zones.z45;
+    if (t >= lastWeekStartMs && t < thisWeekStartMs) {
+      lastWeekCompleted.zone1 += zoneMins.z1;
+      lastWeekCompleted.zones2to3 += zoneMins.z23;
+      lastWeekCompleted.zones4to5 += zoneMins.z45;
     }
 
-    if (startDate >= fourWeeksAgo) {
+    if (t >= fourWeeksAgoMs) {
       let wk = weeklyMap.get(weekKey);
       if (!wk) {
         wk = { ...zero };
         weeklyMap.set(weekKey, wk);
       }
       if (isStrength) wk.strength += durationMin;
-      wk.zone1 += zones.z1;
-      wk.zones2to3 += zones.z23;
-      wk.zones4to5 += zones.z45;
+      wk.zone1 += zoneMins.z1;
+      wk.zones2to3 += zoneMins.z23;
+      wk.zones4to5 += zoneMins.z45;
     }
   }
 
