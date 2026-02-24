@@ -972,15 +972,17 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
           {/* Data availability checks for CardState and Banner */}
           {/* CRITICAL: Define these before banner so both banner and cards use same logic */}
           {(() => {
-            // Data availability checks for required signals
+            // Data availability: require real sleep (watch worn overnight) for Sleep and Readiness
             const hasSleepData = sleepScoreComponents && 
               sleepScoreComponents.final !== undefined &&
-              sleepScoreComponents.final !== null;
+              sleepScoreComponents.final !== null &&
+              isSleepScoreRealData;
             
             const hasReadinessData = readinessComponents && 
               readinessComponents.final !== undefined && 
               readinessComponents.final !== null &&
-              !isNaN(readinessComponents.final);
+              !isNaN(readinessComponents.final) &&
+              isSleepScoreRealData;
             
             const hasStressData = stressV1_4Score > 0;
             
@@ -1137,10 +1139,11 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
           
           {/* Rank 1: Sleep / Recharge */}
           {(() => {
-            // Allow 0 score (valid)
+            // Require real sleep (watch worn overnight); otherwise show lock + "No sleep data yet"
             const hasSleepData = sleepScoreComponents && 
               sleepScoreComponents.final !== undefined &&
-              sleepScoreComponents.final !== null;
+              sleepScoreComponents.final !== null &&
+              isSleepScoreRealData;
 
             console.log('🎯 [PROGRESSIVE LOADING] Sleep Card State Check:', {
               sleepScoreComponents: !!sleepScoreComponents,
@@ -1185,11 +1188,12 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
           
           {/* Rank 2: Readiness / Recovery Capacity v1.2 */}
           {(() => {
-            // Allow 0 score (valid - complete depletion)
+            // Require real sleep for readiness (readiness needs sleep & HR); otherwise show lock + no data
             const hasReadinessData = readinessComponents && 
               readinessComponents.final !== undefined && 
               readinessComponents.final !== null &&
-              !isNaN(readinessComponents.final);
+              !isNaN(readinessComponents.final) &&
+              isSleepScoreRealData;
 
             const readinessCardState = deriveCardState(
               loading,
