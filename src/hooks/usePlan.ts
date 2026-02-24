@@ -15,6 +15,7 @@ import {
   savePlanCache,
   PLAN_LAST_KNOWN_AGE_KEY,
 } from '../services/healthspanV1_2/HealthspanAggregator';
+import { sumMinutes } from '../services/healthspanV1_2/planUtils';
 import { tryBeginPlanRefreshAsync, endPlanRefresh } from '../services/PlanRefreshBridge';
 import { useUserProfile } from './useUserProfile';
 import {
@@ -66,10 +67,6 @@ export interface UsePlanReturn {
   savePlan: (planId: PlanId, weeklyTargets: WeeklyTargets, options?: { userHasOverridden?: boolean }) => Promise<void>;
   resetToRecommended: () => Promise<void>;
   getRecommendedTargets: (planId: PlanId) => WeeklyTargets;
-}
-
-function sumMinutes(m: CompletedMinutes): number {
-  return m.zone1 + m.zones2to3 + m.zones4to5 + m.strength;
 }
 
 /** Remaining days: Mon=7, Tue=6, ..., Sun=1 */

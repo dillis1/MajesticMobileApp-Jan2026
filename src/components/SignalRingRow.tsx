@@ -28,6 +28,7 @@ interface SignalRingRowProps {
   physicalEffort?: { displayValue: number; fillPercent: number; onPress?: () => void; locked?: boolean };
   
   // Extended signals
+  plan?: { score: number; onPress?: () => void; locked?: boolean };
   trainingLoad?: { score: number; onPress?: () => void; locked?: boolean };
   aging?: { score: number; onPress?: () => void; locked?: boolean };
   symptomRadar?: { score: number; onPress?: () => void; locked?: boolean };
@@ -37,11 +38,11 @@ interface SignalRingRowProps {
 }
 
 export const DEFAULT_TILE_ORDER: (keyof SignalRingRowProps)[] = [
-  'sleep', 'readiness', 'stress', 'physicalEffort', 'trainingLoad', 'aging', 'symptomRadar', 'fitness',
+  'sleep', 'readiness', 'plan', 'stress', 'physicalEffort', 'trainingLoad', 'aging', 'symptomRadar', 'fitness',
 ];
 
 export const NO_SLEEP_TILE_ORDER: (keyof SignalRingRowProps)[] = [
-  'stress', 'physicalEffort', 'trainingLoad', 'aging', 'symptomRadar', 'fitness', 'sleep', 'readiness',
+  'plan', 'stress', 'physicalEffort', 'trainingLoad', 'aging', 'symptomRadar', 'fitness', 'sleep', 'readiness',
 ];
 
 const SignalRingRow: React.FC<SignalRingRowProps> = memo(({
@@ -49,17 +50,19 @@ const SignalRingRow: React.FC<SignalRingRowProps> = memo(({
   readiness,
   stress,
   physicalEffort,
+  plan,
   trainingLoad,
   aging,
   symptomRadar,
   fitness,
   tileOrder = DEFAULT_TILE_ORDER,
 }) => {
-  type TileKey = 'sleep' | 'readiness' | 'stress' | 'physicalEffort' | 'trainingLoad' | 'aging' | 'symptomRadar' | 'fitness';
+  type TileKey = 'sleep' | 'readiness' | 'stress' | 'physicalEffort' | 'plan' | 'trainingLoad' | 'aging' | 'symptomRadar' | 'fitness';
   const buildConfigs = (): Partial<Record<TileKey, SignalConfig>> => {
     const c: Partial<Record<TileKey, SignalConfig>> = {};
     if (sleep) c.sleep = { displayValue: sleep.locked ? '--' : String(Math.round(sleep.score)), fillPercent: sleep.locked ? 0 : Math.min(Math.max(sleep.score, 0), 100), icon: 'moon.zzz.fill', label: 'Sleep', onPress: sleep.locked ? undefined : sleep.onPress, locked: sleep.locked };
     if (readiness) c.readiness = { displayValue: readiness.locked ? '--' : String(Math.round(readiness.score)), fillPercent: readiness.locked ? 0 : Math.min(Math.max(readiness.score, 0), 100), icon: 'sparkles', label: 'Readiness', onPress: readiness.locked ? undefined : readiness.onPress, locked: readiness.locked };
+    if (plan) c.plan = { displayValue: plan.locked ? '--' : String(Math.round(plan.score)), fillPercent: plan.locked ? 0 : Math.min(Math.max(plan.score, 0), 100), icon: 'checklist', label: 'Plan', onPress: plan.locked ? undefined : plan.onPress, locked: plan.locked };
     if (stress) c.stress = { displayValue: stress.locked ? '--' : String(Math.round(stress.score)), fillPercent: stress.locked ? 0 : Math.min(Math.max(stress.score, 0), 100), icon: 'activity', label: 'Stress', onPress: stress.locked ? undefined : stress.onPress, locked: stress.locked };
     if (physicalEffort) c.physicalEffort = { displayValue: physicalEffort.locked ? '--' : String(Math.round(physicalEffort.displayValue)), fillPercent: physicalEffort.locked ? 0 : Math.min(Math.max(physicalEffort.fillPercent, 0), 100), icon: 'shoe.fill', label: 'Effort', onPress: physicalEffort.locked ? undefined : physicalEffort.onPress, locked: physicalEffort.locked };
     if (trainingLoad) c.trainingLoad = { displayValue: trainingLoad.locked ? '--' : String(Math.round(trainingLoad.score)), fillPercent: trainingLoad.locked ? 0 : Math.min(Math.max(trainingLoad.score, 0), 100), icon: 'dumbbell.fill', label: 'Training', onPress: trainingLoad.locked ? undefined : trainingLoad.onPress, locked: trainingLoad.locked };

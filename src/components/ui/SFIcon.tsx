@@ -20,6 +20,8 @@ import {
   Dumbbell,
   Orbit,
   ChevronRight,
+  Star,
+  ListChecks,
 } from 'lucide-react-native';
 
 export type SFIconName =
@@ -45,7 +47,9 @@ export type SFIconName =
   | 'flame.fill'
   | 'orbit'
   | 'activity'
-  | 'chevron.right';
+  | 'chevron.right'
+  | 'star.fill'
+  | 'checklist';
 
 export type SFIconWeight = 'regular' | 'medium' | 'semibold';
 
@@ -88,6 +92,8 @@ const ICON_COMPONENTS: Record<SFIconName, React.ComponentType<any>> = {
   'circle.lefthalf.filled': Moon,
   'circle.dashed': Target,
   'chevron.right': ChevronRight,
+  'star.fill': Star,
+  'checklist': ListChecks,
 };
 
 /**

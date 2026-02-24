@@ -70,6 +70,7 @@ import { TrainingLoadMetrics } from '../types/trainingLoad';
 import { CardState, EmptyReason, deriveCardState, getEmptyReason, PermissionState } from '../types/cardState';
 import { CardLoadingSkeleton, CardEmptyState } from './ui/CardShell';
 import AnalyticsService from '../services/AnalyticsService';
+import { sumMinutes } from '../services/healthspanV1_2/planUtils';
 
 interface HealthMetricsComponentProps {
   onUploadPress?: () => void;
@@ -375,6 +376,21 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
     (symptomRadarData.status === 'active' || symptomRadarData.status === 'provisional') &&
     (symptomRadarData.radarLevel === 'minor_signs' || symptomRadarData.radarLevel === 'major_signs')
   ), [symptomRadarData]);
+
+  // Plan mini ring: always pass plan (no-data state when unavailable) so slot is stable
+  const planRing = React.useMemo(() => {
+    if (!zoneData || planLoading || zoneData.todayPlanned == null || zoneData.todayCompleted == null)
+      return { score: 0, locked: true };
+    const totalPlanned = sumMinutes(zoneData.todayPlanned);
+    const totalCompleted = sumMinutes(zoneData.todayCompleted);
+    if (totalPlanned <= 0) return { score: 0, locked: true };
+    const score = Math.min(100, Math.round((totalCompleted / totalPlanned) * 100));
+    return {
+      score,
+      onPress: () => { reloadFromCacheOnly(); setShowPlanDetails(true); },
+      locked: false,
+    };
+  }, [zoneData, planLoading, reloadFromCacheOnly]);
 
   // Helper functions for stress persistence
   const getMidnightTimestamp = (): number => {
@@ -1229,6 +1245,7 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
                   ? { displayValue: physicalEffortData.todayValue ?? 0, fillPercent: physicalEffortData.todayPctOfBaseline ?? 0, onPress: handlePhysicalEffortClick }
                   : { displayValue: 0, fillPercent: 0, locked: true }
                 }
+                plan={planRing}
                 trainingLoad={trainingLoadMetrics
                   ? { score: calculateTrainingLoadRingFill(trainingLoadMetrics.loadRatio || 0), onPress: handleTrainingLoadClick }
                   : { score: 0, locked: true }
