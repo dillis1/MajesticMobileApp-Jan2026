@@ -14,6 +14,7 @@ import {
   FitnessStatus,
   VO2MaxSample
 } from '../types/health';
+import AnalyticsService from '../services/AnalyticsService';
 
 export interface FitnessState {
   fitnessData: FitnessData | null;
@@ -91,6 +92,12 @@ export const useFitnessData = () => {
         
         // Log filtered samples
         console.log(`   ✅ Valid samples after filtering: ${vo2MaxSamples.length}`);
+        
+        // Track raw VO2Max data for diagnostics
+        AnalyticsService.trackHealthKitRaw({
+          vo2MaxSamples: vo2MaxSamples.length,
+          hasError: false,
+        });
         
         isRealData = vo2MaxSamples.length > 0;
         

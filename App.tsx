@@ -6,7 +6,7 @@
  */
 
 import React, { useState, useEffect } from 'react';
-import { StatusBar, useColorScheme, Modal, View, ActivityIndicator, StyleSheet } from 'react-native';
+import { StatusBar, useColorScheme, Modal, View, ActivityIndicator, StyleSheet, AppState } from 'react-native';
 import {
   SafeAreaProvider,
 } from 'react-native-safe-area-context';
@@ -16,6 +16,7 @@ import OnboardingFlow from './src/components/onboarding/OnboardingFlow';
 import OnboardingService from './src/services/OnboardingService';
 import { HEALTH_COLORS } from './src/constants/healthConstants';
 import { useAppBootstrap } from './src/hooks/useAppBootstrap';
+import AnalyticsService from './src/services/AnalyticsService';
 
 // Dev helpers for testing
 if (__DEV__) {
@@ -29,6 +30,7 @@ function App() {
   
   const isDarkMode = useColorScheme() === 'dark';
   const [showUploadModal, setShowUploadModal] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
 
   useAppBootstrap();
   
@@ -63,6 +65,10 @@ function App() {
       }
       
       setShowOnboarding(shouldShow);
+      setIsLoading(false);
+      if (!shouldShow) {
+        await AnalyticsService.trackSessionStart();
+      }
     };
     checkOnboarding();
   }, []);
@@ -81,9 +87,22 @@ function App() {
     });
   }, []);
 
+  // Track session when app resumes from background
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', (nextAppState) => {
+      if (nextAppState === 'active' && !showOnboarding && !isLoading) {
+        AnalyticsService.trackSessionStart();
+      }
+    });
+
+    return () => subscription.remove();
+  }, [showOnboarding, isLoading]);
+
   // Handle onboarding completion
-  const handleOnboardingComplete = () => {
+  const handleOnboardingComplete = async () => {
     setShowOnboarding(false);
+    // Track session when user completes onboarding
+    await AnalyticsService.trackSessionStart();
   };
 
   // Show onboarding if needed (full-screen overlay)

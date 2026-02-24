@@ -13,6 +13,7 @@ import { ReadinessBaselineService } from '../services/ReadinessBaselineService';
 import { getFinalizationEntry, setFinalizationEntry, isNoDataSentinel, NO_DATA_SENTINEL } from '../services/FinalizationService';
 import { computeSleepForDate } from '../services/SleepFinalizationService';
 import { HEALTH_PERMISSIONS } from '../constants/healthConstants';
+import AnalyticsService from '../services/AnalyticsService';
 
 export type PermissionState = 'checking' | 'granted' | 'denied' | 'not_requested';
 
@@ -293,6 +294,18 @@ export const useHealthDataConsolidated = (): UseHealthDataReturn => {
         wristTemperature,
         respirationRate
       ] = fastMetricsResults;
+
+      // Log raw HealthKit data for diagnostics (heartRate not fetched in fast loop, so 0)
+      const stepsValueRaw = steps.status === 'fulfilled' ? steps.value : 0;
+      const hrvValueRaw = heartRateVariability.status === 'fulfilled' ? heartRateVariability.value : 0;
+      const caloriesValue = calories.status === 'fulfilled' ? calories.value : 0;
+      AnalyticsService.trackHealthKitRaw({
+        heartRateBpm: 0,
+        hrvMs: hrvValueRaw,
+        stepsCount: stepsValueRaw,
+        activeEnergyKcal: caloriesValue,
+        hasError: false,
+      });
       
       const totalBasicMetricsTime = Date.now() - basicMetricsStart;
       console.log(`[TIMING] Basic metrics (excluding slow HeartRate) took ${totalBasicMetricsTime}ms (total time from start: ${Date.now() - start}ms)`);

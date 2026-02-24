@@ -69,6 +69,7 @@ import { SleepScoreComponents, ReadinessComponents, StabilityBand, HealthMetrics
 import { TrainingLoadMetrics } from '../types/trainingLoad';
 import { CardState, EmptyReason, deriveCardState, getEmptyReason, PermissionState } from '../types/cardState';
 import { CardLoadingSkeleton, CardEmptyState } from './ui/CardShell';
+import AnalyticsService from '../services/AnalyticsService';
 
 interface HealthMetricsComponentProps {
   onUploadPress?: () => void;
@@ -291,6 +292,49 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
   const stressV1_4LastUpdateRef = useRef<number>(0);
   const [stressStateLoading, setStressStateLoading] = useState(true);
   const lastSaveTimeRef = useRef<number>(0);
+  const hasLoggedHealthFetchRef = useRef(false);
+  const logTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  
+  // Tile click handlers with analytics tracking
+  const handleSleepClick = () => {
+    AnalyticsService.trackTileClick('Sleep');
+    setShowSleepDetails(true);
+  };
+  
+  const handleReadinessClick = () => {
+    AnalyticsService.trackTileClick('Readiness');
+    setShowReadinessDetailsV1_2(true);
+  };
+  
+  const handleStressClick = () => {
+    AnalyticsService.trackTileClick('Stress');
+    setShowStressDetailsV1_4(true);
+  };
+  
+  const handlePhysicalEffortClick = () => {
+    AnalyticsService.trackTileClick('Physical Effort');
+    setShowPhysicalEffortDetails(true);
+  };
+  
+  const handleTrainingLoadClick = () => {
+    AnalyticsService.trackTileClick('Training Load');
+    setShowTrainingLoadDetails(true);
+  };
+  
+  const handleMajesticAgeClick = () => {
+    AnalyticsService.trackTileClick('Majestic Age');
+    setShowMajesticAgeDetailsV1_2(true);
+  };
+  
+  const handleSymptomRadarClick = () => {
+    AnalyticsService.trackTileClick('Symptom Radar');
+    setShowSymptomRadarDetails(true);
+  };
+  
+  const handleFitnessClick = () => {
+    AnalyticsService.trackTileClick('Fitness');
+    setShowFitnessDetails(true);
+  };
   
   // Check if readiness sample data is loaded
   const readinessState = sampleDataService.getReadinessState();
@@ -744,6 +788,75 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
     calculateSymptomRadar();
   }, [stabilityState.data]);
 
+  // Timeout fallback: Force log after 30s even if some signals still loading
+  useEffect(() => {
+    logTimeoutRef.current = setTimeout(() => {
+      if (!hasLoggedHealthFetchRef.current && metrics) {
+        console.warn('[HealthMetrics] Forcing health log after 30s timeout (some signals may still be loading)');
+        hasLoggedHealthFetchRef.current = true;
+        
+        AnalyticsService.trackHealthFetchResult({
+          sleep: metrics.sleep !== undefined ? metrics.sleep : 0,
+          hrv: metrics.hrv !== undefined ? metrics.hrv : null,
+          readiness: metrics.readiness !== undefined ? metrics.readiness : 0,
+          trainingLoad: trainingLoadMetrics?.loadRatio !== undefined ? trainingLoadMetrics.loadRatio : null,
+          fitness: fitnessScore !== undefined ? fitnessScore : null,
+          stress: metrics.stressScore !== undefined ? metrics.stressScore : 0,
+          physicalEffort: physicalEffortData?.todayValue !== undefined ? physicalEffortData.todayValue : null,
+          symptomRadar: symptomRadarData?.radarScore !== undefined ? symptomRadarData.radarScore : null,
+        });
+      }
+    }, 30000);
+    
+    return () => {
+      if (logTimeoutRef.current) clearTimeout(logTimeoutRef.current);
+    };
+  }, []); // Run once on mount
+
+  // Track health fetch results for debugging (ONCE per session, after ALL signals ready)
+  useEffect(() => {
+    // CRITICAL: Wait for ALL signals to finish loading
+    const allSignalsReady = 
+      !loading &&
+      !stabilityLoading &&
+      !fitnessLoading &&
+      !majesticAgeV1_2Loading &&
+      !physicalEffortLoading &&
+      !stressStateLoading &&
+      metrics;
+      
+    if (allSignalsReady && !hasLoggedHealthFetchRef.current) {
+      hasLoggedHealthFetchRef.current = true;
+      
+      // Clear timeout since we're logging now
+      if (logTimeoutRef.current) clearTimeout(logTimeoutRef.current);
+      
+      console.log('[HealthMetrics] All signals loaded, logging to Supabase...');
+      AnalyticsService.trackHealthFetchResult({
+        sleep: metrics.sleep !== undefined ? metrics.sleep : 0,
+        hrv: metrics.hrv !== undefined ? metrics.hrv : null,
+        readiness: metrics.readiness !== undefined ? metrics.readiness : 0,
+        trainingLoad: trainingLoadMetrics?.loadRatio !== undefined ? trainingLoadMetrics.loadRatio : null,
+        fitness: fitnessScore !== undefined ? fitnessScore : null,
+        stress: metrics.stressScore !== undefined ? metrics.stressScore : 0,
+        physicalEffort: physicalEffortData?.todayValue !== undefined ? physicalEffortData.todayValue : null,
+        symptomRadar: symptomRadarData?.radarScore !== undefined ? symptomRadarData.radarScore : null,
+      });
+    }
+  }, [
+    loading,
+    stabilityLoading,
+    fitnessLoading,
+    majesticAgeV1_2Loading,
+    physicalEffortLoading,
+    stressStateLoading,
+    metrics,
+    trainingLoadMetrics,
+    fitnessScore,
+    physicalEffortData,
+    symptomRadarData
+  ]);
+
   // Derived booleans to avoid accidentally rendering raw numbers as children
   // Always show fitness card (even if there's an error or no data, so user can see the state)
   const shouldShowFitnessCard = true;
@@ -809,35 +922,35 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
               
               <SignalRingRow
                 sleep={enhancedMetrics?.sleep 
-                  ? { score: enhancedMetrics.sleep, onPress: () => setShowSleepDetails(true) }
+                  ? { score: enhancedMetrics.sleep, onPress: handleSleepClick }
                   : { score: 0, locked: true }
                 }
                 readiness={enhancedMetrics?.readiness
-                  ? { score: enhancedMetrics.readiness, onPress: () => setShowReadinessDetailsV1_2(true) }
+                  ? { score: enhancedMetrics.readiness, onPress: handleReadinessClick }
                   : { score: 0, locked: true }
                 }
                 stress={stressV1_4Score
-                  ? { score: stressV1_4Score, onPress: () => setShowStressDetailsV1_4(true) }
+                  ? { score: stressV1_4Score, onPress: handleStressClick }
                   : { score: 0, locked: true }
                 }
                 physicalEffort={physicalEffortData
-                  ? { displayValue: physicalEffortData.todayValue ?? 0, fillPercent: physicalEffortData.todayPctOfBaseline ?? 0, onPress: () => setShowPhysicalEffortDetails(true) }
+                  ? { displayValue: physicalEffortData.todayValue ?? 0, fillPercent: physicalEffortData.todayPctOfBaseline ?? 0, onPress: handlePhysicalEffortClick }
                   : { displayValue: 0, fillPercent: 0, locked: true }
                 }
                 trainingLoad={trainingLoadMetrics
-                  ? { score: calculateTrainingLoadRingFill(trainingLoadMetrics.loadRatio || 0), onPress: () => setShowTrainingLoadDetails(true) }
+                  ? { score: calculateTrainingLoadRingFill(trainingLoadMetrics.loadRatio || 0), onPress: handleTrainingLoadClick }
                   : { score: 0, locked: true }
                 }
                 aging={majesticAgeV1_2Result?.ageNow
-                  ? { score: Math.round(majesticAgeV1_2Result.ageNow.ageYears || 0), onPress: () => setShowMajesticAgeDetailsV1_2(true) }
+                  ? { score: Math.round(majesticAgeV1_2Result.ageNow.ageYears || 0), onPress: handleMajesticAgeClick }
                   : { score: 0, locked: true }
                 }
                 symptomRadar={symptomRadarData?.radarScore
-                  ? { score: symptomRadarData.radarScore, onPress: () => setShowSymptomRadarDetails(true) }
+                  ? { score: symptomRadarData.radarScore, onPress: handleSymptomRadarClick }
                   : { score: 0, locked: true }
                 }
                 fitness={enhancedMetrics?.fitnessScore
-                  ? { score: enhancedMetrics.fitnessScore, onPress: () => setShowFitnessDetails(true) }
+                  ? { score: enhancedMetrics.fitnessScore, onPress: handleFitnessClick }
                   : { score: 0, locked: true }
                 }
               />
@@ -1055,7 +1168,7 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
                     isRealData={isSleepScoreRealData}
                     sleepMetrics={metrics}
                     locked={!hasSleepData}
-                    onPress={() => setShowSleepDetails(true)}
+                    onPress={handleSleepClick}
                   />
                 )}
               </View>
@@ -1090,7 +1203,7 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
                     readinessData={readinessData}
                     isRealData={isReadinessRealData}
                     locked={!hasReadinessData}
-                    onPress={() => setShowReadinessDetailsV1_2(true)}
+                    onPress={handleReadinessClick}
                   />
                 )}
               </View>
@@ -1138,7 +1251,7 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
                     timestamp={stressV1_4Timestamp}
                     isRealData={stressData?.isRealData}
                     locked={!hasStressData}
-                    onPress={() => setShowStressDetailsV1_4(true)}
+                    onPress={handleStressClick}
                   />
                 )}
               </View>
@@ -1173,7 +1286,7 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
                   <PhysicalEffortCard 
                     data={physicalEffortData}
                     locked={!hasPhysicalEffortData}
-                    onPress={() => setShowPhysicalEffortDetails(true)}
+                    onPress={handlePhysicalEffortClick}
                   />
                 )}
               </View>
@@ -1216,7 +1329,7 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
                   <TrainingLoadScoreCard 
                     trainingLoadMetrics={trainingLoadMetrics}
                     locked={!trainingLoadMetrics || (trainingLoadMetrics.acuteLoad === 0 && trainingLoadMetrics.chronicLoad === 0)}
-                    onPress={() => setShowTrainingLoadDetails(true)}
+                    onPress={handleTrainingLoadClick}
                   />
                 )}
               </View>
@@ -1250,7 +1363,7 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
                   <MajesticAgeScoreCardV1_2
                     paceResult={majesticAgeV1_2Result}
                     locked={!hasMajesticAgeData}
-                    onPress={() => setShowMajesticAgeDetailsV1_2(true)}
+                    onPress={handleMajesticAgeClick}
                   />
                 )}
               </View>
@@ -1305,7 +1418,7 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
                     radarLevel={symptomRadarData.radarLevel}
                     status={symptomRadarData.status}
                     locked={!hasSymptomRadarData}
-                    onPress={() => setShowSymptomRadarDetails(true)}
+                    onPress={handleSymptomRadarClick}
                   />
                 )}
               </View>
@@ -1342,7 +1455,7 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
                     vo2Max={vo2MaxValue}
                     isRealData={fitnessIsRealData}
                     locked={!hasFitnessData}
-                    onPress={() => setShowFitnessDetails(true)}
+                    onPress={handleFitnessClick}
                   />
                 )}
               </View>
