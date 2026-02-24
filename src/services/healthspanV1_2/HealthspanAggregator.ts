@@ -119,7 +119,6 @@ const ZONE_CACHE_MAX_AGE_DAYS = 180;
 const LAST_PROCESSED_WORKOUT_KEY = 'plan_lastProcessedWorkoutEndTime';
 const LAST_PROCESSED_HR_TIMESTAMP_KEY = 'plan_lastProcessedHRTimestamp';
 const LAST_PROCESSED_HR_COUNT_KEY = 'plan_lastProcessedHRCount';
-const HR_METADATA_WINDOW_DAYS = 180;
 
 // Steps cache (Progressive Loading Plan Phase 4): 180 days, backfill detection
 const STEPS_CACHE_KEY = 'steps_cache_180d_v1';
@@ -965,17 +964,9 @@ async function loadLastProcessedMetadata(): Promise<{
   };
 }
 
-/** Save last-processed metadata after zone computation */
-async function saveLastProcessedMetadata(
-  lastProcessedWorkoutEndTime: string,
-  lastProcessedHRTimestamp: string,
-  lastProcessedHRCount: number
-): Promise<void> {
-  await Promise.all([
-    AsyncStorage.setItem(LAST_PROCESSED_WORKOUT_KEY, lastProcessedWorkoutEndTime),
-    AsyncStorage.setItem(LAST_PROCESSED_HR_TIMESTAMP_KEY, lastProcessedHRTimestamp),
-    AsyncStorage.setItem(LAST_PROCESSED_HR_COUNT_KEY, String(lastProcessedHRCount)),
-  ]);
+/** Save last-processed metadata after zone computation (workout-only; HR metadata removed to avoid 180-day fetch). */
+async function saveLastProcessedMetadata(lastProcessedWorkoutEndTime: string): Promise<void> {
+  await AsyncStorage.setItem(LAST_PROCESSED_WORKOUT_KEY, lastProcessedWorkoutEndTime);
 }
 
 /** Check if Plan cache should be invalidated (new workout only; HR check deferred - 180d fetch is too slow) */
@@ -1360,14 +1351,7 @@ export async function aggregatePlanZoneData(
       const end = (w as any).endDate ?? w.startDate;
       return end && (!max || String(end) > max) ? String(end) : max;
     }, '') || now.toISOString();
-  const hrWindowEnd = new Date();
-  const hrWindowStart = new Date(hrWindowEnd.getTime() - HR_METADATA_WINDOW_DAYS * MS_PER_DAY);
-  const hrMeta = await HealthKitService.getHeartRateMetadataInRange(hrWindowStart, hrWindowEnd);
-  await saveLastProcessedMetadata(
-    maxWorkoutEnd,
-    hrMeta.latestTimestamp ?? hrWindowEnd.toISOString(),
-    hrMeta.count
-  );
+  await saveLastProcessedMetadata(maxWorkoutEnd);
 
   if (DIAG_PLAN_ZONES) {
     const totalToday = todayCompleted.zone1 + todayCompleted.zones2to3 + todayCompleted.zones4to5 + todayCompleted.strength;
