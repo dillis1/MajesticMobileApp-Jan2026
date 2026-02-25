@@ -362,13 +362,18 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
   const isSleepScoreRealData = Boolean(metrics?.sleepDuration && metrics.sleepDuration > 0);
 
   // Banner visibility: when true, reorder tiles so sleep/readiness are last (same trigger, no extra state)
+  // hasStressData uses presence (not magnitude) against the raw consolidated object — stressScore=0 is valid data.
+  const hasStressData = stressData?.stressScore != null;
   const shouldShowBanner = React.useMemo(() => {
     const hasSleepData = sleepScoreComponents && sleepScoreComponents.final != null && isSleepScoreRealData;
     const hasReadinessData = readinessComponents && readinessComponents.final != null && !isNaN(readinessComponents.final) && isSleepScoreRealData;
-    const hasStressData = stressV1_4Score > 0;
     const anyMissing = !hasSleepData || !hasReadinessData || !hasStressData;
-    return permissionState === 'denied' || (permissionState === 'granted' && !loading && anyMissing);
-  }, [permissionState, loading, sleepScoreComponents, readinessComponents, isSleepScoreRealData, stressV1_4Score]);
+    const show = permissionState === 'denied' || (permissionState === 'granted' && !loading && anyMissing);
+    if (show) {
+      console.log('[BANNER_TRACE] shouldShowBanner=true', { loading, hasSleepData, hasReadinessData, hasStressData });
+    }
+    return show;
+  }, [permissionState, loading, sleepScoreComponents, readinessComponents, isSleepScoreRealData, hasStressData]);
 
   // Symptom Radar at top when minor/major signs — component scope, depends only on resolved radar data (not loading)
   const shouldShowAtTop = React.useMemo(() => Boolean(

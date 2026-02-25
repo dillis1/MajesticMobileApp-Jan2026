@@ -17,6 +17,21 @@ import AnalyticsService from '../services/AnalyticsService';
 
 export type PermissionState = 'checking' | 'granted' | 'denied' | 'not_requested';
 
+/** Banner-input snapshot: mirror HealthMetrics hasSleepData / hasReadinessData / hasStressData and isSleepScoreRealData. */
+function bannerSnapshot(
+  loading: boolean,
+  sleepScoreComponents: SleepScoreComponents | null,
+  readinessComponents: ReadinessComponents | null,
+  stressScore: number,
+  sleepDuration: number
+): { loading: boolean; sleepPresent: boolean; readinessPresent: boolean; stressPresent: boolean } {
+  const isSleepScoreRealData = sleepDuration > 0;
+  const sleepPresent = !!(sleepScoreComponents && sleepScoreComponents.final != null && isSleepScoreRealData);
+  const readinessPresent = !!(readinessComponents && readinessComponents.final != null && !isNaN(readinessComponents.final) && isSleepScoreRealData);
+  const stressPresent = stressScore > 0;
+  return { loading, sleepPresent, readinessPresent, stressPresent };
+}
+
 interface DetailedSleepStats {
   coreSleep: number;
   asleepSleep: number;
@@ -168,6 +183,7 @@ export const useHealthDataConsolidated = (): UseHealthDataReturn => {
     const runId = `health-${Date.now()}`;
     const start = Date.now();
     currentRequestIdRef.current = runId; // Track current request to prevent race conditions
+    console.log('[BANNER_TRACE] fetchHealthData START', { runId, forceRefresh: !!forceRefresh });
 
     if (!isMountedRef.current) return;
 
@@ -221,6 +237,8 @@ export const useHealthDataConsolidated = (): UseHealthDataReturn => {
           awakeTime: cDetailed.awakeTime, timeInBed: cDetailed.timeInBed, sleepEfficiency: cDetailed.sleepEfficiency,
           sleepStartTime: cDetailed.sleepStartTime, sleepEndTime: cDetailed.sleepEndTime, sleepStartDate: cDetailed.sleepStartDate, sleepEndDate: cDetailed.sleepEndDate, awakenings: cDetailed.awakenings,
         } as HealthMetrics;
+        const snap1 = bannerSnapshot(true, cSleep, cReadiness, 0, cTotalHours);
+        console.log('[BANNER_TRACE] update: first cache-hit merge', runId, snap1.loading, snap1.sleepPresent, snap1.readinessPresent, snap1.stressPresent);
         updateState({
           sleepScoreComponents: cSleep,
           detailedSleepData: cDetailed,
@@ -360,12 +378,13 @@ export const useHealthDataConsolidated = (): UseHealthDataReturn => {
         // Update state immediately with Stress data
         if (isMountedRef.current && currentRequestIdRef.current === runId) {
           console.log(`[PROGRESSIVE] Stress updated at ${Date.now()}`);
-          updateState(prev => ({
-            ...prev,
-            stressData,
-            stressScoreComponents,
-            ...(cachedEntry ? {} : { metrics: basicHealthData }),
-          }));
+          updateState(prev => {
+            const next = { ...prev, stressData, stressScoreComponents, ...(cachedEntry ? {} : { metrics: basicHealthData }) };
+            const sleepDuration = next.metrics?.sleepDuration ?? 0;
+            const snap = bannerSnapshot(true, next.sleepScoreComponents ?? null, next.readinessComponents ?? null, next.stressData?.stressScore ?? 0, sleepDuration);
+            console.log('[BANNER_TRACE] update: stress-complete merge', runId, snap.loading, snap.sleepPresent, snap.readinessPresent, snap.stressPresent);
+            return next;
+          });
           
           // Save stress score to history (fire-and-forget)
           if (stressData.isRealData && stressData.stressScore > 0) {
@@ -450,6 +469,8 @@ export const useHealthDataConsolidated = (): UseHealthDataReturn => {
           ...sleepMetrics,
         } as HealthMetrics;
 
+        const snap3 = bannerSnapshot(false, cSleepScoreComponents, cReadinessComponents, stressData?.stressScore ?? 0, cTotalSleepHours);
+        console.log('[BANNER_TRACE] update: second cache-hit merge', runId, snap3.loading, snap3.sleepPresent, snap3.readinessPresent, snap3.stressPresent);
         console.log(`[BANNER_DEBUG] loading=false PATH: cache hit (after Stress) — full merge, banner should NOT show`);
         updateState({
           sleepScoreComponents: cSleepScoreComponents,
@@ -762,6 +783,8 @@ export const useHealthDataConsolidated = (): UseHealthDataReturn => {
 
         // Update state with Readiness data (preserve Stress and Sleep data)
         if (isMountedRef.current && currentRequestIdRef.current === runId) {
+          const snapSuccess = bannerSnapshot(false, sleepScoreComponents ?? null, readinessComponents, stressData?.stressScore ?? 0, totalSleepHours);
+          console.log('[BANNER_TRACE] update: success path', runId, snapSuccess.loading, snapSuccess.sleepPresent, snapSuccess.readinessPresent, snapSuccess.stressPresent);
           console.log(`[PROGRESSIVE] Readiness updated at ${Date.now()}`);
           updateState(prev => {
             const readinessMetrics: Partial<HealthMetrics> = { readiness };
@@ -824,12 +847,13 @@ export const useHealthDataConsolidated = (): UseHealthDataReturn => {
         // Set readiness to null but preserve Sleep/Stress data
         if (isMountedRef.current && currentRequestIdRef.current === runId) {
           console.log('[BANNER_DEBUG] loading=false PATH: Readiness error catch — Sleep ok, Readiness failed, will likely show banner');
-          updateState(prev => ({
-            ...prev,
-            readinessComponents: null,
-            readinessData: null,
-            loading: false, // Still set loading to false even on error
-          }));
+          updateState(prev => {
+            const next = { ...prev, readinessComponents: null, readinessData: null, loading: false };
+            const sleepDuration = next.metrics?.sleepDuration ?? 0;
+            const snap = bannerSnapshot(next.loading, next.sleepScoreComponents ?? null, next.readinessComponents ?? null, next.stressData?.stressScore ?? 0, sleepDuration);
+            console.log('[BANNER_TRACE] update: readiness catch', runId, snap.loading, snap.sleepPresent, snap.readinessPresent, snap.stressPresent);
+            return next;
+          });
         }
       }
       }
@@ -852,12 +876,13 @@ export const useHealthDataConsolidated = (): UseHealthDataReturn => {
       // Update state when we skipped Readiness (no sleep)
       if (!sleepFinalizationResult?.hasData && isMountedRef.current && currentRequestIdRef.current === runId) {
         console.log('[BANNER_DEBUG] loading=false PATH: no sleep data — skipped Readiness, expected banner');
-        updateState(prev => ({
-          ...prev,
-          readinessComponents: null,
-          readinessData: null,
-          loading: false,
-        }));
+        updateState(prev => {
+          const next = { ...prev, readinessComponents: null, readinessData: null, loading: false };
+          const sleepDuration = next.metrics?.sleepDuration ?? 0;
+          const snap = bannerSnapshot(next.loading, next.sleepScoreComponents ?? null, next.readinessComponents ?? null, next.stressData?.stressScore ?? 0, sleepDuration);
+          console.log('[BANNER_TRACE] update: no-sleep path', runId, snap.loading, snap.sleepPresent, snap.readinessPresent, snap.stressPresent);
+          return next;
+        });
       }
     } catch (error) {
       console.error('Health data fetch failed:', error);
@@ -866,11 +891,13 @@ export const useHealthDataConsolidated = (): UseHealthDataReturn => {
       if (isMountedRef.current && currentRequestIdRef.current === runId) {
         console.log('[BANNER_DEBUG] loading=false PATH: outer catch — unhandled error, will show banner. error:', errorMessage);
         // Preserve existing state when updating error (don't overwrite progressive updates)
-        updateState(prev => ({
-          ...prev,
-          error: errorMessage,
-          loading: false,
-        }));
+        updateState(prev => {
+          const next = { ...prev, error: errorMessage, loading: false };
+          const sleepDuration = next.metrics?.sleepDuration ?? 0;
+          const snap = bannerSnapshot(next.loading, next.sleepScoreComponents ?? null, next.readinessComponents ?? null, next.stressData?.stressScore ?? 0, sleepDuration);
+          console.log('[BANNER_TRACE] update: outer catch', runId, snap.loading, snap.sleepPresent, snap.readinessPresent, snap.stressPresent);
+          return next;
+        });
         
         // Only show alert for non-permission errors
         if (!(error instanceof HealthKitAuthorizationError)) {
@@ -881,10 +908,12 @@ export const useHealthDataConsolidated = (): UseHealthDataReturn => {
   }, [permissionState, requestPermissions, calculateStressScore, updateState]);
 
   const refetch = useCallback(async (options?: { forceRefresh?: boolean }): Promise<void> => {
+    console.log('[BANNER_TRACE] refetch calling fetchHealthData', { forceRefresh: options?.forceRefresh === true });
     await fetchHealthData(options?.forceRefresh === true);
   }, [fetchHealthData]);
 
   useEffect(() => {
+    console.log('[BANNER_TRACE] mount effect calling fetchHealthData()');
     fetchHealthData();
   }, [fetchHealthData]);
 
