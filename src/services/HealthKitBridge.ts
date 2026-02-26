@@ -7,6 +7,7 @@ import {
   parseHealthKitError 
 } from './HealthKitErrors';
 import { calculateSleepEfficiency } from '../utils/SleepEfficiencyCalculator';
+import { SleepTraceReporter } from './SleepTraceReporter';
 import { 
   ingestSleepSamplesWithRepair,
   getSelectedSource, 
@@ -1402,7 +1403,7 @@ class HealthKitService {
           sleepAnalysis.sourceType = sourceType;
           sleepAnalysis.sleepCompleteness = ingestionResult.completeness;
           sleepAnalysis.repairedMinutes = ingestionResult.repairedMinutes;
-          
+
           // DEBUG: Log parsed sleep analysis
           const totalSleepHours = sleepAnalysis.coreSleep + sleepAnalysis.asleepSleep + sleepAnalysis.deepSleep + sleepAnalysis.remSleep;
           console.log(`[HealthKitBridge] Parsed sleep: core=${sleepAnalysis.coreSleep?.toFixed(2)}h, asleep=${sleepAnalysis.asleepSleep?.toFixed(2)}h, deep=${sleepAnalysis.deepSleep?.toFixed(2)}h, rem=${sleepAnalysis.remSleep?.toFixed(2)}h, awake=${sleepAnalysis.awakeTime?.toFixed(2)}h`);
@@ -1565,6 +1566,9 @@ class HealthKitService {
 
     // Use centralized sleep efficiency calculation
     const sleepResult = calculateSleepEfficiency(samples);
+    // Fire-and-forget: SleepTraceReporter handles rate limiting + event emission.
+    // tracePayload is non-null only when flag is active and session is suspicious.
+    SleepTraceReporter.reportIfNeeded(sleepResult.tracePayload ?? null).catch(() => {});
 
     // Count awakenings separately (AWAKE samples)
     let awakenings = 0;

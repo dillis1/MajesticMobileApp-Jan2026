@@ -8,6 +8,7 @@
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import AnalyticsService from './AnalyticsService';
+import { DebugFlagsService } from './DebugFlagsService';
 
 // Same credentials as AnalyticsService — direct fetch, no env-var dependency.
 // getSupabaseClient() returns null in this app because process.env is not populated.
@@ -212,6 +213,20 @@ async function runBootstrap(): Promise<void> {
     }
 
     console.log('[AnonymousUser] Bootstrap complete');
+
+    // Fetch per-user debug flags — best-effort, never crashes bootstrap.
+    // source === 'network' means flags are current; emit a snapshot event only
+    // when flags changed (including when they become empty, confirming a disable).
+    const { source } = await DebugFlagsService.fetchAndCache(userId);
+    if (source === 'network') {
+      const flags = DebugFlagsService.getAllFlags();
+      const flagsJson = JSON.stringify(flags);
+      const lastSent = await AsyncStorage.getItem('@majestic_debug_flags_last_sent').catch(() => null);
+      if (flagsJson !== lastSent) {
+        AnalyticsService.trackDebugFlagsSnapshot(flags).catch(() => {});
+        await AsyncStorage.setItem('@majestic_debug_flags_last_sent', flagsJson).catch(() => {});
+      }
+    }
   } catch (error) {
     console.warn('[AnonymousUser] Bootstrap failed:', error);
   }

@@ -28,7 +28,7 @@ const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12
 // Types
 // ============================================================================
 
-type EventType = 'session_start' | 'tile_click' | 'health_fetch_result' | 'health_fetch_raw';
+type EventType = 'session_start' | 'tile_click' | 'health_fetch_result' | 'health_fetch_raw' | 'sleep_duration_trace' | 'debug_flags_snapshot';
 
 interface AnalyticsEvent {
   event: EventType;
@@ -55,18 +55,8 @@ interface AnalyticsEvent {
   has_zero_values?: boolean;
   time_since_permission_grant_ms?: number;
 
-  // For health_fetch_raw events (raw HealthKit data before calculation)
-  payload?: {
-    sleepMinutes?: number;
-    heartRateBpm?: number;
-    hrvMs?: number;
-    vo2MaxSamples?: number;
-    workoutCount?: number;
-    stepsCount?: number;
-    activeEnergyKcal?: number;
-    hasError?: boolean;
-    errorMessage?: string;
-  };
+  // For health_fetch_raw, sleep_duration_trace, and debug_flags_snapshot events
+  payload?: Record<string, unknown>;
 }
 
 // ============================================================================
@@ -319,10 +309,60 @@ class AnalyticsService {
         timestamp: new Date().toISOString(),
         platform: Platform.OS as 'ios' | 'android',
         app_version: APP_VERSION,
-        payload: rawData,
+        payload: rawData as Record<string, unknown>,
       });
     } catch (error) {
       console.warn('[Analytics] Failed to track raw HealthKit data:', error);
+    }
+  }
+
+  public async trackSleepDurationTrace(payload: {
+    naiveTotalHours: number;
+    unionTotalHours: number;
+    windowSpanHours: number;
+    sampleCount: number;
+    asleepSleep: number;
+    coreSleep: number;
+    deepSleep: number;
+    remSleep: number;
+    hasAsleepSamples: boolean;
+    hasStageSamples: boolean;
+    stageSourceBreakdown: Record<string, { count: number; durationH: number }>;
+  }): Promise<void> {
+    try {
+      const [userId, username] = await Promise.all([this.getUserId(), this.getUsername()]);
+
+      await this.sendEvent({
+        event: 'sleep_duration_trace',
+        user_id: userId,
+        username,
+        session_id: this.getSessionId(),
+        timestamp: new Date().toISOString(),
+        platform: Platform.OS as 'ios' | 'android',
+        app_version: APP_VERSION,
+        payload: payload as unknown as Record<string, unknown>,
+      });
+    } catch (error) {
+      console.warn('[Analytics] Failed to track sleep duration trace:', error);
+    }
+  }
+
+  public async trackDebugFlagsSnapshot(flags: Record<string, boolean>): Promise<void> {
+    try {
+      const [userId, username] = await Promise.all([this.getUserId(), this.getUsername()]);
+
+      await this.sendEvent({
+        event: 'debug_flags_snapshot',
+        user_id: userId,
+        username,
+        session_id: this.getSessionId(),
+        timestamp: new Date().toISOString(),
+        platform: Platform.OS as 'ios' | 'android',
+        app_version: APP_VERSION,
+        payload: { flags, source: 'network' },
+      });
+    } catch (error) {
+      console.warn('[Analytics] Failed to track debug flags snapshot:', error);
     }
   }
 

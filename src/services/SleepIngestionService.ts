@@ -19,6 +19,7 @@
  */
 
 import { HealthKitSample } from './HealthKitBridge';
+import { DebugFlagsService } from './DebugFlagsService';
 
 // ============================================================================
 // Type Definitions
@@ -695,9 +696,59 @@ export function ingestSleepSamplesWithRepair(
   samples: HealthKitSample[]
 ): IngestionResult {
   console.log('🟢 [Coverage] ingestSleepSamplesWithRepair called with', samples?.length, 'samples');
-  
+
   if (!samples || samples.length === 0) {
     return { samples: [], completeness: 'complete', repairedMinutes: 0 };
+  }
+
+  // Flag-gated raw sample logging — console only, never sent to analytics_events by default.
+  // Only fires when sleep_duration_trace flag is active AND naive sum looks suspicious.
+  // Limits to last 48h to avoid dumping stale data.
+  if (DebugFlagsService.getFlag('sleep_duration_trace')) {
+    const now = Date.now();
+    const cutoff48h = now - 48 * 60 * 60 * 1000;
+    const recentSamples = samples.filter(s => new Date(s.endDate).getTime() >= cutoff48h);
+
+    // Quick naive sum to decide whether to log (mirrors the isSuspicious gate in the calculator)
+    let windowStartMs = Infinity;
+    let windowEndMs = -Infinity;
+    let naiveMs = 0;
+    for (const s of recentSamples) {
+      const st = new Date(s.startDate).getTime();
+      const en = new Date(s.endDate).getTime();
+      if (!Number.isFinite(st) || !Number.isFinite(en) || en <= st) continue;
+      const v = typeof s.value === 'number' ? s.value : parseInt(String(s.value), 10);
+      if (v === 1 || v === 3 || v === 4 || v === 5) naiveMs += en - st; // sleep stages only
+      if (st < windowStartMs) windowStartMs = st;
+      if (en > windowEndMs) windowEndMs = en;
+    }
+    const windowSpanH = windowStartMs === Infinity ? 0 : (windowEndMs - windowStartMs) / 3600000;
+    const naiveH = naiveMs / 3600000;
+    const isSuspicious = naiveH > windowSpanH * 1.25 || naiveH > 14;
+
+    if (isSuspicious) {
+      const STAGE_LABELS: Record<number, string> = {
+        0: 'INBED', 1: 'ASLEEP', 2: 'AWAKE', 3: 'CORE', 4: 'DEEP', 5: 'REM',
+      };
+      const sampleLog = recentSamples.map(s => {
+        const v = typeof s.value === 'number' ? s.value : parseInt(String(s.value), 10);
+        const bundleId =
+          (s as any).sourceRevision?.source?.bundleIdentifier ??
+          (s as any).source?.bundleIdentifier ??
+          (s as any).sourceName ??
+          'unknown';
+        const productType: string = (s as any).sourceRevision?.productType ?? '';
+        return {
+          uuid: (s as any).uuid ?? '?',
+          stage: STAGE_LABELS[v] ?? String(v),
+          start: s.startDate,
+          end: s.endDate,
+          bundleId,
+          productType,
+        };
+      });
+      console.log('[SLEEP_DURATION_TRACE] raw samples (last 48h, suspicious session)', sampleLog);
+    }
   }
 
   try {

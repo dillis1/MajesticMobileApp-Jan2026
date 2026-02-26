@@ -144,3 +144,17 @@ create index if not exists idx_anonymous_users_last_seen
 
 alter table public.analytics_events
   add column if not exists username text;
+
+-- ============================================================================
+-- Step 5: Remote Debug Flags
+-- debug_flags is a JSONB blob. Always update with || merge to avoid nuking other flags.
+--   Enable:  set debug_flags = coalesce(debug_flags, '{}'::jsonb) || '{"sleep_duration_trace": true}'::jsonb where username = 'calm-otter-482';
+--   Disable: set debug_flags = coalesce(debug_flags, '{}'::jsonb) - 'sleep_duration_trace' where username = 'calm-otter-482';
+-- ============================================================================
+
+alter table public.anonymous_users
+  add column if not exists debug_flags jsonb default '{}'::jsonb;
+
+-- Username index for fast admin lookup (used in operational debug-flag workflow)
+create index if not exists idx_anonymous_users_username
+  on public.anonymous_users (username);
