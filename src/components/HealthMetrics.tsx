@@ -1393,7 +1393,13 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
                   : { score: 0, locked: true }
                 }
                 physicalEffort={physicalEffortData
-                  ? { displayValue: physicalEffortData.todayValue ?? 0, fillPercent: physicalEffortData.todayPctOfBaseline ?? 0, onPress: handlePhysicalEffortClick }
+                  ? {
+                      displayValue: physicalEffortPace?.timeNormalizedPct ?? physicalEffortData.todayValue ?? 0,
+                      fillPercent: physicalEffortPace
+                        ? Math.min(physicalEffortPace.timeNormalizedPct, 100)
+                        : physicalEffortData.todayPctOfBaseline ?? 0,
+                      onPress: handlePhysicalEffortClick,
+                    }
                   : { displayValue: 0, fillPercent: 0, locked: true }
                 }
                 plan={planRing}
