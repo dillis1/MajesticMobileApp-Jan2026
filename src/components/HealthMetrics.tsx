@@ -65,7 +65,7 @@ import PlanScreen from './PlanScreen';
 import { usePlan } from '../hooks/usePlan';
 import { StressStatePersistenceService } from '../services/StressStatePersistenceService';
 import HealthKitService, { HealthKitSample } from '../services/HealthKitBridge';
-import { SleepScoreComponents, ReadinessComponents, StabilityBand, HealthMetrics as HealthMetricsType } from '../types/health';
+import { SleepScoreComponents, ReadinessComponents, StabilityBand, HealthMetrics as HealthMetricsType, StabilityNightData } from '../types/health';
 import { TrainingLoadMetrics } from '../types/trainingLoad';
 import { CardState, EmptyReason, deriveCardState, getEmptyReason, PermissionState } from '../types/cardState';
 import { CardLoadingSkeleton, CardEmptyState } from './ui/CardShell';
@@ -73,6 +73,45 @@ import AnalyticsService from '../services/AnalyticsService';
 import { sumMinutes } from '../services/healthspanV1_2/planUtils';
 import { CompletedMinutes } from '../types/plan';
 import { WorkoutSummary as PlanWorkoutSummary } from '../services/healthspanV1_2/HealthspanAggregator';
+
+const FALLBACK_WAKING_WINDOW = { avgWakeMin: 360, avgSleepMin: 1320, windowMin: 960 };
+
+function computeAvgWakingWindow(nights: StabilityNightData[]): {
+  avgWakeMin: number;
+  avgSleepMin: number;
+  windowMin: number;
+} {
+  const parseHHMMSS = (t: string): number => {
+    const parts = t.split(':');
+    return parseInt(parts[0], 10) * 60 + parseInt(parts[1], 10);
+  };
+
+  // Filter out nights with no sleep data — StabilityDataFetcher sets both fields to
+  // '00:00:00' as a sentinel when no sleep was recorded for that night.
+  const valid = nights.filter(
+    n => !(n.sleepWake === '00:00:00' && n.sleepOnset === '00:00:00')
+  );
+
+  if (valid.length < 7) return FALLBACK_WAKING_WINDOW;
+
+  const wakeValues = valid.map(n => parseHHMMSS(n.sleepWake));
+  const sleepValues = valid.map(n => {
+    const v = parseHHMMSS(n.sleepOnset);
+    // Normalize bedtimes after midnight (e.g. 00:30 → 1470)
+    return v < 360 ? v + 1440 : v;
+  });
+
+  const avgWakeMin = wakeValues.reduce((a, b) => a + b, 0) / wakeValues.length;
+  const avgSleepMin = sleepValues.reduce((a, b) => a + b, 0) / sleepValues.length;
+  const windowMin = avgSleepMin - avgWakeMin;
+
+  // Sanity clamp: linear averaging of circular times can produce inverted/compressed windows.
+  // A valid human waking window is 10–20 hours. Return full fallback if out of range.
+  if (windowMin < 600 || windowMin > 1200) return FALLBACK_WAKING_WINDOW;
+  if (windowMin <= 0) return FALLBACK_WAKING_WINDOW;
+
+  return { avgWakeMin, avgSleepMin, windowMin };
+}
 
 interface HealthMetricsComponentProps {
   onUploadPress?: () => void;
@@ -303,6 +342,7 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
   const [symptomRadarLoading, setSymptomRadarLoading] = useState(false);
   const [symptomRadarError, setSymptomRadarError] = useState<string | null>(null);
   const [showPhysicalEffortDetails, setShowPhysicalEffortDetails] = useState(false);
+  const [paceTick, setPaceTick] = useState(0);
   const [showPlanDetails, setShowPlanDetails] = useState(false);
   const [showMajesticAgeDetailsV1_2, setShowMajesticAgeDetailsV1_2] = useState(false);
   const [showAdvanced, setShowAdvanced] = useState(false);
@@ -408,6 +448,9 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
       m.zone1 * 1 + m.zones2to3 * 2 + m.zones4to5 * 3 + m.strength * 1.5;
 
     const todayLoad = weight(zoneData.todayCompleted);
+    // Cache hit: workouts not yet aggregated — todayLoad=0 is not a confirmed rest day
+    if (todayLoad === 0 && zoneData.workouts === undefined) return null;
+
     // fourWeekAverage is a weekly total mean — divide by 7 for daily average
     const baselineDailyLoad = weight(zoneData.fourWeekAverage) / 7;
 
@@ -431,6 +474,66 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
       fourWeekAverage: zoneData.fourWeekAverage,
     };
   }, [zoneData, planLoading]);
+
+  // Time-normalized pace metric: compares today's calories to expected_by_now (baseline × pctThroughWakingDay).
+  // Returns null when data is unavailable or too early in the day to be meaningful.
+  const physicalEffortPace = React.useMemo(() => {
+    if (!physicalEffortData || physicalEffortData.status !== 'active') return null;
+    if (!physicalEffortData.baseline) return null;
+
+    const baseline = physicalEffortData.baseline.mean28d;
+    if (baseline <= 0) return null;
+
+    const wakingWindow = computeAvgWakingWindow(stabilityState.data?.nights30d ?? []);
+
+    const now = new Date();
+    let nowMin = now.getHours() * 60 + now.getMinutes();
+    // Only normalize when bedtime crosses midnight (avgSleepMin > 1440).
+    // Without this guard a 3am nowMin gets shifted to 1740 even for a normal 10pm bedtime user.
+    if (wakingWindow.avgSleepMin > 1440 && nowMin < wakingWindow.avgWakeMin) {
+      nowMin += 1440;
+    }
+
+    const elapsedWakingMin = Math.max(0, nowMin - wakingWindow.avgWakeMin);
+    const pctThrough = Math.min(1, elapsedWakingMin / wakingWindow.windowMin);
+
+    if (pctThrough < 0.1) return null;
+
+    const expectedByNow = baseline * pctThrough;
+    if (expectedByNow <= 0) return null;
+
+    const timeNormalizedPct = Math.round((physicalEffortData.todayValue / expectedByNow) * 100);
+
+    if (pctThrough >= 1.0) {
+      // Finite guard before early return
+      if (!Number.isFinite(timeNormalizedPct)) return null;
+      const clampedPct = Math.max(0, Math.min(300, timeNormalizedPct));
+      return { timeNormalizedPct: clampedPct, projectedCal: null, hoursRemaining: 0, baseline };
+    }
+
+    const safePct = Math.max(pctThrough, 0.2);
+    const projectedCal = Math.min(
+      Math.round(baseline * 3),
+      Math.round(physicalEffortData.todayValue / safePct)
+    );
+
+    const hoursRemaining = Math.max(0,
+      Math.round(((wakingWindow.avgSleepMin - nowMin) / 60) * 2) / 2
+    );
+
+    // Finite guard must run before clamping — Math.max/min on NaN still returns NaN.
+    // Guards against HK sync races and baseline recalculation producing Infinity/NaN.
+    if (
+      !Number.isFinite(timeNormalizedPct) ||
+      !Number.isFinite(hoursRemaining) ||
+      (projectedCal != null && !Number.isFinite(projectedCal))
+    ) {
+      return null;
+    }
+
+    const clampedPct = Math.max(0, Math.min(300, timeNormalizedPct));
+    return { timeNormalizedPct: clampedPct, projectedCal, hoursRemaining, baseline };
+  }, [physicalEffortData, stabilityState.data?.nights30d, paceTick]);
 
   // Helper functions for stress persistence
   const getMidnightTimestamp = (): number => {
@@ -597,6 +700,13 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
     });
     
     return () => subscription.remove();
+  }, []);
+
+  // 60-second tick to keep physicalEffortPace memo fresh (pctThrough / hoursRemaining / projectedCal
+  // all use new Date() at evaluation time and will stale without periodic re-evaluation).
+  useEffect(() => {
+    const id = setInterval(() => setPaceTick(t => t + 1), 60_000);
+    return () => clearInterval(id);
   }, []);
 
   // Initialize training load when component mounts (using actual user profile)
@@ -1135,6 +1245,7 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
                 data={physicalEffortData}
                 locked={!hasPhysicalEffortData}
                 onPress={handlePhysicalEffortClick}
+                pace={physicalEffortPace ?? undefined}
               />
             )}
           </>
@@ -1636,6 +1747,7 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
         data={physicalEffortData}
         activitySummary={physicalEffortActivitySummary}
         planData={physicalEffortFromPlan ?? undefined}
+        pace={physicalEffortPace ?? undefined}
       />
 
       <MajesticAgeDetailsScreenV1_2

@@ -15,6 +15,7 @@ import Button from './ui/Button';
 import { ListSection, ListItem } from './ui/List';
 import {
   PhysicalEffortData,
+  PhysicalEffortPace,
   ActivitySummary,
   ACTIVITY_BAND_CONFIG,
   DailyPhysicalEffort,
@@ -36,6 +37,7 @@ interface PhysicalEffortDetailsScreenProps {
     todayCompleted: CompletedMinutes;
     fourWeekAverage: CompletedMinutes | null;
   };
+  pace?: PhysicalEffortPace;
 }
 
 const { width } = Dimensions.get('window');
@@ -64,6 +66,7 @@ const PhysicalEffortDetailsScreen: React.FC<PhysicalEffortDetailsScreenProps> = 
   visible,
   onClose,
   planData,
+  pace,
 }) => {
   const [chartRange, setChartRange] = useState<ChartRange>('all');
   const [selectedPoint, setSelectedPoint] = useState<SelectedPoint | null>(null);
@@ -416,23 +419,42 @@ const PhysicalEffortDetailsScreen: React.FC<PhysicalEffortDetailsScreenProps> = 
           <View style={styles.section}>
             <Text style={styles.sectionTitle}>Today's Physical Effort</Text>
             <View style={styles.todayContainer}>
-              <View style={styles.todayValueContainer}>
-                <View style={styles.todayValueRow}>
-                  <Text style={styles.todayValue}>
-                    {data ? Math.round(data.todayValue) : '--'}
+              {pace ? (
+                // Pace layout — time-normalized % as lead metric
+                <View style={styles.todayValueContainer}>
+                  <View style={{ flexDirection: 'row', alignItems: 'flex-end' }}>
+                    <Text style={styles.todayValue}>{pace.timeNormalizedPct}</Text>
+                    <Text style={styles.todayValueUnit}>%</Text>
+                  </View>
+                  <Text style={styles.todayHelper}>
+                    {bandConfig.label} · {Math.round(Number.isFinite(data?.todayValue) ? data!.todayValue : 0)} cal
                   </Text>
-                  <Text style={styles.todayValueUnit}>cal</Text>
+                  {pace.projectedCal != null && (
+                    <Text style={styles.todayPct}>
+                      {`On pace for ~${pace.projectedCal} cal${pace.projectedCal > pace.baseline * 1.15 ? ' ↑' : ''}${pace.hoursRemaining > 0 ? `  ·  ${pace.hoursRemaining}h left` : ''}`}
+                    </Text>
+                  )}
                 </View>
-                <Text style={[styles.todayBand, { color: '#0A84FF' }]}>
-                  {bandConfig.label}
-                </Text>
-              </View>
-              {data && data.status === 'active' && data.todayPctOfBaseline > 0 && (
-                <Text style={styles.todayPct}>
-                  {data.todayPctOfBaseline}% of your usual
-                </Text>
+              ) : (
+                // Legacy layout — calories as lead metric
+                <View style={styles.todayValueContainer}>
+                  <View style={styles.todayValueRow}>
+                    <Text style={styles.todayValue}>
+                      {data ? Math.round(data.todayValue) : '--'}
+                    </Text>
+                    <Text style={styles.todayValueUnit}>cal</Text>
+                  </View>
+                  <Text style={[styles.todayBand, { color: '#0A84FF' }]}>
+                    {bandConfig.label}
+                  </Text>
+                  {data && data.status === 'active' && data.todayPctOfBaseline > 0 && (
+                    <Text style={styles.todayPct}>
+                      {data.todayPctOfBaseline}% of your usual
+                    </Text>
+                  )}
+                  <Text style={styles.todayHelper}>Accumulated since midnight</Text>
+                </View>
               )}
-              <Text style={styles.todayHelper}>Accumulated since midnight</Text>
             </View>
           </View>
 

@@ -72,6 +72,13 @@ export interface WorkoutSummary {
   startTime: string;
 }
 
+export type PhysicalEffortPace = {
+  timeNormalizedPct: number;
+  projectedCal: number | null;
+  hoursRemaining: number;
+  baseline: number;
+};
+
 // UI helper types
 export const ACTIVITY_BAND_CONFIG: Record<ActivityBand, { 
   label: string; 

@@ -4,6 +4,7 @@ import Svg, { Circle } from 'react-native-svg';
 import { HEALTH_COLORS, CARD_BORDER } from '../constants/healthConstants';
 import { 
   PhysicalEffortData,
+  PhysicalEffortPace,
   ACTIVITY_BAND_CONFIG,
 } from '../types/physicalEffort';
 
@@ -11,12 +12,14 @@ interface PhysicalEffortCardProps {
   data: PhysicalEffortData | null;
   onPress?: () => void;
   locked?: boolean;
+  pace?: PhysicalEffortPace;
 }
 
 const PhysicalEffortCard: React.FC<PhysicalEffortCardProps> = memo(({
   data,
   onPress,
   locked = false,
+  pace,
 }) => {
   if (locked || !data) {
     return (
@@ -118,9 +121,15 @@ const PhysicalEffortCard: React.FC<PhysicalEffortCardProps> = memo(({
 
         <Text style={styles.statusText}>{statusText}</Text>
 
-        {data && data.status === 'active' && data.todayPctOfBaseline > 0 && (
+        {pace
+          ? <Text style={styles.pctText}>{pace.timeNormalizedPct}% of your usual</Text>
+          : data && data.status === 'active' && data.todayPctOfBaseline > 0
+            ? <Text style={styles.pctText}>{data.todayPctOfBaseline}% of your usual</Text>
+            : null
+        }
+        {pace?.projectedCal != null && (
           <Text style={styles.pctText}>
-            {data.todayPctOfBaseline}% of your usual
+            {`On pace for ~${pace.projectedCal} cal${pace.projectedCal > pace.baseline * 1.15 ? ' ↑' : ''}${pace.hoursRemaining > 0 ? `  ·  ${pace.hoursRemaining}h left` : ''}`}
           </Text>
         )}
       </View>
