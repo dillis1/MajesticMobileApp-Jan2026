@@ -73,6 +73,7 @@ import AnalyticsService from '../services/AnalyticsService';
 import { sumMinutes } from '../services/healthspanV1_2/planUtils';
 import { CompletedMinutes } from '../types/plan';
 import { WorkoutSummary as PlanWorkoutSummary } from '../services/healthspanV1_2/HealthspanAggregator';
+import { ActivityNotificationService } from '../services/ActivityNotificationService';
 
 const FALLBACK_WAKING_WINDOW = { avgWakeMin: 360, avgSleepMin: 1320, windowMin: 960 };
 
@@ -534,6 +535,22 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
     const clampedPct = Math.max(0, Math.min(300, timeNormalizedPct));
     return { timeNormalizedPct: clampedPct, projectedCal, hoursRemaining, baseline };
   }, [physicalEffortData, stabilityState.data?.nights30d, paceTick]);
+
+  // Fire notification evaluation whenever pace updates (data-driven, not AppState-driven)
+  useEffect(() => {
+    if (!physicalEffortPace) return;
+    const remainingPlanMin =
+      zoneData?.todayPlanned && zoneData?.todayCompleted
+        ? Math.max(0, sumMinutes(zoneData.todayPlanned) - sumMinutes(zoneData.todayCompleted))
+        : null;
+    ActivityNotificationService.evaluateAndSchedule(
+      physicalEffortPace,
+      physicalEffortData?.todayValue ?? 0,
+      remainingPlanMin,
+    );
+    // remainingPlanMin intentionally omitted from deps — plan and pace load together in practice
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [physicalEffortPace]);
 
   // Helper functions for stress persistence
   const getMidnightTimestamp = (): number => {

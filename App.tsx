@@ -18,6 +18,10 @@ import { HEALTH_COLORS } from './src/constants/healthConstants';
 import { useAppBootstrap } from './src/hooks/useAppBootstrap';
 import AnalyticsService from './src/services/AnalyticsService';
 import { subscribeToPlanBackgroundRefresh } from './src/services/PlanRefreshBridge';
+import notifee from '@notifee/react-native';
+
+// Show notification alerts/sound when app is in foreground
+notifee.onForegroundEvent(() => {});
 
 // Dev helpers for testing
 if (__DEV__) {

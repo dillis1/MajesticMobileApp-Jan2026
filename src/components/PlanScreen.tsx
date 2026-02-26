@@ -4,7 +4,7 @@
  * @see docs/majestic-adaptive-plan-spec-v1.md Section 9
  */
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   View,
   Text,
@@ -14,8 +14,11 @@ import {
   TouchableOpacity,
   Pressable,
   SafeAreaView,
+  Alert,
 } from 'react-native';
 import LinearGradient from 'react-native-linear-gradient';
+import notifee, { AuthorizationStatus } from '@notifee/react-native';
+import { ActivityNotificationService } from '../services/ActivityNotificationService';
 
 const HORIZONTAL_PADDING = 16;
 import { HEALTH_COLORS, CARD_BORDER } from '../constants/healthConstants';
@@ -119,8 +122,50 @@ const PlanScreen: React.FC<PlanScreenProps> = ({
   }, [visible, onRefetch]);
   const [remindersOn, setRemindersOn] = useState(false);
   const [morningOn, setMorningOn] = useState(true);
-  const [middayOn, setMiddayOn] = useState(false);
-  const [eveningOn, setEveningOn] = useState(false);
+  const [middayOn, setMiddayOn] = useState(true);
+  const [eveningOn, setEveningOn] = useState(true);
+
+  // Load persisted notification prefs on mount
+  useEffect(() => {
+    ActivityNotificationService.loadPrefs().then(prefs => {
+      setRemindersOn(prefs.masterOn);
+      setMorningOn(prefs.morningOn);
+      setMiddayOn(prefs.middayOn);
+      setEveningOn(prefs.eveningOn);
+    }).catch(() => {});
+  }, []);
+
+  // Save prefs whenever any toggle changes
+  const savePrefs = useCallback((master: boolean, morning: boolean, midday: boolean, evening: boolean) => {
+    ActivityNotificationService.savePrefs({
+      masterOn: master,
+      morningOn: morning,
+      middayOn: midday,
+      eveningOn: evening,
+    });
+  }, []);
+
+  // Handle master toggle with permission check
+  const handleMasterToggle = useCallback(async (value: boolean) => {
+    if (value) {
+      const settings = await notifee.getNotificationSettings();
+      if (settings.authorizationStatus === AuthorizationStatus.AUTHORIZED) {
+        setRemindersOn(true);
+        savePrefs(true, morningOn, middayOn, eveningOn);
+      } else if (settings.authorizationStatus === AuthorizationStatus.NOT_DETERMINED) {
+        const result = await notifee.requestPermission();
+        if (result.authorizationStatus === AuthorizationStatus.AUTHORIZED) {
+          setRemindersOn(true);
+          savePrefs(true, morningOn, middayOn, eveningOn);
+        }
+      } else {
+        Alert.alert('Notifications blocked', 'Enable notifications for Majestic in Settings to use reminders.');
+      }
+    } else {
+      setRemindersOn(false);
+      savePrefs(false, morningOn, middayOn, eveningOn);
+    }
+  }, [morningOn, middayOn, eveningOn, savePrefs]);
 
   if (!zoneData) {
     return (
@@ -372,31 +417,29 @@ const PlanScreen: React.FC<PlanScreenProps> = ({
           </View>
 
           {/* Reminders (inside ScrollView) */}
-          {false && (
-            <View style={styles.remindersSection}>
-              <Pressable style={styles.remindersHeaderRow} onPress={() => setRemindersOn((v) => !v)}>
+          <View style={styles.remindersSection}>
+              <Pressable style={styles.remindersHeaderRow} onPress={() => handleMasterToggle(!remindersOn)}>
                 <Text style={styles.sectionTitle}>Reminders</Text>
-                <Toggle value={remindersOn} onChange={setRemindersOn} />
+                <Toggle value={remindersOn} onChange={handleMasterToggle} />
               </Pressable>
               {remindersOn && (
                 <>
                   <Text style={styles.reminderHelper}>Get reminders for today's plan</Text>
-                  <Pressable style={styles.reminderRow} onPress={() => setMorningOn((v) => !v)}>
+                  <Pressable style={styles.reminderRow} onPress={() => { setMorningOn(v => { savePrefs(remindersOn, !v, middayOn, eveningOn); return !v; }); }}>
                     <Text style={styles.reminderLabel}>Morning (8–10am)</Text>
-                    <Toggle value={morningOn} onChange={setMorningOn} />
+                    <Toggle value={morningOn} onChange={(v) => { setMorningOn(v); savePrefs(remindersOn, v, middayOn, eveningOn); }} />
                   </Pressable>
-                  <Pressable style={styles.reminderRow} onPress={() => setMiddayOn((v) => !v)}>
+                  <Pressable style={styles.reminderRow} onPress={() => { setMiddayOn(v => { savePrefs(remindersOn, morningOn, !v, eveningOn); return !v; }); }}>
                     <Text style={styles.reminderLabel}>Midday (12–2pm)</Text>
-                    <Toggle value={middayOn} onChange={setMiddayOn} />
+                    <Toggle value={middayOn} onChange={(v) => { setMiddayOn(v); savePrefs(remindersOn, morningOn, v, eveningOn); }} />
                   </Pressable>
-                  <Pressable style={styles.reminderRow} onPress={() => setEveningOn((v) => !v)}>
-                    <Text style={styles.reminderLabel}>Evening (5–7pm)</Text>
-                    <Toggle value={eveningOn} onChange={setEveningOn} />
+                  <Pressable style={styles.reminderRow} onPress={() => { setEveningOn(v => { savePrefs(remindersOn, morningOn, middayOn, !v); return !v; }); }}>
+                    <Text style={styles.reminderLabel}>Evening (5–8pm)</Text>
+                    <Toggle value={eveningOn} onChange={(v) => { setEveningOn(v); savePrefs(remindersOn, morningOn, middayOn, v); }} />
                   </Pressable>
                 </>
               )}
-            </View>
-          )}
+          </View>
         </ScrollView>
       </View>
 

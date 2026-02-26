@@ -9,6 +9,7 @@ import { View, Text, TouchableOpacity, ActivityIndicator, StyleSheet } from 'rea
 import HealthKitService from '../services/HealthKitBridge';
 import { registerPlanObserversIfNeeded } from '../services/PlanRefreshBridge';
 import { HEALTH_PERMISSIONS } from '../constants/healthConstants';
+import notifee from '@notifee/react-native';
 
 interface PermissionExplanationScreenProps {
   onPermissionsGranted: () => void;
@@ -33,8 +34,15 @@ const PermissionExplanationScreen: React.FC<PermissionExplanationScreenProps> = 
       // Request HealthKit permissions
       console.log('[Permissions v3.1.1] Requesting HealthKit permissions...');
       await HealthKitService.initialize(HEALTH_PERMISSIONS);
-      
-      // Wait for user to complete iOS permission dialog
+
+      // Request notification permissions — awaited sequentially after HealthKit dialog dismissed
+      try {
+        await notifee.requestPermission();
+      } catch {
+        // ignore — service guards with getNotificationSettings() before scheduling
+      }
+
+      // Wait for user to complete iOS permission dialogs
       await new Promise(resolve => setTimeout(resolve, 2000));
       
       // Plan observers: register after single permission ask (no second dialog)
