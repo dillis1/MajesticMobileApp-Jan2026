@@ -1123,21 +1123,18 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
         const physicalEffortEmptyReason = getEmptyReason(physicalEffortError, permissionState, 'no_data');
         return (
           <>
-            {physicalEffortCardState === 'loading' && !physicalEffortFromPlan && (
-              <CardLoadingSkeleton title="Physical Effort" />
-            )}
-            {physicalEffortCardState === 'empty' && !physicalEffortFromPlan && (
+            {physicalEffortCardState === 'loading' && <CardLoadingSkeleton title="Physical Effort" />}
+            {physicalEffortCardState === 'empty' && (
               <CardEmptyState
                 reason={physicalEffortEmptyReason}
                 onRetry={refreshPhysicalEffort}
               />
             )}
-            {(physicalEffortCardState === 'ready' || physicalEffortFromPlan !== null) && (
+            {physicalEffortCardState === 'ready' && (
               <PhysicalEffortCard
                 data={physicalEffortData}
                 locked={!hasPhysicalEffortData}
                 onPress={handlePhysicalEffortClick}
-                planData={physicalEffortFromPlan ?? undefined}
               />
             )}
           </>

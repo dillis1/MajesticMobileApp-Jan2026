@@ -2,27 +2,23 @@ import React, { memo, useMemo } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
 import { HEALTH_COLORS, CARD_BORDER } from '../constants/healthConstants';
-import {
+import { 
   PhysicalEffortData,
   ACTIVITY_BAND_CONFIG,
-  ActivityBand,
 } from '../types/physicalEffort';
 
 interface PhysicalEffortCardProps {
   data: PhysicalEffortData | null;
   onPress?: () => void;
   locked?: boolean;
-  planData?: { score: number };
 }
 
 const PhysicalEffortCard: React.FC<PhysicalEffortCardProps> = memo(({
   data,
   onPress,
   locked = false,
-  planData,
 }) => {
-  // Show locked state only when there is no plan data AND no HK data
-  if (!planData && (locked || !data)) {
+  if (locked || !data) {
     return (
       <View style={styles.container}>
         <View style={styles.header}>
@@ -36,8 +32,7 @@ const PhysicalEffortCard: React.FC<PhysicalEffortCardProps> = memo(({
       </View>
     );
   }
-
-  // SVG progress ring constants
+  
   const RING_SIZE = 180;
   const STROKE_WIDTH = 12;
   const radius = (RING_SIZE - STROKE_WIDTH) / 2;
@@ -45,35 +40,22 @@ const PhysicalEffortCard: React.FC<PhysicalEffortCardProps> = memo(({
   const centerY = RING_SIZE / 2;
   const circumference = 2 * Math.PI * radius;
 
-  // Plan score (0–400) maps to progressValue 0–200 (same scale as HK-based ring)
   const progressValue = useMemo(() => {
-    if (planData) return Math.min(planData.score, 200);
     if (!data || data.todayPctOfBaseline === 0) return 0;
     return Math.min(data.todayPctOfBaseline, 200);
-  }, [data, planData]);
+  }, [data]);
 
   const strokeDashoffset = useMemo(() => {
     const displayPct = (progressValue / 200) * 100;
     return circumference - (displayPct / 100) * circumference;
   }, [progressValue, circumference]);
 
-  // Derive band from plan score when available; fall back to HK-based band
   const bandConfig = useMemo(() => {
-    if (planData) {
-      const band: ActivityBand =
-        planData.score < 60  ? 'low'
-        : planData.score < 85  ? 'light'
-        : planData.score < 115 ? 'moderate'
-        : planData.score < 150 ? 'high'
-        : 'very_high';
-      return ACTIVITY_BAND_CONFIG[band];
-    }
     if (!data) return ACTIVITY_BAND_CONFIG.moderate;
     return ACTIVITY_BAND_CONFIG[data.band];
-  }, [data, planData]);
+  }, [data]);
 
   const statusText = useMemo(() => {
-    if (planData) return 'So far today';
     if (!data) return 'No data';
     switch (data.status) {
       case 'building_baseline':
@@ -85,17 +67,15 @@ const PhysicalEffortCard: React.FC<PhysicalEffortCardProps> = memo(({
       default:
         return 'Calculating...';
     }
-  }, [data, planData]);
+  }, [data]);
 
   const CardContent = () => (
     <View style={styles.container}>
       <View style={styles.content}>
-        {/* Header */}
         <View style={styles.header}>
           <Text style={styles.title}>PHYSICAL EFFORT</Text>
         </View>
 
-        {/* Circular Progress Ring */}
         <View style={styles.scoreRingContainer}>
           <Svg width={RING_SIZE} height={RING_SIZE} style={styles.svgContainer}>
             <Circle
@@ -122,35 +102,26 @@ const PhysicalEffortCard: React.FC<PhysicalEffortCardProps> = memo(({
             )}
           </Svg>
 
-          {/* Center content */}
           <View style={styles.ringCenter}>
             <View style={styles.valueRow}>
               <Text style={styles.valueText}>
-                {planData ? planData.score : (data ? Math.round(data.todayValue) : '--')}
+                {data ? Math.round(data.todayValue) : '--'}
               </Text>
-              {!planData && <Text style={styles.valueUnit}>cal</Text>}
+              <Text style={styles.valueUnit}>cal</Text>
             </View>
           </View>
         </View>
 
-        {/* Band label chip */}
         <View style={styles.statusChip}>
           <Text style={styles.statusChipText}>{bandConfig.label}</Text>
         </View>
 
-        {/* Status text */}
         <Text style={styles.statusText}>{statusText}</Text>
 
-        {/* Percentage of baseline — shown only for HK path */}
-        {!planData && data && data.status === 'active' && data.todayPctOfBaseline > 0 && (
+        {data && data.status === 'active' && data.todayPctOfBaseline > 0 && (
           <Text style={styles.pctText}>
             {data.todayPctOfBaseline}% of your usual
           </Text>
-        )}
-
-        {/* Source label — shown only for plan path */}
-        {planData && (
-          <Text style={styles.pctText}>All workouts</Text>
         )}
       </View>
     </View>
