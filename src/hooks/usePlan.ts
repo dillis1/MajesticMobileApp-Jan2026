@@ -14,6 +14,8 @@ import {
   loadPlanCache,
   savePlanCache,
   PLAN_LAST_KNOWN_AGE_KEY,
+  PlanZoneData,
+  WorkoutSummary as PlanWorkoutSummary,
 } from '../services/healthspanV1_2/HealthspanAggregator';
 import { sumMinutes } from '../services/healthspanV1_2/planUtils';
 import { tryBeginPlanRefreshAsync, endPlanRefresh } from '../services/PlanRefreshBridge';
@@ -55,6 +57,7 @@ export interface PlanDerivedData {
   stepsTargetWeekly: number;
   stepsTargetDaily: number;
   stepsDataAvailable: boolean;
+  workouts?: PlanWorkoutSummary[]; // populated from live aggregation only; absent on cache hits
 }
 
 export interface UsePlanReturn {
@@ -164,7 +167,7 @@ function computeLastWeekStatus(
 /** Build PlanDerivedData from plan, zones, steps */
 function buildDerivedData(
   plan: PlanState,
-  zones: { todayCompleted: CompletedMinutes; thisWeekCompleted: CompletedMinutes; lastWeekCompleted: CompletedMinutes; fourWeekAverage: CompletedMinutes | null },
+  zones: PlanZoneData,
   steps: { stepsToday: number; stepsThisWeek: number; stepsLastWeek: number; stepsFourWeekAverage: number | null; stepsDataAvailable: boolean },
   readinessScore: number | null
 ): PlanDerivedData {
@@ -194,6 +197,7 @@ function buildDerivedData(
     stepsTargetWeekly,
     stepsTargetDaily,
     stepsDataAvailable: steps.stepsDataAvailable,
+    workouts: zones.workouts, // undefined on cache hits (stripped before serialization)
   };
 }
 

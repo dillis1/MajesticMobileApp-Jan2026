@@ -13,7 +13,7 @@ import Svg, { Line, Circle, Path, Text as SvgText } from 'react-native-svg';
 import { HEALTH_COLORS } from '../constants/healthConstants';
 import Button from './ui/Button';
 import { ListSection, ListItem } from './ui/List';
-import { 
+import {
   PhysicalEffortData,
   ActivitySummary,
   ACTIVITY_BAND_CONFIG,
@@ -22,12 +22,20 @@ import {
 import InterpretationBlock from './ui/InterpretationBlock';
 import { getPhysicalEffortInterpretation } from '../services/SignalInterpretationService';
 import { SignalInterpretation } from '../types/signalInterpretation';
+import { WorkoutSummary as PlanWorkoutSummary } from '../services/healthspanV1_2/HealthspanAggregator';
+import { CompletedMinutes } from '../types/plan';
 
 interface PhysicalEffortDetailsScreenProps {
   data: PhysicalEffortData | null;
   activitySummary: ActivitySummary | null;
   visible: boolean;
   onClose: () => void;
+  planData?: {
+    score: number;
+    workouts?: PlanWorkoutSummary[];
+    todayCompleted: CompletedMinutes;
+    fourWeekAverage: CompletedMinutes | null;
+  };
 }
 
 const { width } = Dimensions.get('window');
@@ -55,6 +63,7 @@ const PhysicalEffortDetailsScreen: React.FC<PhysicalEffortDetailsScreenProps> = 
   activitySummary,
   visible,
   onClose,
+  planData,
 }) => {
   const [chartRange, setChartRange] = useState<ChartRange>('all');
   const [selectedPoint, setSelectedPoint] = useState<SelectedPoint | null>(null);
@@ -520,8 +529,73 @@ const PhysicalEffortDetailsScreen: React.FC<PhysicalEffortDetailsScreenProps> = 
               />
             </ListSection>
 
-            {/* Workouts */}
-            {activitySummary && activitySummary.workouts.length > 0 && (
+            {/* Today's Workouts — plan path (all sources) */}
+            {planData && (
+              <>
+                <Text style={styles.workoutsTitle}>Today's Workouts</Text>
+                {planData.workouts === undefined ? (
+                  <Text style={styles.workoutsLoading}>Workout list loading…</Text>
+                ) : planData.workouts.length === 0 ? (
+                  <Text style={styles.workoutsLoading}>No workouts recorded today</Text>
+                ) : (
+                  <ListSection>
+                    {planData.workouts.map((workout: PlanWorkoutSummary) => {
+                      const zoneStr = workout.isStrength
+                        ? `${Math.round(workout.durationMin)} min strength`
+                        : [
+                            workout.minutes.zone1 > 0 && `Z1: ${Math.round(workout.minutes.zone1)}m`,
+                            workout.minutes.zones2to3 > 0 && `Z2-3: ${Math.round(workout.minutes.zones2to3)}m`,
+                            workout.minutes.zones4to5 > 0 && `Z4-5: ${Math.round(workout.minutes.zones4to5)}m`,
+                          ].filter(Boolean).join(' · ') || `${Math.round(workout.durationMin)} min`;
+                      return (
+                        <ListItem
+                          key={workout.id}
+                          label={`${formatWorkoutType(workout.type)}${workout.estimated ? ' ·est' : ''}`}
+                          value={zoneStr}
+                        />
+                      );
+                    })}
+                  </ListSection>
+                )}
+
+                {/* Zone Breakdown */}
+                <Text style={styles.workoutsTitle}>Zone Breakdown</Text>
+                <Text style={styles.zoneBreakdownSubtitle}>vs. your daily average (4-week baseline)</Text>
+                {(() => {
+                  const fwa = planData.fourWeekAverage;
+                  const tc = planData.todayCompleted;
+                  const zoneRows: { label: string; today: number; avg: number }[] = [
+                    { label: 'Zone 1', today: tc.zone1, avg: fwa ? fwa.zone1 / 7 : 0 },
+                    { label: 'Zones 2–3', today: tc.zones2to3, avg: fwa ? fwa.zones2to3 / 7 : 0 },
+                    { label: 'Zones 4–5', today: tc.zones4to5, avg: fwa ? fwa.zones4to5 / 7 : 0 },
+                    { label: 'Strength', today: tc.strength, avg: fwa ? fwa.strength / 7 : 0 },
+                  ];
+                  return (
+                    <View style={styles.zoneBreakdownContainer}>
+                      {zoneRows.map(row => {
+                        const avgRounded = Math.round(row.avg);
+                        const fill = avgRounded === 0 ? 0 : Math.min(row.today / row.avg, 1);
+                        return (
+                          <View key={row.label} style={styles.zoneRow}>
+                            <Text style={styles.zoneLabel}>{row.label}</Text>
+                            <View style={styles.zoneBarContainer}>
+                              <View style={[styles.zoneBarFill, { flex: fill }]} />
+                              <View style={{ flex: 1 - fill }} />
+                            </View>
+                            <Text style={styles.zoneValue}>
+                              {`${Math.round(row.today)} / ${fwa ? avgRounded : '--'} min`}
+                            </Text>
+                          </View>
+                        );
+                      })}
+                    </View>
+                  );
+                })()}
+              </>
+            )}
+
+            {/* Today's Workouts — HK fallback path (when no plan data) */}
+            {!planData && activitySummary && activitySummary.workouts.length > 0 && (
               <>
                 <Text style={styles.workoutsTitle}>Today's Workouts</Text>
                 <ListSection>
@@ -726,6 +800,49 @@ const styles = StyleSheet.create({
     color: HEALTH_COLORS.text.primary,
     marginTop: 16,
     marginBottom: 8,
+  },
+  workoutsLoading: {
+    fontSize: 14,
+    color: HEALTH_COLORS.text.secondary,
+    marginBottom: 8,
+  },
+  zoneBreakdownSubtitle: {
+    fontSize: 12,
+    color: HEALTH_COLORS.text.secondary,
+    marginBottom: 12,
+    marginTop: -4,
+  },
+  zoneBreakdownContainer: {
+    marginBottom: 8,
+  },
+  zoneRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 10,
+  },
+  zoneLabel: {
+    fontSize: 13,
+    color: HEALTH_COLORS.text.secondary,
+    width: 72,
+  },
+  zoneBarContainer: {
+    flex: 1,
+    height: 6,
+    backgroundColor: '#3A3A3C',
+    borderRadius: 3,
+    flexDirection: 'row',
+    overflow: 'hidden',
+    marginHorizontal: 8,
+  },
+  zoneBarFill: {
+    backgroundColor: '#0A84FF',
+    borderRadius: 3,
+  },
+  zoneValue: {
+    fontSize: 12,
+    color: HEALTH_COLORS.text.secondary,
+    width: 90,
+    textAlign: 'right',
   },
   methodologyCard: {
     backgroundColor: '#2C2C2E',

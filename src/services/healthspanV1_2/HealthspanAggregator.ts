@@ -735,11 +735,13 @@ async function calculateWorkoutZones(
   // Fallback: estimate from workout type
   const typeName = getWorkoutTypeName(String(workout.value || ''));
   const ratios = ZONE_ESTIMATION_RATIOS[typeName] || ZONE_ESTIMATION_RATIOS['Other'];
-  
+
+  // Guard: durationMin can be NaN if timestamps are invalid; clamp to 0 to prevent NaN propagation.
+  const safeDuration = Number.isFinite(durationMin) ? durationMin : 0;
   const result = {
-    z1: durationMin * ratios.z1Ratio,
-    z23: durationMin * ratios.z23Ratio,
-    z45: durationMin * ratios.z45Ratio,
+    z1: safeDuration * ratios.z1Ratio,
+    z23: safeDuration * ratios.z23Ratio,
+    z45: safeDuration * ratios.z45Ratio,
     estimated: true,
     observedPeak: null as number | null,
     hrSampleCount: 0,
@@ -930,12 +932,48 @@ async function aggregateWorkoutZones(age: number): Promise<WorkoutZoneData> {
   };
 }
 
+/** Per-workout summary for Physical Effort tile UI — exported so downstream files can use it. */
+export interface WorkoutSummary {
+  id: string;
+  type: string;         // HKWorkoutActivityType string
+  startDate: string;    // ISO string
+  endDate: string;      // ISO string
+  durationMin: number;  // float — round only at display time
+  isStrength: boolean;
+  dateStr: string;      // YYYY-MM-DD in local time — same format as todayStr in aggregator
+  // Field names match CompletedMinutes exactly.
+  // Strength: { zone1:0, zones2to3:0, zones4to5:0, strength:durationMin }
+  // Cardio:   { zone1:x, zones2to3:y, zones4to5:z, strength:0 }
+  // Mutually exclusive — no workout contributes to both.
+  minutes: { zone1: number; zones2to3: number; zones4to5: number; strength: number };
+  estimated: boolean;   // true when zones were estimated, not from real HR
+}
+
+/** Map a PerWorkoutZoneResult to a WorkoutSummary for downstream consumption. */
+function toWorkoutSummary(r: PerWorkoutZoneResult): WorkoutSummary {
+  return {
+    id: r.workoutId,
+    type: r.workoutType,
+    startDate: r.startDate instanceof Date ? r.startDate.toISOString() : String(r.startDate),
+    endDate: r.endDate instanceof Date ? r.endDate.toISOString() : String(r.endDate),
+    durationMin: r.durationMin,
+    isStrength: r.isStrength,
+    dateStr: r.dateStr,
+    // Mutually exclusive: strength workouts get strength=durationMin, zones=0
+    minutes: r.isStrength
+      ? { zone1: 0, zones2to3: 0, zones4to5: 0, strength: r.durationMin }
+      : { zone1: r.zoneMins.z1, zones2to3: r.zoneMins.z23, zones4to5: r.zoneMins.z45, strength: 0 },
+    estimated: r.estimated,
+  };
+}
+
 /** Plan zone data: today, this week, last week, 4-week average */
 export interface PlanZoneData {
   todayCompleted: CompletedMinutes;
   thisWeekCompleted: CompletedMinutes;
   lastWeekCompleted: CompletedMinutes;
   fourWeekAverage: CompletedMinutes | null; // null when <7 days of data
+  workouts?: WorkoutSummary[]; // optional — stripped before AsyncStorage caching; absent on cache hits
 }
 
 /** Per-workout result from worker phase (Stage 2.2); reducer aggregates these. */
@@ -1084,11 +1122,13 @@ export async function loadPlanCache(runId?: string): Promise<{ zoneData: PlanZon
   return null;
 }
 
-/** Save Plan cache for today. */
+/** Save Plan cache for today. Workouts are stripped — they are never persisted to AsyncStorage. */
 export async function savePlanCache(zoneData: PlanZoneData, stepsData: PlanStepsData): Promise<void> {
   try {
     const today = getPlanCacheDayKey();
-    const entry: PlanCacheEntry = { date: today, zoneData, stepsData };
+    // Strip workouts before serializing: they are large and rebuilt on next live aggregation.
+    const { workouts: _w, ...cacheableZoneData } = zoneData;
+    const entry: PlanCacheEntry = { date: today, zoneData: cacheableZoneData, stepsData };
     await AsyncStorage.setItem(PLAN_CACHE_KEY, JSON.stringify(entry));
   } catch {
     // ignore
@@ -1532,38 +1572,44 @@ export async function aggregatePlanZoneData(
       }
     }
 
+    // Invariant: a workout contributes to either strength OR cardio zones, never both.
+    // Prevents effort-minute double-counting across all derived metrics.
     if (isStrength) {
       if (dateStr === todayStr) todayCompleted.strength += durationMin;
       if (t >= thisWeekStartMs && t < thisWeekEndMs) thisWeekCompleted.strength += durationMin;
       if (t >= lastWeekStartMs && t < thisWeekStartMs) lastWeekCompleted.strength += durationMin;
+    } else {
+      if (dateStr === todayStr) {
+        todayCompleted.zone1 += zoneMins.z1;
+        todayCompleted.zones2to3 += zoneMins.z23;
+        todayCompleted.zones4to5 += zoneMins.z45;
+      }
+      if (t >= thisWeekStartMs && t < thisWeekEndMs) {
+        thisWeekCompleted.zone1 += zoneMins.z1;
+        thisWeekCompleted.zones2to3 += zoneMins.z23;
+        thisWeekCompleted.zones4to5 += zoneMins.z45;
+      }
+      if (t >= lastWeekStartMs && t < thisWeekStartMs) {
+        lastWeekCompleted.zone1 += zoneMins.z1;
+        lastWeekCompleted.zones2to3 += zoneMins.z23;
+        lastWeekCompleted.zones4to5 += zoneMins.z45;
+      }
     }
 
-    if (dateStr === todayStr) {
-      todayCompleted.zone1 += zoneMins.z1;
-      todayCompleted.zones2to3 += zoneMins.z23;
-      todayCompleted.zones4to5 += zoneMins.z45;
-    }
-    if (t >= thisWeekStartMs && t < thisWeekEndMs) {
-      thisWeekCompleted.zone1 += zoneMins.z1;
-      thisWeekCompleted.zones2to3 += zoneMins.z23;
-      thisWeekCompleted.zones4to5 += zoneMins.z45;
-    }
-    if (t >= lastWeekStartMs && t < thisWeekStartMs) {
-      lastWeekCompleted.zone1 += zoneMins.z1;
-      lastWeekCompleted.zones2to3 += zoneMins.z23;
-      lastWeekCompleted.zones4to5 += zoneMins.z45;
-    }
-
+    // weeklyMap — same invariant applies (affects fourWeekAverage baseline)
     if (t >= fourWeeksAgoMs) {
       let wk = weeklyMap.get(weekKey);
       if (!wk) {
         wk = { ...zero };
         weeklyMap.set(weekKey, wk);
       }
-      if (isStrength) wk.strength += durationMin;
-      wk.zone1 += zoneMins.z1;
-      wk.zones2to3 += zoneMins.z23;
-      wk.zones4to5 += zoneMins.z45;
+      if (isStrength) {
+        wk.strength += durationMin;
+      } else {
+        wk.zone1 += zoneMins.z1;
+        wk.zones2to3 += zoneMins.z23;
+        wk.zones4to5 += zoneMins.z45;
+      }
     }
   }
 
@@ -1612,6 +1658,7 @@ export async function aggregatePlanZoneData(
     thisWeekCompleted,
     lastWeekCompleted,
     fourWeekAverage,
+    workouts: perWorkoutResults.map(toWorkoutSummary),
   };
 }
 

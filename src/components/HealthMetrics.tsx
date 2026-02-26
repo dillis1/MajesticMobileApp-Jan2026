@@ -71,6 +71,8 @@ import { CardState, EmptyReason, deriveCardState, getEmptyReason, PermissionStat
 import { CardLoadingSkeleton, CardEmptyState } from './ui/CardShell';
 import AnalyticsService from '../services/AnalyticsService';
 import { sumMinutes } from '../services/healthspanV1_2/planUtils';
+import { CompletedMinutes } from '../types/plan';
+import { WorkoutSummary as PlanWorkoutSummary } from '../services/healthspanV1_2/HealthspanAggregator';
 
 interface HealthMetricsComponentProps {
   onUploadPress?: () => void;
@@ -396,6 +398,39 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
       locked: false,
     };
   }, [zoneData, planLoading, reloadFromCacheOnly]);
+
+  // Physical Effort score derived from Plan zone data (all workouts, HR-based zones, 4-week baseline).
+  // Returns null when baseline isn't ready. Score 100 = average day, clamped 0–400.
+  const physicalEffortFromPlan = React.useMemo(() => {
+    if (!zoneData || planLoading || !zoneData.fourWeekAverage) return null;
+
+    const weight = (m: CompletedMinutes) =>
+      m.zone1 * 1 + m.zones2to3 * 2 + m.zones4to5 * 3 + m.strength * 1.5;
+
+    const todayLoad = weight(zoneData.todayCompleted);
+    // fourWeekAverage is a weekly total mean — divide by 7 for daily average
+    const baselineDailyLoad = weight(zoneData.fourWeekAverage) / 7;
+
+    // Guard: < 1 weighted minute daily = effectively no exercise history.
+    // Avoids score explosion from tiny denominators.
+    if (baselineDailyLoad < 1) return null;
+
+    const raw = Math.round((todayLoad / baselineDailyLoad) * 100);
+    const score = Math.min(400, Math.max(0, raw));
+
+    // Compute todayStr in local time — same format as WorkoutSummary.dateStr from the aggregator.
+    // Filter to today's workouts only here; the aggregator returns the full 4-week window.
+    const d = new Date();
+    const todayStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const todaysWorkouts = zoneData.workouts?.filter((w: PlanWorkoutSummary) => w.dateStr === todayStr);
+
+    return {
+      score,
+      workouts: todaysWorkouts,             // undefined = not loaded yet (cache hit); [] = rest day
+      todayCompleted: zoneData.todayCompleted,
+      fourWeekAverage: zoneData.fourWeekAverage,
+    };
+  }, [zoneData, planLoading]);
 
   // Helper functions for stress persistence
   const getMidnightTimestamp = (): number => {
@@ -1088,18 +1123,21 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
         const physicalEffortEmptyReason = getEmptyReason(physicalEffortError, permissionState, 'no_data');
         return (
           <>
-            {physicalEffortCardState === 'loading' && <CardLoadingSkeleton title="Physical Effort" />}
-            {physicalEffortCardState === 'empty' && (
+            {physicalEffortCardState === 'loading' && !physicalEffortFromPlan && (
+              <CardLoadingSkeleton title="Physical Effort" />
+            )}
+            {physicalEffortCardState === 'empty' && !physicalEffortFromPlan && (
               <CardEmptyState
                 reason={physicalEffortEmptyReason}
                 onRetry={refreshPhysicalEffort}
               />
             )}
-            {physicalEffortCardState === 'ready' && (
+            {(physicalEffortCardState === 'ready' || physicalEffortFromPlan !== null) && (
               <PhysicalEffortCard
                 data={physicalEffortData}
                 locked={!hasPhysicalEffortData}
                 onPress={handlePhysicalEffortClick}
+                planData={physicalEffortFromPlan ?? undefined}
               />
             )}
           </>
@@ -1600,6 +1638,7 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
         onClose={() => setShowPhysicalEffortDetails(false)}
         data={physicalEffortData}
         activitySummary={physicalEffortActivitySummary}
+        planData={physicalEffortFromPlan ?? undefined}
       />
 
       <MajesticAgeDetailsScreenV1_2
