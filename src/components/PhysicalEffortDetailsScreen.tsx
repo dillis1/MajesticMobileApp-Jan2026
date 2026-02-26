@@ -480,7 +480,7 @@ const PhysicalEffortDetailsScreen: React.FC<PhysicalEffortDetailsScreenProps> = 
           {/* Section 2: Activity Summary (Today Only) */}
           <View style={styles.section}>
             <Text style={styles.sectionTitle}>Activity Summary (Today)</Text>
-            <ListSection>
+            <ListSection containerStyle={{ backgroundColor: 'transparent', borderWidth: 0, borderRadius: 0 }}>
               <ListItem 
                 label="Steps" 
                 value={activitySummary ? activitySummary.steps.toLocaleString() : '--'} 
@@ -508,7 +508,7 @@ const PhysicalEffortDetailsScreen: React.FC<PhysicalEffortDetailsScreenProps> = 
                 ) : planData.workouts.length === 0 ? (
                   <Text style={styles.workoutsLoading}>No workouts recorded today</Text>
                 ) : (
-                  <ListSection>
+                  <ListSection containerStyle={{ backgroundColor: 'transparent', borderWidth: 0, borderRadius: 0 }}>
                     {planData.workouts.map((workout: PlanWorkoutSummary) => {
                       const zoneStr = workout.isStrength
                         ? `${Math.round(workout.durationMin)} min strength`
@@ -568,7 +568,7 @@ const PhysicalEffortDetailsScreen: React.FC<PhysicalEffortDetailsScreenProps> = 
             {!planData && activitySummary && activitySummary.workouts.length > 0 && (
               <>
                 <Text style={styles.workoutsTitle}>Today's Workouts</Text>
-                <ListSection>
+                <ListSection containerStyle={{ backgroundColor: 'transparent', borderWidth: 0, borderRadius: 0 }}>
                   {activitySummary.workouts.map((workout, index) => (
                     <ListItem
                       key={index}
@@ -724,10 +724,8 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   todayContainer: {
-    backgroundColor: '#2C2C2E',
-    borderRadius: 12,
-    padding: 20,
     alignItems: 'center',
+    paddingVertical: 8,
   },
   todayValueContainer: {
     alignItems: 'center',
@@ -793,9 +791,7 @@ const styles = StyleSheet.create({
     color: HEALTH_COLORS.text.primary,
   },
   chartContainer: {
-    backgroundColor: '#2C2C2E',
-    borderRadius: 12,
-    padding: 12,
+    paddingVertical: 4,
   },
   emptyChart: {
     height: 160,
@@ -882,9 +878,7 @@ const styles = StyleSheet.create({
     textAlign: 'right',
   },
   methodologyCard: {
-    backgroundColor: '#2C2C2E',
-    borderRadius: 12,
-    padding: 16,
+    paddingVertical: 4,
   },
   methodologyText: {
     fontSize: 14,
@@ -893,9 +887,8 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   statusCard: {
-    backgroundColor: '#2C2C2E',
-    borderRadius: 12,
-    padding: 16,
+    paddingVertical: 4,
+    paddingLeft: 12,
     borderLeftWidth: 3,
     borderLeftColor: HEALTH_COLORS.warning,
   },

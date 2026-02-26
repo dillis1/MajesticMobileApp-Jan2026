@@ -1,17 +1,18 @@
 import React, { ReactNode } from 'react';
-import { View, Text, StyleSheet } from 'react-native';
+import { View, Text, StyleSheet, ViewStyle } from 'react-native';
 import { HEALTH_COLORS } from '../../constants/healthConstants';
 
 interface ListSectionProps {
   title?: string;
   children: ReactNode;
+  containerStyle?: ViewStyle;
 }
 
-export const ListSection: React.FC<ListSectionProps> = ({ title, children }) => {
+export const ListSection: React.FC<ListSectionProps> = ({ title, children, containerStyle }) => {
   return (
     <View style={styles.sectionWrapper}>
       {title ? <Text style={styles.sectionTitle}>{title}</Text> : null}
-      <View style={styles.sectionContainer}>
+      <View style={[styles.sectionContainer, containerStyle]}>
         {React.Children.map(children, (child) => {
           if (typeof child === 'string' || typeof child === 'number') {
             return <Text style={styles.itemLabel}>{String(child)}</Text>;
