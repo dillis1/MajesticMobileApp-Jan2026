@@ -44,9 +44,10 @@ const PhysicalEffortCard: React.FC<PhysicalEffortCardProps> = memo(({
   const circumference = 2 * Math.PI * radius;
 
   const progressValue = useMemo(() => {
+    if (pace) return Math.min(pace.timeNormalizedPct, 200);
     if (!data || data.todayPctOfBaseline === 0) return 0;
     return Math.min(data.todayPctOfBaseline, 200);
-  }, [data]);
+  }, [data, pace]);
 
   const strokeDashoffset = useMemo(() => {
     const displayPct = (progressValue / 200) * 100;
@@ -106,27 +107,39 @@ const PhysicalEffortCard: React.FC<PhysicalEffortCardProps> = memo(({
           </Svg>
 
           <View style={styles.ringCenter}>
-            <View style={styles.valueRow}>
-              <Text style={styles.valueText}>
-                {data ? Math.round(data.todayValue) : '--'}
-              </Text>
-              <Text style={styles.valueUnit}>cal</Text>
-            </View>
+            {pace ? (
+              <>
+                <View style={styles.valueRow}>
+                  <Text style={styles.valueText}>{pace.timeNormalizedPct}</Text>
+                  <Text style={styles.valueUnit}>%</Text>
+                </View>
+                <Text style={styles.ringSubtitle}>of usual pace</Text>
+              </>
+            ) : (
+              <View style={styles.valueRow}>
+                <Text style={styles.valueText}>
+                  {data ? Math.round(data.todayValue) : '--'}
+                </Text>
+                <Text style={styles.valueUnit}>cal</Text>
+              </View>
+            )}
           </View>
         </View>
 
         <View style={styles.statusChip}>
-          <Text style={styles.statusChipText}>{bandConfig.label}</Text>
+          <Text style={styles.statusChipText}>
+            {pace
+              ? `${bandConfig.label}  ·  ${Math.round(Number.isFinite(data.todayValue) ? data.todayValue : 0)} cal`
+              : bandConfig.label
+            }
+          </Text>
         </View>
 
-        <Text style={styles.statusText}>{statusText}</Text>
+        {!pace && <Text style={styles.statusText}>{statusText}</Text>}
 
-        {pace
-          ? <Text style={styles.pctText}>{pace.timeNormalizedPct}% of your usual</Text>
-          : data && data.status === 'active' && data.todayPctOfBaseline > 0
-            ? <Text style={styles.pctText}>{data.todayPctOfBaseline}% of your usual</Text>
-            : null
-        }
+        {!pace && data && data.status === 'active' && data.todayPctOfBaseline > 0 && (
+          <Text style={styles.pctText}>{data.todayPctOfBaseline}% of your usual</Text>
+        )}
         {pace?.projectedCal != null && (
           <Text style={styles.pctText}>
             {`On pace for ~${pace.projectedCal} cal${pace.projectedCal > pace.baseline * 1.15 ? ' ↑' : ''}${pace.hoursRemaining > 0 ? `  ·  ${pace.hoursRemaining}h left` : ''}`}
@@ -200,6 +213,13 @@ const styles = StyleSheet.create({
     fontWeight: '400',
     color: 'rgba(255,255,255,0.5)',
     marginLeft: 2,
+  },
+  ringSubtitle: {
+    fontSize: 13,
+    fontWeight: '400',
+    color: 'rgba(255,255,255,0.5)',
+    marginTop: 4,
+    textAlign: 'center',
   },
   statusChip: {
     backgroundColor: '#0A84FF',
