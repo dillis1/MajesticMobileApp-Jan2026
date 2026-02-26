@@ -436,7 +436,7 @@ const PhysicalEffortDetailsScreen: React.FC<PhysicalEffortDetailsScreenProps> = 
                     <Text style={styles.todayValueUnit}>%</Text>
                   </View>
                   <Text style={styles.todayPaceSubtitle}>
-                    <Text style={{ color: bandConfig.color }}>{bandConfig.label}</Text>
+                    <Text style={{ color: HEALTH_COLORS.primary }}>{bandConfig.label}</Text>
                     <Text style={{ color: HEALTH_COLORS.text.secondary }}>{`  ${Math.round(Number.isFinite(data?.todayValue) ? data!.todayValue : 0)} cal`}</Text>
                   </Text>
                   {pace.projectedCal != null && (
