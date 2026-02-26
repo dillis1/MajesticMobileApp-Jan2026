@@ -19,6 +19,7 @@ import {
   ActivitySummary,
   ACTIVITY_BAND_CONFIG,
   DailyPhysicalEffort,
+  getActivityBand,
 } from '../types/physicalEffort';
 import InterpretationBlock from './ui/InterpretationBlock';
 import { getPhysicalEffortInterpretation } from '../services/SignalInterpretationService';
@@ -72,31 +73,39 @@ const PhysicalEffortDetailsScreen: React.FC<PhysicalEffortDetailsScreenProps> = 
   const [selectedPoint, setSelectedPoint] = useState<SelectedPoint | null>(null);
   const [interpretation, setInterpretation] = useState<SignalInterpretation | null>(null);
 
-  // Load interpretation when data changes
+  // Load interpretation when data or effective band changes.
+  // When pace is available: use pace.timeNormalizedPct as the percentage (consistent with
+  // the big number on screen) and omit rawData to avoid showing a conflicting "X% of baseline"
+  // body text. effectiveBand ensures this only re-runs on band threshold crossings, not every
+  // 60s tick.
   useEffect(() => {
     async function loadInterpretation() {
       if (data) {
+        const usePace = pace != null;
         const interp = await getPhysicalEffortInterpretation({
-          todayPctOfBaseline: data.todayPctOfBaseline,
-          band: data.band,
+          todayPctOfBaseline: usePace ? pace.timeNormalizedPct : data.todayPctOfBaseline,
+          band: usePace ? getActivityBand(pace.timeNormalizedPct) : data.band,
           status: data.status,
           source: data.source,
-          rawData: data.baseline ? {
+          rawData: usePace ? undefined : (data.baseline ? {
             activeCalories: data.todayValue,
             baselineCalories: data.baseline.mean28d,
-          } : undefined,
+          } : undefined),
         });
         setInterpretation(interp);
       }
     }
     loadInterpretation();
-  }, [data]);
+  }, [data, effectiveBand]); // effectiveBand changes only on band threshold crossings, not every tick
 
-  // Get band config
+  // Get band config — use pace-derived band when available so subtitle label and
+  // interpretation headline are both consistent with the pace metric.
+  const effectiveBand = pace ? getActivityBand(pace.timeNormalizedPct) : data?.band;
   const bandConfig = useMemo(() => {
     if (!data) return ACTIVITY_BAND_CONFIG.moderate;
-    return ACTIVITY_BAND_CONFIG[data.band];
-  }, [data]);
+    const band = pace ? getActivityBand(pace.timeNormalizedPct) : data.band;
+    return ACTIVITY_BAND_CONFIG[band];
+  }, [data, pace]);
 
   // Compute which range buttons to show based on available data
   const { visibleRanges, availableDays } = useMemo(() => {
@@ -422,7 +431,7 @@ const PhysicalEffortDetailsScreen: React.FC<PhysicalEffortDetailsScreenProps> = 
               {pace ? (
                 // Pace layout — time-normalized % as lead metric
                 <View style={styles.todayValueContainer}>
-                  <View style={{ flexDirection: 'row', alignItems: 'flex-end' }}>
+                  <View style={styles.todayValueRow}>
                     <Text style={styles.todayValue}>{pace.timeNormalizedPct}</Text>
                     <Text style={styles.todayValueUnit}>%</Text>
                   </View>
