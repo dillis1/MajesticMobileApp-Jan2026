@@ -1839,7 +1839,7 @@ export async function getPhysicalEffortInterpretation(
       : `${Math.round(todayPctOfBaseline)}% of baseline`;
     body = `${Math.round(rawData.activeCalories)} active calories (${pctText})${relativeText}.`;
   } else {
-    body = `Your physical effort is ${band.replace('_', ' ')}${relativeText}. Based on ${sourceText}.`;
+    body = `Your physical effort is ${band.replace('_', ' ')}${relativeText}, based on ${sourceText}.`;
   }
   
   if (dataStatus === 'provisional') {
