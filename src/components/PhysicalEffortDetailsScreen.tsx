@@ -477,69 +477,7 @@ const PhysicalEffortDetailsScreen: React.FC<PhysicalEffortDetailsScreenProps> = 
             />
           )}
 
-          {/* Section 2: History Chart */}
-          <View style={styles.section}>
-            <Text style={styles.sectionTitle}>History</Text>
-            
-            {/* Range selector - shows only meaningful ranges based on available data */}
-            <View style={styles.rangeSelector}>
-              {visibleRanges.map((range) => (
-                <TouchableOpacity
-                  key={range.key}
-                  style={[
-                    styles.rangeButton,
-                    chartRange === range.key && styles.rangeButtonActive,
-                  ]}
-                  onPress={() => {
-                    setChartRange(range.key);
-                    setSelectedPoint(null);
-                  }}
-                >
-                  <Text style={[
-                    styles.rangeButtonText,
-                    chartRange === range.key && styles.rangeButtonTextActive,
-                  ]}>
-                    {range.label}
-                  </Text>
-                </TouchableOpacity>
-              ))}
-              
-              {/* "All" button - always shown */}
-              <TouchableOpacity
-                style={[
-                  styles.rangeButton,
-                  chartRange === 'all' && styles.rangeButtonActive,
-                ]}
-                onPress={() => {
-                  setChartRange('all');
-                  setSelectedPoint(null);
-                }}
-              >
-                <Text style={[
-                  styles.rangeButtonText,
-                  chartRange === 'all' && styles.rangeButtonTextActive,
-                ]}>
-                  All
-                </Text>
-              </TouchableOpacity>
-            </View>
-
-            {/* Chart */}
-            <View style={styles.chartContainer}>
-              {renderChart()}
-            </View>
-
-            {/* Data points info */}
-            <Text style={styles.chartInfo}>
-              {chartRange === 'all' && availableDays < 180
-                ? `Showing all available data (${availableDays} days)`
-                : `${aggregatedHistory.length} data points`}
-              {chartRange === '1y' && aggregatedHistory.length < filteredHistory.length && ' (weekly avg)'}
-              {chartRange === 'all' && availableDays > 180 && aggregatedHistory.length < filteredHistory.length && ' (monthly avg)'}
-            </Text>
-          </View>
-
-          {/* Section 3: Activity Summary (Today Only) */}
+          {/* Section 2: Activity Summary (Today Only) */}
           <View style={styles.section}>
             <Text style={styles.sectionTitle}>Activity Summary (Today)</Text>
             <ListSection>
@@ -641,6 +579,68 @@ const PhysicalEffortDetailsScreen: React.FC<PhysicalEffortDetailsScreenProps> = 
                 </ListSection>
               </>
             )}
+          </View>
+
+          {/* Section 3: History Chart */}
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>History</Text>
+
+            {/* Range selector - shows only meaningful ranges based on available data */}
+            <View style={styles.rangeSelector}>
+              {visibleRanges.map((range) => (
+                <TouchableOpacity
+                  key={range.key}
+                  style={[
+                    styles.rangeButton,
+                    chartRange === range.key && styles.rangeButtonActive,
+                  ]}
+                  onPress={() => {
+                    setChartRange(range.key);
+                    setSelectedPoint(null);
+                  }}
+                >
+                  <Text style={[
+                    styles.rangeButtonText,
+                    chartRange === range.key && styles.rangeButtonTextActive,
+                  ]}>
+                    {range.label}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+
+              {/* "All" button - always shown */}
+              <TouchableOpacity
+                style={[
+                  styles.rangeButton,
+                  chartRange === 'all' && styles.rangeButtonActive,
+                ]}
+                onPress={() => {
+                  setChartRange('all');
+                  setSelectedPoint(null);
+                }}
+              >
+                <Text style={[
+                  styles.rangeButtonText,
+                  chartRange === 'all' && styles.rangeButtonTextActive,
+                ]}>
+                  All
+                </Text>
+              </TouchableOpacity>
+            </View>
+
+            {/* Chart */}
+            <View style={styles.chartContainer}>
+              {renderChart()}
+            </View>
+
+            {/* Data points info */}
+            <Text style={styles.chartInfo}>
+              {chartRange === 'all' && availableDays < 180
+                ? `Showing all available data (${availableDays} days)`
+                : `${aggregatedHistory.length} data points`}
+              {chartRange === '1y' && aggregatedHistory.length < filteredHistory.length && ' (weekly avg)'}
+              {chartRange === 'all' && availableDays > 180 && aggregatedHistory.length < filteredHistory.length && ' (monthly avg)'}
+            </Text>
           </View>
 
           {/* Methodology */}
