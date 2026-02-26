@@ -436,10 +436,11 @@ const PhysicalEffortDetailsScreen: React.FC<PhysicalEffortDetailsScreenProps> = 
                     <Text style={styles.todayValueUnit}>%</Text>
                   </View>
                   <Text style={styles.todayPaceContext}>of your usual pace by now</Text>
-                  <Text style={styles.todayPaceSubtitle}>
-                    <Text style={{ color: HEALTH_COLORS.primary }}>{bandConfig.label}</Text>
-                    <Text style={{ color: HEALTH_COLORS.text.secondary }}>{`  ${Math.round(Number.isFinite(data?.todayValue) ? data!.todayValue : 0)} cal`}</Text>
-                  </Text>
+                  <View style={styles.paceChip}>
+                    <Text style={styles.paceChipText}>
+                      {`${bandConfig.label}  ·  ${Math.round(Number.isFinite(data?.todayValue) ? data!.todayValue : 0)} cal`}
+                    </Text>
+                  </View>
                   {pace.projectedCal != null && (
                     <Text style={styles.todayHelper}>
                       {`On pace for ~${pace.projectedCal} cal${pace.projectedCal > pace.baseline * 1.15 ? ' ↑' : ''}${pace.hoursRemaining > 0 ? `  ·  ${pace.hoursRemaining}h left` : ''}`}
@@ -764,10 +765,18 @@ const styles = StyleSheet.create({
     color: HEALTH_COLORS.text.primary,
     marginTop: 4,
   },
-  todayPaceSubtitle: {
-    fontSize: 17,
+  paceChip: {
+    backgroundColor: HEALTH_COLORS.primary,
+    borderRadius: 100,
+    paddingHorizontal: 16,
+    paddingVertical: 6,
+    alignSelf: 'center',
+    marginTop: 10,
+  },
+  paceChipText: {
+    color: '#FFFFFF',
+    fontSize: 15,
     fontWeight: '500',
-    marginTop: 6,
   },
   todayHelper: {
     fontSize: 13,
