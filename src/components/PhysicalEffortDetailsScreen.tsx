@@ -435,11 +435,12 @@ const PhysicalEffortDetailsScreen: React.FC<PhysicalEffortDetailsScreenProps> = 
                     <Text style={styles.todayValue}>{pace.timeNormalizedPct}</Text>
                     <Text style={styles.todayValueUnit}>%</Text>
                   </View>
-                  <Text style={styles.todayHelper}>
-                    {bandConfig.label} · {Math.round(Number.isFinite(data?.todayValue) ? data!.todayValue : 0)} cal
+                  <Text style={styles.todayPaceSubtitle}>
+                    <Text style={{ color: bandConfig.color }}>{bandConfig.label}</Text>
+                    <Text style={{ color: HEALTH_COLORS.text.secondary }}>{`  ${Math.round(Number.isFinite(data?.todayValue) ? data!.todayValue : 0)} cal`}</Text>
                   </Text>
                   {pace.projectedCal != null && (
-                    <Text style={styles.todayPct}>
+                    <Text style={styles.todayHelper}>
                       {`On pace for ~${pace.projectedCal} cal${pace.projectedCal > pace.baseline * 1.15 ? ' ↑' : ''}${pace.hoursRemaining > 0 ? `  ·  ${pace.hoursRemaining}h left` : ''}`}
                     </Text>
                   )}
@@ -757,6 +758,11 @@ const styles = StyleSheet.create({
     fontSize: 16,
     color: HEALTH_COLORS.text.secondary,
     marginTop: 4,
+  },
+  todayPaceSubtitle: {
+    fontSize: 17,
+    fontWeight: '500',
+    marginTop: 6,
   },
   todayHelper: {
     fontSize: 13,
