@@ -18,10 +18,7 @@ import { HEALTH_COLORS } from './src/constants/healthConstants';
 import { useAppBootstrap } from './src/hooks/useAppBootstrap';
 import AnalyticsService from './src/services/AnalyticsService';
 import { subscribeToPlanBackgroundRefresh } from './src/services/PlanRefreshBridge';
-import notifee from '@notifee/react-native';
-
-// Show notification alerts/sound when app is in foreground
-notifee.onForegroundEvent(() => {});
+import notifee, { AuthorizationStatus } from '@notifee/react-native';
 
 // Dev helpers for testing
 if (__DEV__) {
@@ -107,6 +104,21 @@ function App() {
 
     return () => subscription.remove();
   }, [showOnboarding, isLoading]);
+
+  // Notification system readiness — derived, not stored.
+  // False during loading and during onboarding; true only after both resolve.
+  // Prevents notifee from initializing before the permission screen completes.
+  const notificationSystemReady = !isLoading && !showOnboarding;
+
+  useEffect(() => {
+    if (!notificationSystemReady) return;
+    const unsub = notifee.onForegroundEvent(async ({ type: _type, detail: _detail }) => {
+      const settings = await notifee.getNotificationSettings();
+      if (settings.authorizationStatus !== AuthorizationStatus.AUTHORIZED) return;
+      // no-op for now — future foreground handlers go here
+    });
+    return unsub;
+  }, [notificationSystemReady]);
 
   // Handle onboarding completion
   const handleOnboardingComplete = async () => {

@@ -650,16 +650,10 @@ const PhysicalEffortDetailsScreen: React.FC<PhysicalEffortDetailsScreenProps> = 
             <Text style={styles.sectionTitle}>About Physical Effort</Text>
             <View style={styles.methodologyCard}>
               <Text style={styles.methodologyText}>
-                Physical Effort represents your overall daily exertion relative to your personal baseline. 
-                It answers "How active was I compared to my normal?"
+                Physical Effort shows how active you are today compared to your normal activity level.
               </Text>
               <Text style={styles.methodologyText}>
-                {data?.source === 'physicalEffort' 
-                  ? 'Using Apple\'s Physical Effort metric (iOS 17+).'
-                  : 'Using Active Energy as a proxy for effort.'}
-              </Text>
-              <Text style={styles.methodologyText}>
-                Your baseline is calculated from the last 28 days of activity data.
+                Your baseline is based on your activity over the past 28 days.
               </Text>
             </View>
           </View>

@@ -157,31 +157,41 @@ function buildMessage(
   activity: string,
   remainingPlanMin: number | null,
 ): string {
-  const X = Math.round(pace.timeNormalizedPct);
+  const raw = pace.timeNormalizedPct;
+  const X = Number.isFinite(raw) ? Math.round(raw) : 0;
   const N = minutesNeeded;
-  const activityLabel = activity.charAt(0).toUpperCase() + activity.slice(1);
-
-  const planLine =
+  const activityLower = (activity ?? 'walking').toLowerCase();
+  const R =
     remainingPlanMin != null && remainingPlanMin > 0
-      ? ` You still need ~${Math.max(1, Math.min(180, Math.round(remainingPlanMin)))} minutes to hit today's plan.`
-      : '';
+      ? Math.max(1, Math.min(180, Math.round(remainingPlanMin)))
+      : null;
+  const rContext = R != null && R >= 5 && R <= 25 ? ` You still have ~${R} minutes planned today.` : '';
 
   if (slot === 'morning') {
-    return `You're starting slower than usual today. A short walk now keeps your day on track.`;
+    if (X >= 75) return `You're already at ${X}% of your usual pace. A few minutes of movement this morning will keep your day on track.`;
+    if (X >= 40) return `A short walk this morning is an easy way to get your momentum going.`;
+    return `Good morning. Even a few minutes of movement makes a difference today.`;
   }
 
   if (slot === 'midday') {
-    return `You're at ${X}% of your usual pace. A ${N}-minute ${activityLabel} would put you back on track.${planLine}`;
+    if (R != null) return `You're at ${X}% of your usual pace. ${N} minutes of ${activityLower} will move you toward today's plan.${rContext}`;
+    return `You're at ${X}% of your usual pace. ${N} minutes of ${activityLower} would put you back on track.`;
   }
 
-  // evening
-  if (pace.timeNormalizedPct >= 75) {
-    if (remainingPlanMin != null && remainingPlanMin <= 15) {
-      return `You're close to today's plan. Just ${N} more minutes of ${activityLabel} will finish strong.`;
-    }
-    return `You're close to your usual pace. Just ${N} more minutes of ${activityLabel} will finish strong.`;
+  // evening — 5 branches, evaluated in order
+  if (R != null && R <= 15) {
+    return `You're close to today's plan. Just ~${R} more minutes will finish strong.`;
   }
-  return `You're at ${X}% of your usual pace. A ${N}-minute ${activityLabel} before bed would finish strong.${planLine}`;
+  if (X >= 75 && R != null) {
+    return `You're close to your usual pace. ${N} minutes of ${activityLower} will help.${rContext}`;
+  }
+  if (X >= 75) {
+    return `You're close to your usual pace. Just ${N} more minutes of ${activityLower} will finish strong.`;
+  }
+  if (R != null) {
+    return `You're at ${X}% of your usual pace. ${N} minutes of ${activityLower} now will finish the day strong.${rContext}`;
+  }
+  return `You're at ${X}% of your usual pace. ${N} minutes of ${activityLower} before bed would finish strong.`;
 }
 
 // ─── Public API ──────────────────────────────────────────────────────────────
@@ -262,8 +272,6 @@ export const ActivityNotificationService = {
           },
           trigger,
         );
-        (sendRecord[slot.sentKey] as unknown as boolean);
-        // Mark sent via key assignment
         if (slot.sentKey === 'morningSent') sendRecord.morningSent = true;
         else if (slot.sentKey === 'middaySent') sendRecord.middaySent = true;
         else if (slot.sentKey === 'eveningSent') sendRecord.eveningSent = true;
