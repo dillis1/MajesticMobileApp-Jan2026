@@ -532,7 +532,7 @@ const PhysicalEffortDetailsScreen: React.FC<PhysicalEffortDetailsScreenProps> = 
 
                 {/* Zone Breakdown */}
                 <Text style={styles.workoutsTitle}>Zone Breakdown</Text>
-                <Text style={styles.zoneBreakdownSubtitle}>vs. your daily average (4-week baseline)</Text>
+                <Text style={styles.zoneBreakdownSubtitle}>Compared to your usual activity by now</Text>
                 {(() => {
                   const fwa = planData.fourWeekAverage;
                   const tc = planData.todayCompleted;
