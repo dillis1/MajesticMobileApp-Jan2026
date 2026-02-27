@@ -449,6 +449,8 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
       m.zone1 * 1 + m.zones2to3 * 2 + m.zones4to5 * 3 + m.strength * 1.5;
 
     const todayLoad = weight(zoneData.todayCompleted);
+    // PROBE — remove after confirming
+    console.log('[ZoneGate]', 'todayLoad=', todayLoad, 'workoutsUndefined=', zoneData.workouts === undefined);
     // Cache hit: workouts not yet aggregated — todayLoad=0 is not a confirmed rest day
     if (todayLoad === 0 && zoneData.workouts === undefined) return null;
 
