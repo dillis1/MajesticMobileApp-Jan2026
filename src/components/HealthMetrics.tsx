@@ -1497,31 +1497,31 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
             
             return shouldShowBanner ? (
               <View style={styles.noDataBanner}>
-                <Text style={styles.bannerTitle}>Health data not available yet</Text>
+                <Text style={styles.bannerTitle}>No Overnight Data</Text>
                 <Text style={styles.bannerText}>
-                  This may happen if your Apple Watch wasn't worn overnight, Health permissions aren't enabled, or data hasn't synced yet.
+                  Wear your Apple Watch during sleep to unlock insights.
                 </Text>
-                <View style={styles.bannerButtons}>
-                  <TouchableOpacity 
-                    style={styles.primaryBannerButton}
+                <View style={styles.bannerLinks}>
+                  <TouchableOpacity
+                    style={styles.bannerLinkTouchable}
                     onPress={() => {
                       Alert.alert(
-                        'Enable Health Access',
-                        'Go to Settings > Health > Data Access & Devices > Majestic and enable all permissions.',
+                        'Check Health Access',
+                        'Open Health settings → Data Access & Devices → Majestic, then enable all permissions.',
                         [
                           { text: 'Cancel', style: 'cancel' },
                           {
                             text: 'Continue',
                             onPress: async () => {
                               try {
-                                // Primary: Try to open Settings → Health directly
-                                await Linking.openURL('App-prefs:HEALTH');
+                                // iOS 18+: Settings > Apps > Health
+                                await Linking.openURL('App-prefs:com.apple.Health');
                               } catch (err) {
-                                // Fallback: Try Privacy & Security → Health (more reliable on some iOS versions)
+                                // Fallback: older iOS Settings → Health
                                 try {
-                                  await Linking.openURL('App-prefs:Privacy&path=HEALTH');
+                                  await Linking.openURL('App-prefs:HEALTH');
                                 } catch (err2) {
-                                  // Final fallback: Open app's settings page
+                                  // Final fallback: open app's own settings page
                                   Linking.openSettings().catch(() => {
                                     console.log('[HealthMetrics] Could not open Settings');
                                   });
@@ -1533,10 +1533,11 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
                       );
                     }}
                   >
-                    <Text style={styles.primaryBannerButtonText}>Enable Health Access</Text>
+                    <Text style={styles.bannerLinkText}>Check Health Access</Text>
                   </TouchableOpacity>
-                  <TouchableOpacity 
-                    style={styles.secondaryBannerButton}
+                  <Text style={styles.bannerLinkSeparator}> · </Text>
+                  <TouchableOpacity
+                    style={styles.bannerLinkTouchable}
                     onPress={async () => {
                       try {
                         await refetch({ forceRefresh: true });
@@ -1545,7 +1546,7 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
                       }
                     }}
                   >
-                    <Text style={styles.secondaryBannerButtonText}>Check Again</Text>
+                    <Text style={styles.bannerLinkText}>Refresh</Text>
                   </TouchableOpacity>
                 </View>
               </View>
@@ -1825,13 +1826,13 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
   },
   noDataBanner: {
-    backgroundColor: 'rgba(255, 159, 10, 0.15)',
+    backgroundColor: 'rgba(255, 255, 255, 0.07)',
     borderRadius: 16,
     padding: 20,
     marginHorizontal: 20,
     marginBottom: 16,
     borderWidth: 1,
-    borderColor: 'rgba(255, 159, 10, 0.3)',
+    borderColor: 'rgba(255, 255, 255, 0.12)',
   },
   bannerIcon: {
     fontSize: 24,
@@ -1849,37 +1850,21 @@ const styles = StyleSheet.create({
     lineHeight: 21,
     marginBottom: 16,
   },
-  bannerButtons: {
+  bannerLinks: {
     flexDirection: 'row',
-    gap: 12,
-  },
-  primaryBannerButton: {
-    flex: 1,
-    backgroundColor: '#0A84FF',
-    paddingVertical: 12,
-    borderRadius: 10,
     alignItems: 'center',
-    justifyContent: 'center',
   },
-  primaryBannerButtonText: {
-    color: '#FFFFFF',
-    fontSize: 15,
-    fontWeight: '600',
-    textAlign: 'center',
+  bannerLinkTouchable: {
+    paddingVertical: 4,
   },
-  secondaryBannerButton: {
-    flex: 1,
-    backgroundColor: 'rgba(255, 255, 255, 0.1)',
-    paddingVertical: 12,
-    borderRadius: 10,
-    alignItems: 'center',
-    justifyContent: 'center',
+  bannerLinkText: {
+    fontSize: 13,
+    color: 'rgba(255, 255, 255, 0.6)',
+    textDecorationLine: 'underline',
   },
-  secondaryBannerButtonText: {
-    color: '#FFFFFF',
-    fontSize: 15,
-    fontWeight: '600',
-    textAlign: 'center',
+  bannerLinkSeparator: {
+    fontSize: 13,
+    color: 'rgba(255, 255, 255, 0.3)',
   },
   advancedToggle: {
     alignSelf: 'center',
