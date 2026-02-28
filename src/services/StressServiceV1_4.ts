@@ -97,6 +97,9 @@ export interface StressV1_4State {
   
   // Days since start
   daysSinceStart: number;
+
+  // Rolling S_raw history across last ~7 days for multi-day normalization
+  rollingRawHistory?: number[];
 }
 
 export interface StressV1_4CalculationResult {
@@ -132,7 +135,7 @@ export class StressServiceV1_4 {
   private static readonly MOTION_THRESHOLD_RESTING = 0.15;
   private static readonly COOLDOWN_DURATION_MS = 20 * 60 * 1000; // 20 minutes
   private static readonly COOLDOWN_MOTION_DURATION_MS = 60 * 1000; // 60 seconds
-  private static readonly K_NORMALIZATION = 1.4;
+  private static readonly K_NORMALIZATION = 0.6;
   private static readonly HRV_WEIGHT = 26;
   private static readonly HR_WEIGHT = 12;
   private static readonly TEMP_WEIGHT = 3;
@@ -507,6 +510,7 @@ export class StressServiceV1_4 {
       
       // Update dailyStats for completed windows
       let newDailyStats = state.dailyStats;
+      let newRollingHistory1 = state.rollingRawHistory ?? [];
       if (incompleteWindows.length > 0) {
         let updatedRawValues = [...state.dailyStats.rawValues];
         let updatedValidCount = state.dailyStats.validWindowCount;
@@ -515,6 +519,7 @@ export class StressServiceV1_4 {
           if (w.scaledScores && w.scaledScores.length > 0 && w.raw?.S_raw) {
             updatedRawValues.push(w.raw.S_raw);
             updatedValidCount++;
+            newRollingHistory1 = [...newRollingHistory1, w.raw.S_raw].slice(-96 * 7);
           }
         }
         
@@ -545,6 +550,7 @@ export class StressServiceV1_4 {
         lastWakeTime,
         timeSeries: [...completedTimeSeries, gatedWindow],
         dailyStats: newDailyStats,
+        rollingRawHistory: newRollingHistory1,
       };
 
       return {
@@ -643,6 +649,7 @@ export class StressServiceV1_4 {
       
       // Update dailyStats for completed windows
       let newDailyStats = state.dailyStats;
+      let newRollingHistory2 = state.rollingRawHistory ?? [];
       if (incompleteWindows.length > 0) {
         let updatedRawValues = [...state.dailyStats.rawValues];
         let updatedValidCount = state.dailyStats.validWindowCount;
@@ -651,6 +658,7 @@ export class StressServiceV1_4 {
           if (w.scaledScores && w.scaledScores.length > 0 && w.raw?.S_raw) {
             updatedRawValues.push(w.raw.S_raw);
             updatedValidCount++;
+            newRollingHistory2 = [...newRollingHistory2, w.raw.S_raw].slice(-96 * 7);
           }
         }
         
@@ -680,6 +688,7 @@ export class StressServiceV1_4 {
         lastWakeTime,
         timeSeries: [...completedTimeSeries, gatedWindow],
         dailyStats: newDailyStats,
+        rollingRawHistory: newRollingHistory2,
         // Still update historical data even if baselines aren't ready
         historicalData: updatedHistoricalData,
       };
@@ -729,7 +738,12 @@ export class StressServiceV1_4 {
     } else {
       // Pass 2: Final normalization (percentile-based)
       const newRawValues = [...state.dailyStats.rawValues, S_raw];
-      const sortedValues = [...newRawValues].sort((a, b) => a - b);
+      // Use 7-day rolling history as reference once enough data exists; fall back to today's values
+      const referenceValues =
+        (state.rollingRawHistory && state.rollingRawHistory.length >= 20)
+          ? state.rollingRawHistory
+          : newRawValues;
+      const sortedValues = [...referenceValues].sort((a, b) => a - b);
       
       median = this.percentile(sortedValues, 50);
       const p25 = this.percentile(sortedValues, 25);
@@ -737,7 +751,8 @@ export class StressServiceV1_4 {
       iqr = Math.max(p75 - p25, 1e-6);
 
       z = (S_raw - median) / iqr;
-      L = 1 / (1 + Math.exp(-this.K_NORMALIZATION * z));
+      const z_capped = Math.max(-3.5, Math.min(3.5, z));
+      L = 1 / (1 + Math.exp(-this.K_NORMALIZATION * z_capped));
       S_scaled = 100 * L;
     }
 
@@ -752,6 +767,30 @@ export class StressServiceV1_4 {
     }
 
     S_smoothed = Math.max(0, Math.min(100, S_smoothed));
+
+    if (S_smoothed >= 90) {
+      const pass = (validWindowsToday < this.MIN_VALID_WINDOWS_FOR_FINAL || isProvisional) ? '1' : '2';
+      console.log(
+        '[StressSpike] score=' + Math.round(S_smoothed).toString() +
+        ' pass=' + pass +
+        ' S_raw=' + S_raw.toFixed(2) +
+        ' v=' + v.toFixed(3) +
+        ' h=' + h.toFixed(3) +
+        ' tC=' + tC.toFixed(3) +
+        ' S_scaled=' + S_scaled.toFixed(1) +
+        ' prevScore=' + (state.prevScore !== null ? state.prevScore.toFixed(1) : 'null') +
+        ' validWindows=' + validWindowsToday.toString() +
+        ' iqr=' + iqr.toFixed(6) +
+        ' z=' + z.toFixed(3) +
+        ' isProvisional=' + isProvisional.toString() +
+        ' HR=' + inputs.HR_now.toFixed(0) +
+        ' baselineHR=' + combinedHR.toFixed(0) +
+        ' RMSSD=' + inputs.RMSSD_5min.toFixed(1) +
+        ' baselineRMSSD=' + combinedRMSSD.toFixed(1) +
+        ' Temp=' + inputs.Temp_now.toFixed(1) +
+        ' combinedTemp=' + (combinedTemp !== null ? combinedTemp.toFixed(2) : 'null')
+      );
+    }
 
     // Update window with results
     window.stressScore = Math.round(S_smoothed);
@@ -802,6 +841,7 @@ export class StressServiceV1_4 {
 
     let newTimeSeries: StressV1_4Window[];
     let newDailyStats = state.dailyStats;
+    let newRollingHistory3 = state.rollingRawHistory ?? [];
     let returnWindow: StressV1_4Window;
 
     if (existingWindowIndex >= 0) {
@@ -882,6 +922,7 @@ export class StressServiceV1_4 {
           if (w.scaledScores && w.scaledScores.length > 0 && w.raw?.S_raw) {
             updatedRawValues.push(w.raw.S_raw);
             updatedValidCount++;
+            newRollingHistory3 = [...newRollingHistory3, w.raw.S_raw].slice(-96 * 7);
           }
         }
         
@@ -916,6 +957,7 @@ export class StressServiceV1_4 {
       activityStateTimestamp: activityUpdate.newStateTimestamp,
       cooldownStartTime: activityUpdate.newCooldownStartTime,
       dailyStats: newDailyStats,
+      rollingRawHistory: newRollingHistory3,
       prevScore: S_scaled,  // Track for other purposes
       lastWakeTime,
       timeSeries: newTimeSeries,
@@ -1004,6 +1046,7 @@ export class StressServiceV1_4 {
       timeSeries: [],
       status: 'collecting',
       daysSinceStart: 0,
+      rollingRawHistory: [],
     };
   }
 
