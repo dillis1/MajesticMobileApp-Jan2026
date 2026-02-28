@@ -82,10 +82,10 @@ const PLAN_CARDS: { id: PlanId; title: string; subtitle: string }[] = [
 ];
 const CHEVRON_RIGHT = 'chevron.right' as SFIconName;
 
-const CATEGORY_LABELS: { key: keyof CompletedMinutes; label: string }[] = [
-  { key: 'zone1', label: 'Zone 1' },
-  { key: 'zones2to3', label: 'Zones 2–3' },
-  { key: 'zones4to5', label: 'Zones 4–5' },
+const CATEGORY_LABELS: { key: keyof CompletedMinutes; label: string; sublabel?: string }[] = [
+  { key: 'zone1', label: 'Light', sublabel: '(Zone 1)' },
+  { key: 'zones2to3', label: 'Moderate', sublabel: '(Zones 2–3)' },
+  { key: 'zones4to5', label: 'Vigorous', sublabel: '(Zones 4–5)' },
   { key: 'strength', label: 'Strength' },
 ];
 
@@ -265,7 +265,7 @@ const PlanScreen: React.FC<PlanScreenProps> = ({
           {/* Today */}
           <View style={[styles.section, styles.sectionFirst]}>
             <Text style={styles.sectionTitle}>Today</Text>
-            {CATEGORY_LABELS.map(({ key, label }) => {
+            {CATEGORY_LABELS.map(({ key, label, sublabel }) => {
               const planned = todayPlanned[key];
               if (planned <= 0) return null;
               const completed = todayCompleted[key];
@@ -273,7 +273,9 @@ const PlanScreen: React.FC<PlanScreenProps> = ({
               return (
                 <View key={key} style={styles.weekRow}>
                   <View style={styles.categoryRow}>
-                    <Text style={styles.categoryLabel}>{label}</Text>
+                    <Text style={styles.categoryLabel}>
+                      {label}{sublabel ? <Text style={styles.categoryLabelSub}> {sublabel}</Text> : null}
+                    </Text>
                     <Text style={styles.categoryValue}>{Math.round(completed)} / {planned} min</Text>
                   </View>
                   <View style={styles.barTrack}>
@@ -323,15 +325,19 @@ const PlanScreen: React.FC<PlanScreenProps> = ({
                 </Text>
               )}
             </View>
-            {CATEGORY_LABELS.map(({ key, label }) => {
+            {CATEGORY_LABELS.map(({ key, label, sublabel }) => {
               const target = thisWeekTarget[key];
               if (target <= 0) return null;
               const completed = thisWeekCompleted[key];
               const fillPct = target > 0 ? Math.min(100, (completed / target) * 100) : 0;
               return (
                 <View key={key} style={styles.weekRow}>
-                  <Text style={styles.categoryLabel}>{label}</Text>
-                  <Text style={styles.categoryValue}>{Math.round(completed)} / {target} min</Text>
+                  <View style={styles.categoryRow}>
+                    <Text style={styles.categoryLabel}>
+                      {label}{sublabel ? <Text style={styles.categoryLabelSub}> {sublabel}</Text> : null}
+                    </Text>
+                    <Text style={styles.categoryValue}>{Math.round(completed)} / {target} min</Text>
+                  </View>
                   <View style={styles.barTrack}>
                     <View style={[styles.barFill, { width: `${fillPct}%` }]} />
                   </View>
@@ -340,12 +346,14 @@ const PlanScreen: React.FC<PlanScreenProps> = ({
             })}
             {stepsTargetWeekly > 0 && stepsDataAvailable && (
               <View style={styles.weekRow}>
-                <Text style={styles.categoryLabel}>Steps</Text>
-                <Text style={styles.categoryValue}>
-                  {stepsDataAvailable
-                    ? `${formatSteps(stepsThisWeek)} / ${formatSteps(stepsTargetWeekly)}`
-                    : 'Unavailable —'}
-                </Text>
+                <View style={styles.categoryRow}>
+                  <Text style={styles.categoryLabel}>Steps</Text>
+                  <Text style={styles.categoryValue}>
+                    {stepsDataAvailable
+                      ? `${formatSteps(stepsThisWeek)} / ${formatSteps(stepsTargetWeekly)}`
+                      : 'Unavailable —'}
+                  </Text>
+                </View>
                 {stepsDataAvailable && (
                   <View style={styles.barTrack}>
                     <View
@@ -372,15 +380,19 @@ const PlanScreen: React.FC<PlanScreenProps> = ({
                 </Text>
               )}
             </View>
-            {CATEGORY_LABELS.map(({ key, label }) => {
+            {CATEGORY_LABELS.map(({ key, label, sublabel }) => {
               const target = thisWeekTarget[key];
               if (target <= 0) return null;
               const completed = lastWeekCompleted[key];
               const fillPct = target > 0 ? Math.min(100, (completed / target) * 100) : 0;
               return (
                 <View key={key} style={styles.weekRow}>
-                  <Text style={styles.categoryLabel}>{label}</Text>
-                  <Text style={styles.categoryValue}>{Math.round(completed)} / {target} min</Text>
+                  <View style={styles.categoryRow}>
+                    <Text style={styles.categoryLabel}>
+                      {label}{sublabel ? <Text style={styles.categoryLabelSub}> {sublabel}</Text> : null}
+                    </Text>
+                    <Text style={styles.categoryValue}>{Math.round(completed)} / {target} min</Text>
+                  </View>
                   <View style={styles.barTrack}>
                     <View style={[styles.barFill, { width: `${fillPct}%` }]} />
                   </View>
@@ -389,12 +401,14 @@ const PlanScreen: React.FC<PlanScreenProps> = ({
             })}
             {stepsTargetWeekly > 0 && stepsDataAvailable && (
               <View style={styles.weekRow}>
-                <Text style={styles.categoryLabel}>Steps</Text>
-                <Text style={styles.categoryValue}>
-                  {stepsDataAvailable
-                    ? `${formatSteps(stepsLastWeek)} / ${formatSteps(stepsTargetWeekly)}`
-                    : 'Unavailable —'}
-                </Text>
+                <View style={styles.categoryRow}>
+                  <Text style={styles.categoryLabel}>Steps</Text>
+                  <Text style={styles.categoryValue}>
+                    {stepsDataAvailable
+                      ? `${formatSteps(stepsLastWeek)} / ${formatSteps(stepsTargetWeekly)}`
+                      : 'Unavailable —'}
+                  </Text>
+                </View>
                 {stepsDataAvailable && (
                   <View style={styles.barTrack}>
                     <View
@@ -767,12 +781,17 @@ const styles = StyleSheet.create({
   categoryLabel: {
     fontSize: 14,
     color: '#FFFFFF',
-    width: 90,
+    flex: 2,
+  },
+  categoryLabelSub: {
+    fontSize: 14,
+    color: 'rgba(255,255,255,0.4)',
   },
   categoryValue: {
     fontSize: 14,
     color: 'rgba(255,255,255,0.9)',
     flex: 1,
+    textAlign: 'right',
   },
   progressRow: {
     flexDirection: 'row',
