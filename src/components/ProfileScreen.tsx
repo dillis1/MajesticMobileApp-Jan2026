@@ -110,7 +110,7 @@ const ProfileScreen: React.FC<ProfileScreenProps> = ({
         <Button title="Done" variant="secondary" onPress={onClose} />
       </View>
       
-      <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
+      <ScrollView style={styles.content} contentContainerStyle={{ paddingBottom: 48 }} showsVerticalScrollIndicator={false}>
         <Text style={styles.description}>
           Update your profile information to get accurate health insights and calculations.
         </Text>
