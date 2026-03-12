@@ -26,6 +26,7 @@ import {
   StabilityScoreComponents,
 } from '../types/health';
 import { StressServiceV1_4 } from './StressServiceV1_4';
+import { MajesticAgeHistoryService } from './MajesticAgeHistoryService';
 import {
   getScoreRelativeToBaseline, 
   getRelativeText, 
@@ -2325,6 +2326,9 @@ export async function getMajesticAgeInterpretation(
   // Save PACE to history (not age!) for future trend comparisons
   if (dataStatus === 'active') {
     saveTodayScore('majesticAge', pace, paceLabel.toLowerCase(), dataStatus).catch(() => {});
+    // Persist biological age for web sync history
+    const today = new Date().toISOString().split('T')[0];
+    MajesticAgeHistoryService.saveEntry({ date: today, age_years: majesticAge }).catch(() => {});
   }
   
   return {

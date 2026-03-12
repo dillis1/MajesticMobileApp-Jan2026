@@ -1,11 +1,12 @@
-import React, { useCallback, useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, Modal, Alert, TextInput, ScrollView } from 'react-native';
+import React, { useCallback, useEffect, useState } from 'react';
+import { View, Text, StyleSheet, TouchableOpacity, Modal, Alert, TextInput, ScrollView, ActivityIndicator } from 'react-native';
 import Button from './ui/Button';
 import { HEALTH_COLORS } from '../constants/healthConstants';
 import AppsScreen from './AppsScreen';
 import SampleDataScreen from './SampleDataScreen';
 import { PermissionState } from '../hooks/useHealthDataConsolidated';
 import { useUserProfile } from '../hooks/useUserProfile';
+import * as WebSync from '../services/WebSyncService';
 
 interface ProfileScreenProps {
   onClose: () => void;
@@ -28,6 +29,66 @@ const ProfileScreen: React.FC<ProfileScreenProps> = ({
   const [ageInput, setAgeInput] = useState(profile?.age?.toString() || '');
   const [selectedSex, setSelectedSex] = useState<'male' | 'female' | null>(profile?.sex || null);
   const [saving, setSaving] = useState(false);
+
+  // Web sync state
+  const [syncEmail, setSyncEmail] = useState<string | null>(null);
+  const [syncLastSynced, setSyncLastSynced] = useState<string | null>(null);
+  const [syncLoading, setSyncLoading] = useState(false);
+  const [loginEmail, setLoginEmail] = useState('');
+  const [loginPassword, setLoginPassword] = useState('');
+
+  useEffect(() => {
+    (async () => {
+      const email = await WebSync.getEmail();
+      const lastSynced = await WebSync.getLastSyncedAt();
+      setSyncEmail(email);
+      setSyncLastSynced(lastSynced);
+    })();
+  }, []);
+
+  const handleWebLogin = useCallback(async () => {
+    if (!loginEmail.trim() || !loginPassword.trim()) {
+      Alert.alert('Missing fields', 'Please enter your email and password.');
+      return;
+    }
+    try {
+      setSyncLoading(true);
+      const { user } = await WebSync.login(loginEmail.trim(), loginPassword);
+      setSyncEmail(user.email);
+      setLoginEmail('');
+      setLoginPassword('');
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : 'Login failed';
+      Alert.alert('Sign In Failed', msg);
+    } finally {
+      setSyncLoading(false);
+    }
+  }, [loginEmail, loginPassword]);
+
+  const handleSync = useCallback(async () => {
+    try {
+      setSyncLoading(true);
+      const result = await WebSync.syncSignals();
+      setSyncLastSynced(result.last_synced_at);
+      Alert.alert('Sync Complete', `${result.points_written} data points synced.`);
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : 'Sync failed';
+      if (msg === 'Session expired') {
+        setSyncEmail(null);
+        Alert.alert('Session Expired', 'Please sign in again.');
+      } else {
+        Alert.alert('Sync Failed', msg);
+      }
+    } finally {
+      setSyncLoading(false);
+    }
+  }, []);
+
+  const handleWebSignOut = useCallback(async () => {
+    await WebSync.signOut();
+    setSyncEmail(null);
+    setSyncLastSynced(null);
+  }, []);
 
   const permissionStatusLabel = (() => {
     switch (permissionState) {
@@ -198,7 +259,56 @@ const ProfileScreen: React.FC<ProfileScreenProps> = ({
 
         <View style={styles.settingsSection}>
           <Text style={styles.sectionTitle}>Settings</Text>
-          
+
+          {/* Sync with Majestic Web */}
+          <View style={styles.syncCard}>
+            <Text style={styles.syncTitle}>Sync with Majestic Web</Text>
+            {syncEmail ? (
+              <>
+                <Text style={styles.syncStatus}>Signed in as {syncEmail}</Text>
+                <Text style={styles.syncStatus}>
+                  Last synced: {syncLastSynced ? new Date(syncLastSynced).toLocaleString() : 'Never'}
+                </Text>
+                <Button
+                  title={syncLoading ? 'Syncing...' : 'Sync'}
+                  onPress={handleSync}
+                  disabled={syncLoading}
+                  style={styles.syncButton}
+                />
+                <TouchableOpacity onPress={handleWebSignOut} activeOpacity={0.7} style={styles.signOutLink}>
+                  <Text style={styles.signOutText}>Sign out</Text>
+                </TouchableOpacity>
+              </>
+            ) : (
+              <>
+                <TextInput
+                  style={styles.syncInput}
+                  value={loginEmail}
+                  onChangeText={setLoginEmail}
+                  placeholder="Email"
+                  placeholderTextColor={HEALTH_COLORS.text.muted}
+                  keyboardType="email-address"
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                />
+                <TextInput
+                  style={styles.syncInput}
+                  value={loginPassword}
+                  onChangeText={setLoginPassword}
+                  placeholder="Password"
+                  placeholderTextColor={HEALTH_COLORS.text.muted}
+                  secureTextEntry
+                />
+                <Button
+                  title={syncLoading ? 'Signing in...' : 'Sign In'}
+                  onPress={handleWebLogin}
+                  disabled={syncLoading}
+                  style={styles.syncButton}
+                />
+              </>
+            )}
+          </View>
+
           <TouchableOpacity 
             style={styles.settingItem}
             onPress={() => setShowApps(true)}
@@ -445,6 +555,50 @@ const styles = StyleSheet.create({
   },
   saveButton: {
     marginTop: 8,
+  },
+  syncCard: {
+    paddingVertical: 20,
+    paddingHorizontal: 20,
+    backgroundColor: HEALTH_COLORS.cardBackground,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: HEALTH_COLORS.cardBorder,
+    marginBottom: 12,
+  },
+  syncTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: HEALTH_COLORS.text.primary,
+    marginBottom: 12,
+  },
+  syncStatus: {
+    fontSize: 14,
+    color: HEALTH_COLORS.text.secondary,
+    lineHeight: 20,
+    marginBottom: 4,
+  },
+  syncInput: {
+    backgroundColor: HEALTH_COLORS.background,
+    borderWidth: 1,
+    borderColor: HEALTH_COLORS.cardBorder,
+    borderRadius: 8,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    fontSize: 16,
+    color: HEALTH_COLORS.text.primary,
+    marginBottom: 10,
+  },
+  syncButton: {
+    marginTop: 12,
+  },
+  signOutLink: {
+    marginTop: 12,
+    alignItems: 'center',
+  },
+  signOutText: {
+    fontSize: 14,
+    color: HEALTH_COLORS.text.secondary,
+    textDecorationLine: 'underline',
   },
 });
 

@@ -12,6 +12,9 @@ export interface SleepScoreHistoryEntry {
   date: string;      // ISO date string (YYYY-MM-DD) from sleepEndDate
   score: number;     // Final sleep score (0-100)
   duration?: number; // Optional: total sleep in minutes
+  core_min?: number;  // Core sleep in minutes (from HealthKit)
+  deep_min?: number;  // Deep sleep in minutes (from HealthKit)
+  rem_min?: number;   // REM sleep in minutes (from HealthKit)
 }
 
 export class SleepScoreHistoryService {

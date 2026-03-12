@@ -594,6 +594,9 @@ export const useHealthDataConsolidated = (): UseHealthDataReturn => {
               date: dateOnly,
               score: sleepScoreComponents.final,
               duration: totalSleepHours * 60,
+              core_min: detailedSleepData.coreSleep > 0 ? Math.round(detailedSleepData.coreSleep * 60) : undefined,
+              deep_min: detailedSleepData.deepSleep > 0 ? Math.round(detailedSleepData.deepSleep * 60) : undefined,
+              rem_min: detailedSleepData.remSleep > 0 ? Math.round(detailedSleepData.remSleep * 60) : undefined,
             }).catch(err => console.error('Failed to save sleep history:', err));
           }
         }
