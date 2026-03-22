@@ -36,21 +36,6 @@ const KEYS = {
 };
 
 // ============================================================================
-// UUID helpers
-// ============================================================================
-
-const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-function randomUUID(): string {
-  if (typeof globalThis.crypto !== 'undefined' && typeof globalThis.crypto.randomUUID === 'function') {
-    return globalThis.crypto.randomUUID();
-  }
-  const hex = (n: number) => Math.floor(n).toString(16).padStart(2, '0');
-  const r = () => (Math.random() * 0x100000000) >>> 0;
-  return `${hex(r())}${hex(r())}-${hex(r())}-4${hex((r() >>> 4) & 0x0fff)}-${hex((r() >>> 2) & 0x3fff | 0x8000)}-${hex(r())}${hex(r())}${hex(r())}`;
-}
-
-// ============================================================================
 // Username generation  (<adjective>-<animal>-<number>)
 // ============================================================================
 

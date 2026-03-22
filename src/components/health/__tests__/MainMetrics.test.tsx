@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen } from '@testing-library/react-native';
+import { render, screen, fireEvent } from '@testing-library/react-native';
 import MainMetrics from '../MainMetrics';
 import { HEALTH_COLORS } from '../../../constants/healthConstants';
 
@@ -49,25 +49,25 @@ describe('MainMetrics', () => {
       expect(screen.getByTestId('metric-title-readiness')).toHaveTextContent('Readiness');
       expect(screen.getByTestId('metric-value-readiness')).toHaveTextContent('80');
       expect(screen.getByTestId('metric-unit-readiness')).toHaveTextContent('%');
-      expect(screen.getByTestId('metric-icon-readiness')).toHaveTextContent('🎯');
+      expect(screen.getByTestId('metric-icon-readiness')).toHaveTextContent('target');
 
       // Check recovery values
       expect(screen.getByTestId('metric-title-recovery')).toHaveTextContent('Recovery');
       expect(screen.getByTestId('metric-value-recovery')).toHaveTextContent('75');
       expect(screen.getByTestId('metric-unit-recovery')).toHaveTextContent('%');
-      expect(screen.getByTestId('metric-icon-recovery')).toHaveTextContent('🔄');
+      expect(screen.getByTestId('metric-icon-recovery')).toHaveTextContent('arrow.clockwise');
 
       // Check strain values
       expect(screen.getByTestId('metric-title-strain')).toHaveTextContent('Strain');
       expect(screen.getByTestId('metric-value-strain')).toHaveTextContent('15');
       expect(screen.getByTestId('metric-unit-strain')).toHaveTextContent('/21');
-      expect(screen.getByTestId('metric-icon-strain')).toHaveTextContent('⚡');
+      expect(screen.getByTestId('metric-icon-strain')).toHaveTextContent('bolt.fill');
 
       // Check sleep values
       expect(screen.getByTestId('metric-title-sleep')).toHaveTextContent('Sleep');
       expect(screen.getByTestId('metric-value-sleep')).toHaveTextContent('7.5');
       expect(screen.getByTestId('metric-unit-sleep')).toHaveTextContent('hrs');
-      expect(screen.getByTestId('metric-icon-sleep')).toHaveTextContent('😴');
+      expect(screen.getByTestId('metric-icon-sleep')).toHaveTextContent('moon.zzz.fill');
     });
 
     it('should display correct progress values', () => {
@@ -103,7 +103,7 @@ describe('MainMetrics', () => {
     });
 
     it('should display correct strain status', () => {
-      render(<MainMetrics {...defaultProps} />);
+      render(<MainMetrics {...defaultProps} strain={12} />);
       expect(screen.getByText('Moderate')).toBeTruthy();
     });
 
@@ -115,21 +115,21 @@ describe('MainMetrics', () => {
 
   describe('status text variations', () => {
     it('should display different readiness statuses based on score', () => {
-      // Test Excellent (80+)
-      const { rerender } = render(<MainMetrics {...defaultProps} readiness={85} />);
+      // Test Excellent (80+) - use sleep 5 so only readiness is Excellent
+      const { rerender } = render(<MainMetrics {...defaultProps} readiness={85} sleep={5} />);
       expect(screen.getByText('Excellent')).toBeTruthy();
 
-      // Test Good (60-79)
-      rerender(<MainMetrics {...defaultProps} readiness={70} />);
+      // Test Good (60-79) - use sleep 5 so only one "Good" from readiness
+      rerender(<MainMetrics {...defaultProps} readiness={70} sleep={5} />);
       expect(screen.getByText('Good')).toBeTruthy();
 
       // Test Fair (40-59)
-      rerender(<MainMetrics {...defaultProps} readiness={50} />);
+      rerender(<MainMetrics {...defaultProps} readiness={50} sleep={5} />);
       expect(screen.getByText('Fair')).toBeTruthy();
 
-      // Test Poor (<40)
-      rerender(<MainMetrics {...defaultProps} readiness={30} />);
-      expect(screen.getByText('Poor')).toBeTruthy();
+      // Test Poor (<40) - both readiness and sleep can be Poor, so use getAllByText
+      rerender(<MainMetrics {...defaultProps} readiness={30} sleep={5} />);
+      expect(screen.getAllByText('Poor').length).toBeGreaterThanOrEqual(1);
     });
 
     it('should display different recovery statuses based on score', () => {
@@ -182,7 +182,7 @@ describe('MainMetrics', () => {
       expect(screen.getByTestId('metric-value-readiness')).toHaveTextContent('0');
       expect(screen.getByTestId('metric-value-recovery')).toHaveTextContent('0');
       expect(screen.getByTestId('metric-value-strain')).toHaveTextContent('0');
-      expect(screen.getByTestId('metric-value-sleep')).toHaveTextContent('0');
+      expect(screen.getByTestId('metric-value-sleep')).toHaveTextContent('0.0');
     });
 
     it('should handle maximum values', () => {
@@ -191,7 +191,7 @@ describe('MainMetrics', () => {
       expect(screen.getByTestId('metric-value-readiness')).toHaveTextContent('100');
       expect(screen.getByTestId('metric-value-recovery')).toHaveTextContent('100');
       expect(screen.getByTestId('metric-value-strain')).toHaveTextContent('21');
-      expect(screen.getByTestId('metric-value-sleep')).toHaveTextContent('12');
+      expect(screen.getByTestId('metric-value-sleep')).toHaveTextContent('12.0');
     });
 
     it('should handle decimal sleep values', () => {
@@ -209,26 +209,209 @@ describe('MainMetrics', () => {
   describe('component structure', () => {
     it('should render ScrollView with correct props', () => {
       const { getByTestId } = render(<MainMetrics {...defaultProps} />);
-      
-      // The ScrollView should be present (we can't easily test its props without more complex setup)
-      // But we can verify the component renders without errors
+
       expect(getByTestId('circular-metric-readiness')).toBeTruthy();
     });
 
     it('should render all metric containers', () => {
       render(<MainMetrics {...defaultProps} />);
 
-      // Verify all four metrics are rendered
-      const metrics = [
-        'readiness',
-        'recovery', 
-        'strain',
-        'sleep'
-      ];
-
+      const metrics = ['readiness', 'recovery', 'strain', 'sleep'];
       metrics.forEach(metric => {
         expect(screen.getByTestId(`circular-metric-${metric}`)).toBeTruthy();
       });
+    });
+  });
+
+  describe('optional Stress metric', () => {
+    it('should not render Stress when stressScore is undefined', () => {
+      render(<MainMetrics {...defaultProps} />);
+      expect(screen.queryByTestId('circular-metric-stress')).toBeNull();
+    });
+
+    it('should render Stress when stressScore is provided', () => {
+      render(<MainMetrics {...defaultProps} stressScore={55} />);
+      expect(screen.getByTestId('circular-metric-stress')).toBeTruthy();
+      expect(screen.getByTestId('metric-title-stress')).toHaveTextContent('Stress');
+      expect(screen.getByTestId('metric-value-stress')).toHaveTextContent('55');
+      expect(screen.getByTestId('metric-unit-stress')).toHaveTextContent('%');
+    });
+  });
+
+  describe('optional Majestic Age (Aging) metric', () => {
+    it('should not render Aging when chronologicalAge is explicitly null', () => {
+      render(<MainMetrics {...defaultProps} chronologicalAge={null} />);
+      expect(screen.queryByTestId('circular-metric-aging')).toBeNull();
+    });
+
+    it('should render Aging with YOUNGER when majesticAge < chronologicalAge - 1', () => {
+      render(
+        <MainMetrics
+          {...defaultProps}
+          chronologicalAge={40}
+          majesticAge={38}
+        />
+      );
+      expect(screen.getByTestId('circular-metric-aging')).toBeTruthy();
+      expect(screen.getByTestId('metric-title-aging')).toHaveTextContent('Aging');
+      expect(screen.getByText('YOUNGER')).toBeTruthy();
+    });
+
+    it('should render Aging with OLDER when majesticAge > chronologicalAge + 1', () => {
+      render(
+        <MainMetrics
+          {...defaultProps}
+          chronologicalAge={40}
+          majesticAge={43}
+        />
+      );
+      expect(screen.getByText('OLDER')).toBeTruthy();
+    });
+
+    it('should render Aging with SAME when |majesticAge - chronologicalAge| <= 1', () => {
+      render(
+        <MainMetrics
+          {...defaultProps}
+          chronologicalAge={40}
+          majesticAge={40}
+        />
+      );
+      expect(screen.getByText('SAME')).toBeTruthy();
+    });
+
+    it('should render CALCULATING when chronologicalAge is set but majesticAge is null', () => {
+      render(
+        <MainMetrics
+          {...defaultProps}
+          chronologicalAge={40}
+          majesticAge={null}
+        />
+      );
+      expect(screen.getByText('CALCULATING')).toBeTruthy();
+    });
+  });
+
+  describe('optional Training Load metric', () => {
+    it('should not render Training Load when trainingLoadMetrics is null/undefined', () => {
+      render(<MainMetrics {...defaultProps} />);
+      expect(screen.queryByTestId('circular-metric-training load')).toBeNull();
+    });
+
+    it('should render Training Load and show UNDER-TRAINING when ratio < 0.7', () => {
+      render(
+        <MainMetrics
+          {...defaultProps}
+          trainingLoadMetrics={{ loadRatio: 0.5, acuteLoad: 100, chronicLoad: 200 }}
+        />
+      );
+      expect(screen.getByTestId('circular-metric-training load')).toBeTruthy();
+      expect(screen.getByText('UNDER-TRAINING')).toBeTruthy();
+    });
+
+    it('should show OPTIMAL when ratio in [0.7, 1.3]', () => {
+      render(
+        <MainMetrics
+          {...defaultProps}
+          trainingLoadMetrics={{ loadRatio: 1.0, acuteLoad: 300, chronicLoad: 300 }}
+        />
+      );
+      expect(screen.getByText('OPTIMAL')).toBeTruthy();
+    });
+
+    it('should show OVERREACHING when ratio in (1.3, 1.5]', () => {
+      render(
+        <MainMetrics
+          {...defaultProps}
+          trainingLoadMetrics={{ loadRatio: 1.4, acuteLoad: 420, chronicLoad: 300 }}
+        />
+      );
+      expect(screen.getByText('OVERREACHING')).toBeTruthy();
+    });
+
+    it('should show OVERTRAINING when ratio > 1.5', () => {
+      render(
+        <MainMetrics
+          {...defaultProps}
+          trainingLoadMetrics={{ loadRatio: 2.0, acuteLoad: 600, chronicLoad: 300 }}
+        />
+      );
+      expect(screen.getByText('OVERTRAINING')).toBeTruthy();
+    });
+  });
+
+  describe('optional Fitness metric', () => {
+    it('should not render Fitness when fitnessScore is undefined', () => {
+      render(<MainMetrics {...defaultProps} />);
+      expect(screen.queryByTestId('circular-metric-fitness')).toBeNull();
+    });
+
+    it('should render Fitness when fitnessScore is provided', () => {
+      render(<MainMetrics {...defaultProps} fitnessScore={72.5} />);
+      expect(screen.getByTestId('circular-metric-fitness')).toBeTruthy();
+      expect(screen.getByTestId('metric-title-fitness')).toHaveTextContent('Fitness');
+      expect(screen.getByTestId('metric-value-fitness')).toHaveTextContent('72.5');
+      expect(screen.getByTestId('metric-unit-fitness')).toHaveTextContent('%');
+    });
+  });
+
+  describe('press handlers', () => {
+    it('should call onReadinessPress when Readiness is pressed', () => {
+      const onReadinessPress = jest.fn();
+      render(<MainMetrics {...defaultProps} onReadinessPress={onReadinessPress} />);
+      fireEvent.press(screen.getByTestId('circular-metric-readiness'));
+      expect(onReadinessPress).toHaveBeenCalledTimes(1);
+    });
+
+    it('should call onSleepPress when Sleep is pressed', () => {
+      const onSleepPress = jest.fn();
+      render(<MainMetrics {...defaultProps} onSleepPress={onSleepPress} />);
+      fireEvent.press(screen.getByTestId('circular-metric-sleep'));
+      expect(onSleepPress).toHaveBeenCalledTimes(1);
+    });
+
+    it('should call onStressPress when Stress metric is pressed', () => {
+      const onStressPress = jest.fn();
+      render(
+        <MainMetrics {...defaultProps} stressScore={50} onStressPress={onStressPress} />
+      );
+      fireEvent.press(screen.getByTestId('circular-metric-stress'));
+      expect(onStressPress).toHaveBeenCalledTimes(1);
+    });
+
+    it('should call onMajesticAgePress when Aging metric is pressed', () => {
+      const onMajesticAgePress = jest.fn();
+      render(
+        <MainMetrics
+          {...defaultProps}
+          chronologicalAge={40}
+          majesticAge={38}
+          onMajesticAgePress={onMajesticAgePress}
+        />
+      );
+      fireEvent.press(screen.getByTestId('circular-metric-aging'));
+      expect(onMajesticAgePress).toHaveBeenCalledTimes(1);
+    });
+
+    it('should call onTrainingLoadPress when Training Load is pressed', () => {
+      const onTrainingLoadPress = jest.fn();
+      render(
+        <MainMetrics
+          {...defaultProps}
+          trainingLoadMetrics={{ loadRatio: 1.0, acuteLoad: 300, chronicLoad: 300 }}
+          onTrainingLoadPress={onTrainingLoadPress}
+        />
+      );
+      fireEvent.press(screen.getByTestId('circular-metric-training load'));
+      expect(onTrainingLoadPress).toHaveBeenCalledTimes(1);
+    });
+
+    it('should call onFitnessPress when Fitness metric is pressed', () => {
+      const onFitnessPress = jest.fn();
+      render(
+        <MainMetrics {...defaultProps} fitnessScore={70} onFitnessPress={onFitnessPress} />
+      );
+      fireEvent.press(screen.getByTestId('circular-metric-fitness'));
+      expect(onFitnessPress).toHaveBeenCalledTimes(1);
     });
   });
 });

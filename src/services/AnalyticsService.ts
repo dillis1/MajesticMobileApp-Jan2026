@@ -7,6 +7,7 @@
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform } from 'react-native';
+import { randomUUID } from '../utils/uuid';
 
 // ============================================================================
 // Configuration
@@ -101,13 +102,13 @@ class AnalyticsService {
       }
 
       // Generate new clean UUID
-      const newId = this.generateUUID();
+      const newId = randomUUID();
       await AsyncStorage.setItem(USER_ID_KEY, newId);
       this.cachedUserId = newId;
       return newId;
     } catch (error) {
       console.warn('[Analytics] Failed to get user ID:', error);
-      const fallbackId = this.generateUUID();
+      const fallbackId = randomUUID();
       this.cachedUserId = fallbackId;
       return fallbackId;
     }
@@ -133,22 +134,9 @@ class AnalyticsService {
    */
   private getSessionId(): string {
     if (!this.sessionId) {
-      this.sessionId = `sess_${this.generateUUID()}`;
+      this.sessionId = `sess_${randomUUID()}`;
     }
     return this.sessionId;
-  }
-
-  // ============================================================================
-  // UUID generation
-  // ============================================================================
-
-  private generateUUID(): string {
-    if (typeof globalThis.crypto !== 'undefined' && typeof globalThis.crypto.randomUUID === 'function') {
-      return globalThis.crypto.randomUUID();
-    }
-    const hex = (n: number) => Math.floor(n).toString(16).padStart(2, '0');
-    const r = () => (Math.random() * 0x100000000) >>> 0;
-    return `${hex(r())}${hex(r())}-${hex(r())}-4${hex((r() >>> 4) & 0x0fff)}-${hex((r() >>> 2) & 0x3fff | 0x8000)}-${hex(r())}${hex(r())}${hex(r())}`;
   }
 
   // ============================================================================

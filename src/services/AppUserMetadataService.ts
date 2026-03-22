@@ -5,6 +5,7 @@
  */
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getSupabaseClient } from '../config/supabase';
+import { randomUUID } from '../utils/uuid';
 
 /** Device info: use fallbacks so we never require react-native-device-info (avoids RNDeviceInfo null until native rebuild). */
 function safeGetVersion(): string {
@@ -21,16 +22,6 @@ function safeGetSystemVersion(): string {
 }
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-/** UUID v4. Uses crypto.randomUUID() when available (e.g. after native rebuild); otherwise pure-JS fallback so app runs without RNGetRandomValues. */
-function randomUUID(): string {
-  if (typeof globalThis.crypto !== 'undefined' && typeof globalThis.crypto.randomUUID === 'function') {
-    return globalThis.crypto.randomUUID();
-  }
-  const hex = (n: number) => Math.floor(n).toString(16).padStart(2, '0');
-  const r = () => (Math.random() * 0x100000000) >>> 0;
-  return `${hex(r())}${hex(r())}-${hex(r())}-4${hex((r() >>> 4) & 0x0fff)}-${hex((r() >>> 2) & 0x3fff | 0x8000)}-${hex(r())}${hex(r())}${hex(r())}`;
-}
 
 const STORAGE_KEYS = {
   APP_INSTALL_ID: 'app_install_id',
