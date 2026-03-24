@@ -16,10 +16,9 @@ import { planService } from './PlanService';
 import { userProfileService } from './UserProfileService';
 import HealthKitService from './HealthKitBridge';
 import {
+  loadPlanCache,
   aggregatePlanZoneData,
   aggregatePlanStepsData,
-} from './healthspanV1_2/HealthspanAggregator';
-import {
   aggregateHealthspanInputs,
 } from './healthspanV1_2/HealthspanAggregator';
 import { computePaceOfAging } from './healthspanV1_2/HealthspanServiceV1_2';
@@ -187,7 +186,7 @@ async function gatherSignals(sinceDate: string | null): Promise<Record<string, u
       gatherStress(sinceDate),
       gatherVO2Max(sinceDate),
       gatherSymptomRadar(sinceDate),
-      gatherPlan(sinceDate),
+      gatherPlan(),
       gatherMajesticAge(),
     ]);
 
@@ -283,32 +282,21 @@ async function gatherSymptomRadar(sinceDate: string | null) {
     });
 }
 
-async function gatherPlan(sinceDate: string | null) {
-  const age = await userProfileService.getChronologicalAge();
-  if (age === null) {
-    console.warn('[WebSync] Skipping plan: no chronological age');
-    return [];
-  }
-
-  const [zoneData, stepsData] = await Promise.all([
-    aggregatePlanZoneData(age),
-    aggregatePlanStepsData(),
-  ]);
-
+async function buildPlanWeeks(
+  zoneData: { thisWeekCompleted: { zone1: number; zones2to3: number; zones4to5: number; strength: number }; lastWeekCompleted: { zone1: number; zones2to3: number; zones4to5: number; strength: number } },
+  stepsData: { stepsThisWeek: number; stepsLastWeek: number },
+): Promise<Record<string, unknown>[]> {
   const thisWeekStart = getWeekStartStr(new Date());
   const lastWeekDate = new Date();
   lastWeekDate.setDate(lastWeekDate.getDate() - 7);
   const lastWeekStart = getWeekStartStr(lastWeekDate);
 
-  // Snapshot current planned targets
   const planState = await planService.loadPlan();
   const currentTargets = planState.weeklyTargets;
   await savePlanSnapshot(thisWeekStart, currentTargets);
 
   const thisSnapshot = await loadPlanSnapshot(thisWeekStart);
   const lastSnapshot = await loadPlanSnapshot(lastWeekStart);
-
-  const weeks: Record<string, unknown>[] = [];
 
   const buildWeek = (
     weekStart: string,
@@ -336,14 +324,50 @@ async function gatherPlan(sinceDate: string | null) {
     return week;
   };
 
-  if (!sinceDate || thisWeekStart >= sinceDate) {
-    weeks.push(buildWeek(thisWeekStart, zoneData.thisWeekCompleted, stepsData.stepsThisWeek, thisSnapshot));
-  }
-  if (!sinceDate || lastWeekStart >= sinceDate) {
-    weeks.push(buildWeek(lastWeekStart, zoneData.lastWeekCompleted, stepsData.stepsLastWeek, lastSnapshot));
+  // Plan data is cumulative weekly totals that change throughout the day.
+  // Unlike historical signals (sleep, readiness), plan is always re-sent in
+  // full on every sync so the server has the latest step/zone/strength counts.
+  // The server upserts by (user_id, week_start) so duplicate writes are safe.
+  return [
+    buildWeek(thisWeekStart, zoneData.thisWeekCompleted, stepsData.stepsThisWeek, thisSnapshot),
+    buildWeek(lastWeekStart, zoneData.lastWeekCompleted, stepsData.stepsLastWeek, lastSnapshot),
+  ];
+}
+
+async function gatherPlan() {
+  const age = await userProfileService.getChronologicalAge();
+  if (age === null) {
+    console.warn('[WebSync] Skipping plan: no chronological age');
+    return [];
   }
 
-  return weeks;
+  const cached = await loadPlanCache({ skipInvalidation: true });
+  if (cached) {
+    console.log('[WebSync] Using cached plan data');
+    return buildPlanWeeks(cached.zoneData, cached.stepsData);
+  }
+
+  console.warn('[WebSync] No plan cache, falling back to HealthKit');
+
+  const [zoneData, stepsData] = await Promise.all([
+    aggregatePlanZoneData(age),
+    aggregatePlanStepsData(),
+  ]);
+
+  const cm = zoneData.thisWeekCompleted;
+  const lm = zoneData.lastWeekCompleted;
+  const freshTotal =
+    cm.zone1 + cm.zones2to3 + cm.zones4to5 + cm.strength +
+    lm.zone1 + lm.zones2to3 + lm.zones4to5 + lm.strength +
+    stepsData.stepsThisWeek + stepsData.stepsLastWeek;
+
+  if (freshTotal === 0) {
+    console.warn('[WebSync] HealthKit fallback returned all zeros, skipping plan sync');
+    return [];
+  }
+
+  console.log('[WebSync] Using fresh HealthKit data');
+  return buildPlanWeeks(zoneData, stepsData);
 }
 
 async function gatherMajesticAge(): Promise<Record<string, unknown> | null> {

@@ -275,7 +275,7 @@ export function usePlan(
       : `run-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
     runSequenceRef.current += 1;
     const runSeq = runSequenceRef.current;
-    const cached = await loadPlanCache(runId);
+    const cached = await loadPlanCache({ runId });
 
     console.log('[usePlan] refetch started');
     setError(null);

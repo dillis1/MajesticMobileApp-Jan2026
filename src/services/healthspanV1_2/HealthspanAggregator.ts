@@ -404,7 +404,24 @@ async function getPlanStepsByDateWithBackfillCheck(
   startDate: Date,
   endDate: Date
 ): Promise<Map<string, number>> {
-  const samples = await HealthKitService.getDailyStepStatistics(startDate, endDate) ?? [];
+  let samples = await HealthKitService.getDailyStepStatistics(startDate, endDate) ?? [];
+  const usedPrimary = samples.length > 0;
+
+  if (!usedPrimary) {
+    const methodExists = !!(HealthKitService as any).healthKit?.getDailyStepStatistics;
+    console.log('[PlanSteps] primary failed', {
+      methodExists,
+      reason: methodExists ? 'native error or empty result' : 'method missing',
+    });
+    samples = await HealthKitService.getStepSamples(startDate, endDate) ?? [];
+    console.log('[PlanSteps] fallback sample count:', samples.length);
+  }
+
+  if (samples.length === 0) {
+    console.warn('[PlanSteps] Both primary and fallback returned empty — skipping cache update');
+    return new Map();
+  }
+
   const byDate = new Map<string, number>();
   for (const sample of samples) {
     const dateStr = sample.start || sample.startDate;
@@ -416,6 +433,9 @@ async function getPlanStepsByDateWithBackfillCheck(
         : Number(sample.value ?? sample.quantity ?? 0) || 0;
     byDate.set(dateKey, (byDate.get(dateKey) || 0) + steps);
   }
+
+  console.log('[PlanSteps] final byDate size:', byDate.size);
+
   const cache = await loadPlanStepsCache();
   let changed = false;
   byDate.forEach((steps, dateKey) => {
@@ -1084,7 +1104,8 @@ export function getPlanCacheDayKey(): string {
 }
 
 /** Load Plan cache if valid for today and not invalidated by workout/HR. */
-export async function loadPlanCache(runId?: string): Promise<{ zoneData: PlanZoneData; stepsData: PlanStepsData } | null> {
+export async function loadPlanCache(options?: { runId?: string; skipInvalidation?: boolean }): Promise<{ zoneData: PlanZoneData; stepsData: PlanStepsData } | null> {
+  const runId = options?.runId;
   console.log('[PlanCache] loadPlanCache called');
   const key = getPlanCacheDayKey();
   try {
@@ -1102,12 +1123,14 @@ export async function loadPlanCache(runId?: string): Promise<{ zoneData: PlanZon
       console.log('[PlanZoneDiagnostic:CACHE]', runId, 'MISS', { key, keyStable });
       return null;
     }
-    console.log('[PlanCache] checking invalidation...');
-    if (await shouldInvalidatePlanCache()) {
-      const keyStable = key === lastPlanCacheKeyRef;
-      lastPlanCacheKeyRef = key;
-      console.log('[PlanZoneDiagnostic:CACHE]', runId, 'MISS', { key, keyStable });
-      return null;
+    if (!options?.skipInvalidation) {
+      console.log('[PlanCache] checking invalidation...');
+      if (await shouldInvalidatePlanCache()) {
+        const keyStable = key === lastPlanCacheKeyRef;
+        lastPlanCacheKeyRef = key;
+        console.log('[PlanZoneDiagnostic:CACHE]', runId, 'MISS', { key, keyStable });
+        return null;
+      }
     }
     const keyStable = key === lastPlanCacheKeyRef;
     lastPlanCacheKeyRef = key;

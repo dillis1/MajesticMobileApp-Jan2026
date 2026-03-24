@@ -73,6 +73,9 @@ const PhysicalEffortDetailsScreen: React.FC<PhysicalEffortDetailsScreenProps> = 
   const [selectedPoint, setSelectedPoint] = useState<SelectedPoint | null>(null);
   const [interpretation, setInterpretation] = useState<SignalInterpretation | null>(null);
 
+  // Derive effective band before the effect so the dependency array tracks it correctly.
+  const effectiveBand = pace ? getActivityBand(pace.timeNormalizedPct) : data?.band;
+
   // Load interpretation when data or effective band changes.
   // When pace is available: use pace.timeNormalizedPct as the percentage (consistent with
   // the big number on screen) and omit rawData to avoid showing a conflicting "X% of baseline"
@@ -98,9 +101,6 @@ const PhysicalEffortDetailsScreen: React.FC<PhysicalEffortDetailsScreenProps> = 
     loadInterpretation();
   }, [data, effectiveBand]); // effectiveBand changes only on band threshold crossings, not every tick
 
-  // Get band config — use pace-derived band when available so subtitle label and
-  // interpretation headline are both consistent with the pace metric.
-  const effectiveBand = pace ? getActivityBand(pace.timeNormalizedPct) : data?.band;
   const bandConfig = useMemo(() => {
     if (!data) return ACTIVITY_BAND_CONFIG.moderate;
     const band = pace ? getActivityBand(pace.timeNormalizedPct) : data.band;
