@@ -321,8 +321,8 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
   // Training Load timeout state
   const [trainingLoadTimedOut, setTrainingLoadTimedOut] = useState(false);
   
-  // Retry data fetch
-  
+  const [isRefreshing, setIsRefreshing] = useState(false);
+
   const [showProfile, setShowProfile] = useState(false);
   const [showStressDetails, setShowStressDetails] = useState(false);
   const [showStressDetailsV1_2, setShowStressDetailsV1_2] = useState(false);
@@ -1082,8 +1082,8 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
 
   // Combined refresh function that refreshes health data, training load, stability, and fitness data
   const handleRefresh = useCallback(async () => {
+    setIsRefreshing(true);
     try {
-      // Refresh all data sources in parallel
       await Promise.all([
         refetch(),
         trainingLoadInitialized ? refreshTrainingLoad() : Promise.resolve(),
@@ -1092,6 +1092,8 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
       ]);
     } catch (error) {
       console.error('Error refreshing health data:', error);
+    } finally {
+      setIsRefreshing(false);
     }
   }, [refetch, refreshTrainingLoad, trainingLoadInitialized, refreshStabilityData, refreshFitnessData]);
 
@@ -1392,7 +1394,11 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
               />
             </View>
             <DebugRawTextGuard label="HealthMetrics.Header">
-              <HealthHeader onProfilePress={() => setShowProfile(true)} />
+              <HealthHeader
+                onProfilePress={() => setShowProfile(true)}
+                onRefreshPress={handleRefresh}
+                isRefreshing={isRefreshing}
+              />
             </DebugRawTextGuard>
             
             <DebugRawTextGuard label="HealthMetrics.SignalRings">

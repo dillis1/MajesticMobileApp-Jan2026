@@ -1,23 +1,43 @@
 import React from 'react';
-import { View, StyleSheet, TouchableOpacity } from 'react-native';
-import { Menu } from 'lucide-react-native';
+import { View, StyleSheet, TouchableOpacity, ActivityIndicator } from 'react-native';
+import { Menu, RotateCcw } from 'lucide-react-native';
 import { HEALTH_COLORS } from '../../constants/healthConstants';
 
 interface HealthHeaderProps {
   onProfilePress?: () => void;
+  onRefreshPress?: () => void;
+  isRefreshing?: boolean;
 }
 
-const HealthHeader: React.FC<HealthHeaderProps> = ({ onProfilePress }) => (
+const HealthHeader: React.FC<HealthHeaderProps> = ({
+  onProfilePress,
+  onRefreshPress,
+  isRefreshing = false,
+}) => (
   <View style={styles.header}>
     <View style={styles.headerContent}>
       <View style={styles.titleContainer} />
-      <TouchableOpacity 
-        style={styles.profileIcon} 
-        onPress={onProfilePress}
-        activeOpacity={0.7}
-      >
-        <Menu size={24} color="#FFFFFF" strokeWidth={2} />
-      </TouchableOpacity>
+      <View style={styles.actions}>
+        <TouchableOpacity
+          style={styles.iconButton}
+          onPress={onRefreshPress}
+          activeOpacity={0.7}
+          disabled={isRefreshing}
+        >
+          {isRefreshing ? (
+            <ActivityIndicator size="small" color="#FFFFFF" />
+          ) : (
+            <RotateCcw size={22} color="#FFFFFF" strokeWidth={2} />
+          )}
+        </TouchableOpacity>
+        <TouchableOpacity
+          style={styles.iconButton}
+          onPress={onProfilePress}
+          activeOpacity={0.7}
+        >
+          <Menu size={24} color="#FFFFFF" strokeWidth={2} />
+        </TouchableOpacity>
+      </View>
     </View>
   </View>
 );
@@ -37,17 +57,17 @@ const styles = StyleSheet.create({
   titleContainer: {
     flex: 1,
   },
-  headerTitle: {
-    fontSize: 32,
-    fontWeight: '800',
-    color: HEALTH_COLORS.text.primary,
-    letterSpacing: -0.5,
+  actions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
   },
-  profileIcon: {
+  iconButton: {
     padding: 8,
-    backgroundColor: 'transparent',
     alignItems: 'center',
     justifyContent: 'center',
+    minWidth: 40,
+    minHeight: 40,
   },
 });
 
