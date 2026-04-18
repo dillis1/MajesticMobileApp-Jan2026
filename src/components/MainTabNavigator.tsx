@@ -4,8 +4,14 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import HealthMetricsComponent from './HealthMetrics';
 import HealthHubScreen from './HealthHubScreen';
+import DailyPlanScreen from './DailyPlanScreen';
+import TopRisksScreen from './TopRisksScreen';
+import SymptomsScreen from './SymptomsScreen';
+import FunctionalHealthScreen from './FunctionalHealthScreen';
+import BodySystemsScreen from './BodySystemsScreen';
 
 type Tab = 'home' | 'health';
+type HealthStack = 'hub' | 'dailyPlan' | 'topRisks' | 'symptoms' | 'functionalHealth' | 'bodySystems';
 
 interface Props {
   onUploadPress?: () => void;
@@ -14,6 +20,7 @@ interface Props {
 export default function MainTabNavigator({ onUploadPress }: Props) {
   const insets = useSafeAreaInsets();
   const [activeTab, setActiveTab] = useState<Tab>('home');
+  const [healthStack, setHealthStack] = useState<HealthStack>('hub');
 
   const pillBottom = 10;
   const tabBarHeight = 64 + pillBottom;
@@ -49,10 +56,47 @@ export default function MainTabNavigator({ onUploadPress }: Props) {
           },
         ]}
       >
-        <HealthHubScreen
-          onSwitchToHome={() => setActiveTab('home')}
-          tabBarHeight={tabBarHeight}
-        />
+        {healthStack === 'hub' && (
+          <HealthHubScreen
+            onSwitchToHome={() => setActiveTab('home')}
+            onOpenDailyPlan={() => setHealthStack('dailyPlan')}
+            onOpenTopRisks={() => setHealthStack('topRisks')}
+            onOpenSymptoms={() => setHealthStack('symptoms')}
+            onOpenFunctionalHealth={() => setHealthStack('functionalHealth')}
+            onOpenBodySystems={() => setHealthStack('bodySystems')}
+            tabBarHeight={tabBarHeight}
+          />
+        )}
+        {healthStack === 'dailyPlan' && (
+          <DailyPlanScreen
+            onBack={() => setHealthStack('hub')}
+            tabBarHeight={tabBarHeight}
+          />
+        )}
+        {healthStack === 'topRisks' && (
+          <TopRisksScreen
+            onBack={() => setHealthStack('hub')}
+            tabBarHeight={tabBarHeight}
+          />
+        )}
+        {healthStack === 'symptoms' && (
+          <SymptomsScreen
+            onBack={() => setHealthStack('hub')}
+            tabBarHeight={tabBarHeight}
+          />
+        )}
+        {healthStack === 'functionalHealth' && (
+          <FunctionalHealthScreen
+            onBack={() => setHealthStack('hub')}
+            tabBarHeight={tabBarHeight}
+          />
+        )}
+        {healthStack === 'bodySystems' && (
+          <BodySystemsScreen
+            onBack={() => setHealthStack('hub')}
+            tabBarHeight={tabBarHeight}
+          />
+        )}
       </View>
 
       {/* Tab bar */}
