@@ -10,7 +10,7 @@ import { StatusBar, useColorScheme, Modal, View, ActivityIndicator, StyleSheet, 
 import {
   SafeAreaProvider,
 } from 'react-native-safe-area-context';
-import HealthMetricsComponent from './src/components/HealthMetrics';
+import MainTabNavigator from './src/components/MainTabNavigator';
 import UploadTestResults from './src/components/UploadTestResults';
 import OnboardingFlow from './src/components/onboarding/OnboardingFlow';
 import OnboardingService from './src/services/OnboardingService';
@@ -141,7 +141,7 @@ function App() {
   return (
     <SafeAreaProvider>
       <StatusBar barStyle={isDarkMode ? 'light-content' : 'dark-content'} />
-      <HealthMetricsComponent onUploadPress={() => setShowUploadModal(true)} />
+      <MainTabNavigator onUploadPress={() => setShowUploadModal(true)} />
       
       <Modal
         visible={showUploadModal}

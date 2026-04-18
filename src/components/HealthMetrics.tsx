@@ -116,6 +116,7 @@ function computeAvgWakingWindow(nights: StabilityNightData[]): {
 
 interface HealthMetricsComponentProps {
   onUploadPress?: () => void;
+  bottomTabPadding?: number;
 }
 
 let reportedRawTextMessage: string | null = null;
@@ -176,7 +177,7 @@ const BANNER_ORDER_NO_SYMPTOMS: HealthCardId[] = ['plan', 'stress', 'physicalEff
 const DEFAULT_ORDER_WITH_SYMPTOMS: HealthCardId[] = ['symptomRadar', 'sleep', 'readiness', 'plan', 'stress', 'physicalEffort', 'trainingLoad', 'majesticAge', 'fitness'];
 const DEFAULT_ORDER_NO_SYMPTOMS: HealthCardId[] = ['sleep', 'readiness', 'plan', 'stress', 'physicalEffort', 'trainingLoad', 'majesticAge', 'symptomRadar', 'fitness'];
 
-const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploadPress }) => {
+const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploadPress, bottomTabPadding }) => {
   console.log('🎯 [PROGRESSIVE LOADING] HealthMetricsComponent mounted');
   
   const { 
@@ -1371,7 +1372,7 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
       <View style={styles.container}>
         <ScrollView 
           style={styles.scrollView} 
-          contentContainerStyle={styles.scrollContent}
+          contentContainerStyle={[styles.scrollContent, { paddingBottom: bottomTabPadding ?? 0 }]}
           showsVerticalScrollIndicator={false}
           onScroll={Animated.event(
             [{ nativeEvent: { contentOffset: { y: scrollY } } }],
