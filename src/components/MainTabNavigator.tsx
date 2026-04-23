@@ -9,9 +9,23 @@ import TopRisksScreen from './TopRisksScreen';
 import SymptomsScreen from './SymptomsScreen';
 import FunctionalHealthScreen from './FunctionalHealthScreen';
 import BodySystemsScreen from './BodySystemsScreen';
+import HealthProfileScreen from './HealthProfileScreen';
+import LabResultsSummaryScreen from './LabResultsSummaryScreen';
+import LabUploadScreen from './LabUploadScreen';
+import LabReviewScreen from './LabReviewScreen';
 
 type Tab = 'home' | 'health';
-type HealthStack = 'hub' | 'dailyPlan' | 'topRisks' | 'symptoms' | 'functionalHealth' | 'bodySystems';
+type HealthStack =
+  | 'hub'
+  | 'dailyPlan'
+  | 'topRisks'
+  | 'symptoms'
+  | 'functionalHealth'
+  | 'bodySystems'
+  | 'healthProfile'
+  | 'labResults'
+  | 'labUpload'
+  | 'labReview';
 
 interface Props {
   onUploadPress?: () => void;
@@ -64,6 +78,15 @@ export default function MainTabNavigator({ onUploadPress }: Props) {
             onOpenSymptoms={() => setHealthStack('symptoms')}
             onOpenFunctionalHealth={() => setHealthStack('functionalHealth')}
             onOpenBodySystems={() => setHealthStack('bodySystems')}
+            onOpenHealthProfile={() => setHealthStack('healthProfile')}
+            onOpenLabResults={() => setHealthStack('labResults')}
+            tabBarHeight={tabBarHeight}
+          />
+        )}
+        {healthStack === 'healthProfile' && (
+          <HealthProfileScreen
+            onBack={() => setHealthStack('hub')}
+            onOpenSymptoms={() => setHealthStack('symptoms')}
             tabBarHeight={tabBarHeight}
           />
         )}
@@ -94,6 +117,27 @@ export default function MainTabNavigator({ onUploadPress }: Props) {
         {healthStack === 'bodySystems' && (
           <BodySystemsScreen
             onBack={() => setHealthStack('hub')}
+            tabBarHeight={tabBarHeight}
+          />
+        )}
+        {healthStack === 'labResults' && (
+          <LabResultsSummaryScreen
+            onBack={() => setHealthStack('hub')}
+            onOpenUpload={() => setHealthStack('labUpload')}
+            onOpenReview={() => setHealthStack('labReview')}
+            tabBarHeight={tabBarHeight}
+          />
+        )}
+        {healthStack === 'labUpload' && (
+          <LabUploadScreen
+            onBack={() => setHealthStack('labResults')}
+            onUploaded={() => setHealthStack('labResults')}
+            tabBarHeight={tabBarHeight}
+          />
+        )}
+        {healthStack === 'labReview' && (
+          <LabReviewScreen
+            onBack={() => setHealthStack('labResults')}
             tabBarHeight={tabBarHeight}
           />
         )}

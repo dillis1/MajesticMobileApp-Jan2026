@@ -15,18 +15,39 @@ import TestCard from './topRisks/TestCard';
 import AgeSexForm from './topRisks/AgeSexForm';
 import StepFooter from './topRisks/StepFooter';
 import type { Risk } from '../types/topRisks';
+import {
+  isTopRisksCompleted,
+  markTopRisksCompleted,
+} from '../services/TopRisksCompletion';
 
 interface Props {
   onBack: () => void;
   tabBarHeight: number;
 }
 
-const TOTAL_STEPS = 3;
-
 export default function TopRisksScreen({ onBack, tabBarHeight }: Props) {
   const insets = useSafeAreaInsets();
   const [step, setStep] = useState<0 | 1 | 2>(0);
   const [showAllTests, setShowAllTests] = useState(false);
+  const [booted, setBooted] = useState(false);
+  const [wasCompleted, setWasCompleted] = useState(false);
+
+  // Boot: read persisted completion flag and land on the right step before
+  // rendering the body. Effects below are gated on `booted` so Step 0's
+  // auto-fetch never fires for a completed user.
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      const done = await isTopRisksCompleted();
+      if (cancelled) return;
+      setWasCompleted(done);
+      if (done) setStep(1);
+      setBooted(true);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const {
     profile,
@@ -46,6 +67,7 @@ export default function TopRisksScreen({ onBack, tabBarHeight }: Props) {
   // Auto-fetch Step 0 when profile age/sex available
   useEffect(() => {
     if (
+      booted &&
       step === 0 &&
       profileLoaded &&
       hasAgeSex &&
@@ -55,21 +77,21 @@ export default function TopRisksScreen({ onBack, tabBarHeight }: Props) {
     ) {
       loadPopulation(profile.age as number, profile.sex as string);
     }
-  }, [step, profileLoaded, hasAgeSex, profile.age, profile.sex, population, loadPopulation]);
+  }, [booted, step, profileLoaded, hasAgeSex, profile.age, profile.sex, population, loadPopulation]);
 
   // Auto-fetch Step 1 on entry
   useEffect(() => {
-    if (step === 1 && !personalized.data && !personalized.loading && !personalized.error) {
+    if (booted && step === 1 && !personalized.data && !personalized.loading && !personalized.error) {
       loadPersonalized();
     }
-  }, [step, personalized, loadPersonalized]);
+  }, [booted, step, personalized, loadPersonalized]);
 
   // Auto-fetch Step 2 on entry
   useEffect(() => {
-    if (step === 2 && !nextTests.data && !nextTests.loading && !nextTests.error) {
+    if (booted && step === 2 && !nextTests.data && !nextTests.loading && !nextTests.error) {
       loadNextTests();
     }
-  }, [step, nextTests, loadNextTests]);
+  }, [booted, step, nextTests, loadNextTests]);
 
   const renderRiskList = (risks: Risk[]) => {
     const filtered = risks.filter(
@@ -234,15 +256,26 @@ export default function TopRisksScreen({ onBack, tabBarHeight }: Props) {
     : 'Your Most Important Next Tests';
 
   const subtitleFor = (s: number) =>
-    s === 0 ? 'Based on population data. Step 2 personalizes this to you.'
-    : s === 1 ? 'Refined by your labs, history, and symptoms.'
+    s === 0 ? 'Based on population data.'
+    : s === 1 ? ''
     : 'Tests that will give you the clearest picture.';
 
   const handleNext = () => {
     if (step < 2) setStep((step + 1) as 0 | 1 | 2);
   };
   const handlePrev = () => {
+    // Completed users on Step 1 pop back to the Hub rather than revisiting
+    // Step 0 (population risks) which they've already seen.
+    if (wasCompleted && step === 1) {
+      onBack();
+      return;
+    }
     if (step > 0) setStep((step - 1) as 0 | 1 | 2);
+  };
+  const handleDone = () => {
+    // Fire-and-forget: don't block the pop on an AsyncStorage write.
+    markTopRisksCompleted();
+    onBack();
   };
 
   const step0NextDisabled = !hasAgeSex || !population.data;
@@ -255,9 +288,15 @@ export default function TopRisksScreen({ onBack, tabBarHeight }: Props) {
           <Text style={styles.backChevron}>‹</Text>
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Top Risks & Tests</Text>
-        <View style={styles.stepPill}>
-          <Text style={styles.stepPillText}>{step + 1} / {TOTAL_STEPS}</Text>
-        </View>
+        {booted ? (
+          <View style={styles.stepPill}>
+            <Text style={styles.stepPillText}>
+              {wasCompleted ? `${step} / 2` : `${step + 1} / 3`}
+            </Text>
+          </View>
+        ) : (
+          <View style={styles.stepPillPlaceholder} />
+        )}
       </View>
 
       <ScrollView
@@ -268,22 +307,50 @@ export default function TopRisksScreen({ onBack, tabBarHeight }: Props) {
         }}
         showsVerticalScrollIndicator={false}
       >
-        <Text style={styles.stepTitle}>{titleFor(step)}</Text>
-        <Text style={styles.stepSubtitle}>{subtitleFor(step)}</Text>
+        {booted && (
+          <>
+            <Text style={[styles.stepTitle, step === 1 && styles.stepTitleNoSubtitle]}>
+              {titleFor(step)}
+            </Text>
+            {step === 0 ? (
+              <Text style={styles.stepSubtitle}>
+                {subtitleFor(0)}{' '}
+                <Text
+                  style={[
+                    styles.personalizeLink,
+                    step0NextDisabled && styles.personalizeLinkDisabled,
+                  ]}
+                  onPress={step0NextDisabled ? undefined : handleNext}
+                  accessibilityRole="link"
+                >
+                  {'Personalize\u00A0→'}
+                </Text>
+              </Text>
+            ) : subtitleFor(step) ? (
+              <Text style={styles.stepSubtitle}>{subtitleFor(step)}</Text>
+            ) : null}
 
-        {step === 0 && renderStep0()}
-        {step === 1 && renderStep1()}
-        {step === 2 && renderStep2()}
+            {step === 0 && renderStep0()}
+            {step === 1 && renderStep1()}
+            {step === 2 && renderStep2()}
 
-        <StepFooter
-          onBack={step > 0 ? handlePrev : undefined}
-          onNext={step < 2 ? handleNext : onBack}
-          nextLabel={step === 2 ? 'Done' : 'Next →'}
-          nextDisabled={
-            (step === 0 && step0NextDisabled) ||
-            (step === 1 && step1NextDisabled)
-          }
-        />
+            <StepFooter
+              onBack={
+                // Step 1 with a prior completion still shows Back — it pops
+                // to the Hub rather than going to Step 0.
+                step > 0 ? handlePrev : undefined
+              }
+              onNext={step < 2 ? handleNext : handleDone}
+              nextLabel={
+                step === 0 ? 'Personalize →' : step === 1 ? 'Next →' : 'Done'
+              }
+              nextDisabled={
+                (step === 0 && step0NextDisabled) ||
+                (step === 1 && step1NextDisabled)
+              }
+            />
+          </>
+        )}
       </ScrollView>
     </View>
   );
@@ -329,18 +396,31 @@ const styles = StyleSheet.create({
     marginRight: -4,
   },
   stepPillText: { color: Colors.TEXT_SECONDARY, fontSize: 12, fontWeight: '600' },
+  stepPillPlaceholder: {
+    // Matches stepPill's outer size so the header title stays centered
+    // during the ~1-frame boot read of AsyncStorage.
+    width: 44,
+    height: 22,
+    marginRight: -4,
+  },
   stepTitle: {
     color: Colors.TEXT_WHITE,
     fontSize: 20,
     fontWeight: '700',
     marginBottom: 6,
   },
+  // When a step has no subtitle (e.g. Step 1), expand the title's bottom
+  // margin to preserve the title-to-content gap that the subtitle would
+  // otherwise contribute (line-height ~18 + subtitle marginBottom 16).
+  stepTitleNoSubtitle: { marginBottom: 40 },
   stepSubtitle: {
     color: Colors.TEXT_SECONDARY,
     fontSize: 13,
     lineHeight: 18,
     marginBottom: 16,
   },
+  personalizeLink: { color: Colors.BLUE, fontWeight: '600' },
+  personalizeLinkDisabled: { opacity: 0.4 },
   centerState: {
     alignItems: 'center',
     justifyContent: 'center',

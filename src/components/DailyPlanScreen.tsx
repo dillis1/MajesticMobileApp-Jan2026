@@ -10,12 +10,8 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Colors, Radii, Spacing, Typography } from '../constants/designTokens';
 import { useDailyPlan } from '../hooks/useDailyPlan';
-import MicroActionTileGeneric from './dailyPlan/MicroActionTileGeneric';
-import MicroActionTileExercise from './dailyPlan/MicroActionTileExercise';
-import MicroActionTileNutrition from './dailyPlan/MicroActionTileNutrition';
-import LabsCard from './dailyPlan/LabsCard';
+import MicroActionsSection from './dailyPlan/MicroActionsSection';
 import FullHealthPlan from './dailyPlan/FullHealthPlan';
-import type { MicroActionTile } from '../types/dailyPlan';
 
 interface Props {
   onBack: () => void;
@@ -25,17 +21,6 @@ interface Props {
 export default function DailyPlanScreen({ onBack, tabBarHeight }: Props) {
   const insets = useSafeAreaInsets();
   const { plan, planRev, loading, generating, error, canGenerate, regenerate } = useDailyPlan();
-
-  const renderTile = (tile: MicroActionTile, index: number) => {
-    const key = `${planRev}-${index}`;
-    if (tile.type === 'exercise') {
-      return <MicroActionTileExercise key={key} tile={tile} />;
-    }
-    if (tile.type === 'nutrition') {
-      return <MicroActionTileNutrition key={key} tile={tile} />;
-    }
-    return <MicroActionTileGeneric key={key} tile={tile} />;
-  };
 
   const regenDisabled = generating || loading || !canGenerate;
 
@@ -101,10 +86,11 @@ export default function DailyPlanScreen({ onBack, tabBarHeight }: Props) {
 
         {!loading && plan && (
           <>
-            <Text style={styles.sectionHeading}>Three Easy Micro-Actions</Text>
-            {(plan.micro_actions?.tiles ?? []).map(renderTile)}
-            {plan.micro_actions?.labs && (
-              <LabsCard labs={plan.micro_actions.labs} />
+            {plan.micro_actions && (
+              <MicroActionsSection
+                key={planRev}
+                microActions={plan.micro_actions}
+              />
             )}
 
             <FullHealthPlan plan={plan} />

@@ -2345,6 +2345,8 @@ PODS:
     - React
   - RNCAsyncStorage (2.2.0):
     - React-Core
+  - RNDateTimePicker (9.1.0):
+    - React-Core
   - RNDeviceInfo (15.0.1):
     - React-Core
   - RNNotifee (9.1.8):
@@ -2436,6 +2438,7 @@ DEPENDENCIES:
   - ReactCommon/turbomodule/core (from `../node_modules/react-native/ReactCommon`)
   - RNAppleHealthKit (from `../node_modules/react-native-health`)
   - "RNCAsyncStorage (from `../node_modules/@react-native-async-storage/async-storage`)"
+  - "RNDateTimePicker (from `../node_modules/@react-native-community/datetimepicker`)"
   - RNDeviceInfo (from `../node_modules/react-native-device-info`)
   - "RNNotifee (from `../node_modules/@notifee/react-native`)"
   - RNSVG (from `../node_modules/react-native-svg`)
@@ -2602,6 +2605,8 @@ EXTERNAL SOURCES:
     :path: "../node_modules/react-native-health"
   RNCAsyncStorage:
     :path: "../node_modules/@react-native-async-storage/async-storage"
+  RNDateTimePicker:
+    :path: "../node_modules/@react-native-community/datetimepicker"
   RNDeviceInfo:
     :path: "../node_modules/react-native-device-info"
   RNNotifee:
@@ -2689,6 +2694,7 @@ SPEC CHECKSUMS:
   ReactCommon: 394c6b92765cf6d211c2c3f7f6bc601dffb316a6
   RNAppleHealthKit: 86ef7ab70f762b802f5c5289372de360cca701f9
   RNCAsyncStorage: b44e8a4e798c3e1f56bffccd0f591f674fb9198f
+  RNDateTimePicker: a4679e6488003e5fb68502b50ffb1b74b8b31ca0
   RNDeviceInfo: 36d7f232bfe7c9b5c494cb7793230424ed32c388
   RNNotifee: 5e3b271e8ea7456a36eec994085543c9adca9168
   RNSVG: ad69b385e35653fd9694935c48840117e96ccc1d

@@ -19,6 +19,8 @@ interface Props {
   onOpenSymptoms: () => void;
   onOpenFunctionalHealth: () => void;
   onOpenBodySystems: () => void;
+  onOpenHealthProfile: () => void;
+  onOpenLabResults: () => void;
   tabBarHeight: number;
 }
 
@@ -109,7 +111,7 @@ function GoogleLogo() {
   );
 }
 
-export default function HealthHubScreen({ onSwitchToHome, onOpenDailyPlan, onOpenTopRisks, onOpenSymptoms, onOpenFunctionalHealth, onOpenBodySystems, tabBarHeight }: Props) {
+export default function HealthHubScreen({ onSwitchToHome, onOpenDailyPlan, onOpenTopRisks, onOpenSymptoms, onOpenFunctionalHealth, onOpenBodySystems, onOpenHealthProfile, onOpenLabResults, tabBarHeight }: Props) {
   const insets = useSafeAreaInsets();
   const [modalRow, setModalRow] = useState<RowConfig | null>(null);
 
@@ -124,6 +126,10 @@ export default function HealthHubScreen({ onSwitchToHome, onOpenDailyPlan, onOpe
       onOpenFunctionalHealth();
     } else if (row.id === 'bodySystems') {
       onOpenBodySystems();
+    } else if (row.id === 'profile') {
+      onOpenHealthProfile();
+    } else if (row.id === 'labResults') {
+      onOpenLabResults();
     } else {
       setModalRow(row);
     }

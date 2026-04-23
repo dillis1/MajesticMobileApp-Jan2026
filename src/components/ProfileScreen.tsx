@@ -7,6 +7,7 @@ import SampleDataScreen from './SampleDataScreen';
 import { PermissionState } from '../hooks/useHealthDataConsolidated';
 import { useUserProfile } from '../hooks/useUserProfile';
 import * as WebSync from '../services/WebSyncService';
+import { clearCaches as clearHealthProfileCaches } from '../services/HealthProfileService';
 
 interface ProfileScreenProps {
   onClose: () => void;
@@ -86,6 +87,7 @@ const ProfileScreen: React.FC<ProfileScreenProps> = ({
 
   const handleWebSignOut = useCallback(async () => {
     await WebSync.signOut();
+    clearHealthProfileCaches();
     setSyncEmail(null);
     setSyncLastSynced(null);
   }, []);

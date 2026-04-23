@@ -41,15 +41,10 @@ class ReactNativeDelegate: RCTDefaultReactNativeFactoryDelegate {
 
   override func bundleURL() -> URL? {
 #if DEBUG
-    // Use RCTBundleURLProvider as primary method - it handles IP detection automatically
-    // This allows the Dev Menu to configure the IP if needed
+    // Use RCTBundleURLProvider — it auto-detects the Metro host (or uses
+    // whatever the Dev Menu's "Configure Bundler" has set). Do NOT hardcode
+    // jsLocation here; it pins the app to one IP and breaks on network changes.
     let bundleURLProvider = RCTBundleURLProvider.sharedSettings()
-    
-    // Set the current IP address (can be configured via Dev Menu after app loads)
-    // Current IP detected: 192.168.1.2
-    bundleURLProvider.jsLocation = "192.168.1.2"
-    
-    // Get bundle URL from provider (handles all URL construction properly)
     if let metroURL = bundleURLProvider.jsBundleURL(forBundleRoot: "index") {
       return metroURL
     }
