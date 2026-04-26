@@ -51,6 +51,9 @@ export default function SymptomsScreen({ onBack, tabBarHeight }: Props) {
     );
   };
 
+  const RECENT_DURATIONS = ['less_than_2_weeks', '2_to_8_weeks', '2_to_6_months'];
+  const LONG_TERM_DURATIONS = ['6_to_12_months', 'more_than_1_year', 'multiple_years'];
+
   const renderBody = () => {
     if (loading) {
       return (
@@ -87,16 +90,40 @@ export default function SymptomsScreen({ onBack, tabBarHeight }: Props) {
         </View>
       );
     }
+
+    const recent = symptoms.filter(s => RECENT_DURATIONS.includes(s.duration));
+    const longTerm = symptoms.filter(s => LONG_TERM_DURATIONS.includes(s.duration));
+
     return (
       <View>
-        {symptoms.map(s => (
-          <SymptomRow
-            key={s.id}
-            symptom={s}
-            onEdit={() => setWizard({ kind: 'edit', id: s.id })}
-            onDelete={() => handleDelete(s.id, s.symptom)}
-          />
-        ))}
+        {recent.length > 0 && (
+          <>
+            <Text style={styles.groupHeading}>Recent</Text>
+            {recent.map(s => (
+              <SymptomRow
+                key={s.id}
+                symptom={s}
+                onEdit={() => setWizard({ kind: 'edit', id: s.id })}
+                onDelete={() => handleDelete(s.id, s.symptom)}
+              />
+            ))}
+          </>
+        )}
+        {longTerm.length > 0 && (
+          <>
+            <Text style={[styles.groupHeading, recent.length > 0 && styles.groupHeadingSpaced]}>
+              Long-Term
+            </Text>
+            {longTerm.map(s => (
+              <SymptomRow
+                key={s.id}
+                symptom={s}
+                onEdit={() => setWizard({ kind: 'edit', id: s.id })}
+                onDelete={() => handleDelete(s.id, s.symptom)}
+              />
+            ))}
+          </>
+        )}
       </View>
     );
   };
@@ -104,17 +131,19 @@ export default function SymptomsScreen({ onBack, tabBarHeight }: Props) {
   return (
     <View style={[styles.root, { backgroundColor: Colors.BG_PRIMARY }]}>
       <View style={[styles.header, { paddingTop: insets.top + 10 }]}>
-        <TouchableOpacity onPress={onBack} style={styles.iconBtn} activeOpacity={0.7}>
+        <TouchableOpacity onPress={onBack} style={styles.headerSlot} activeOpacity={0.7}>
           <Text style={styles.backChevron}>‹</Text>
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Symptoms & Trends</Text>
-        <TouchableOpacity
-          onPress={() => setWizard({ kind: 'add' })}
-          style={styles.iconBtn}
-          activeOpacity={0.7}
-        >
-          <Text style={styles.plus}>＋</Text>
-        </TouchableOpacity>
+        <View style={[styles.headerSlot, styles.headerSlotRight]}>
+          <TouchableOpacity
+            onPress={() => setWizard({ kind: 'add' })}
+            style={styles.addBtn}
+            activeOpacity={0.7}
+          >
+            <Text style={styles.addBtnText}>Add</Text>
+          </TouchableOpacity>
+        </View>
       </View>
 
       <ScrollView
@@ -159,14 +188,25 @@ const styles = StyleSheet.create({
     borderBottomWidth: 0.5,
     borderBottomColor: Colors.BORDER_SUBTLE,
   },
-  iconBtn: {
-    width: 36, height: 36, alignItems: 'center', justifyContent: 'center',
+  headerSlot: {
+    width: 60, alignItems: 'flex-start', justifyContent: 'center',
   },
+  headerSlotRight: { alignItems: 'flex-end' },
   backChevron: { color: Colors.TEXT_WHITE, fontSize: 30, lineHeight: 32, fontWeight: '300' },
-  plus: { color: Colors.BLUE, fontSize: 26, lineHeight: 28, fontWeight: '400' },
+  addBtn: {
+    backgroundColor: Colors.BLUE,
+    borderRadius: Radii.PILL,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+  },
+  addBtnText: { color: '#fff', fontSize: 14, fontWeight: '600' },
   headerTitle: {
     flex: 1, color: Colors.TEXT_WHITE, fontSize: 17, fontWeight: '600', textAlign: 'center',
   },
+  groupHeading: {
+    color: Colors.TEXT_WHITE, fontSize: 18, fontWeight: '700', marginBottom: 10,
+  },
+  groupHeadingSpaced: { marginTop: 24 },
   centerState: {
     alignItems: 'center', justifyContent: 'center', paddingVertical: 60, gap: 14, paddingHorizontal: 20,
   },
