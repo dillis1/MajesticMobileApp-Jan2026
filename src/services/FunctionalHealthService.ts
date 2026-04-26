@@ -3,6 +3,7 @@ import type {
   HealthAreasResponse,
   HealthAreaDetail,
   GenerateSummaryResponse,
+  AreaSummaryView,
 } from '../types/functionalHealth';
 
 export { HttpError };
@@ -30,7 +31,7 @@ export async function fetchHealthAreaDetail(
 export async function generateHealthAreaSummary(
   areaName: string,
   signal?: AbortSignal,
-): Promise<GenerateSummaryResponse> {
+): Promise<GenerateSummaryResponse & { area_summary_view?: AreaSummaryView | null }> {
   const res = await authedFetch(
     `/api/health-areas/${encodeURIComponent(areaName)}/summary/generate`,
     { method: 'POST', signal },

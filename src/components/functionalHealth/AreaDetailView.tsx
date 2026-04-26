@@ -11,6 +11,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Colors, Radii, Spacing } from '../../constants/designTokens';
 import StatusChip from './StatusChip';
 import MicroRangeBar, { parseReferenceRange, formatTestDate } from './MicroRangeBar';
+import EvidenceRow from './EvidenceRow';
+import AreaSummaryView from './AreaSummaryView';
 import {
   fetchHealthAreaDetail,
   generateHealthAreaSummary,
@@ -31,6 +33,7 @@ export default function AreaDetailView({ areaName, onBack, onNotFound, tabBarHei
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [errorStatus, setErrorStatus] = useState<number | null>(null);
+  const [activeTab, setActiveTab] = useState<'summary' | 'detailed'>('summary');
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
   const [needsDataOpen, setNeedsDataOpen] = useState(false);
   const [summaryPending, setSummaryPending] = useState(false);
@@ -81,6 +84,7 @@ export default function AreaDetailView({ areaName, onBack, onNotFound, tabBarHei
               ai_summary: result.summary,
               ai_explanation: result.explanation,
               key_drivers: result.key_drivers ?? prev.key_drivers,
+              area_summary_view: result.area_summary_view ?? null,
               ai_loading: false,
               ai_generated_at: new Date().toISOString(),
             }
@@ -163,6 +167,29 @@ export default function AreaDetailView({ areaName, onBack, onNotFound, tabBarHei
   return (
     <View style={[styles.root, { backgroundColor: Colors.BG_PRIMARY }]}>
       {renderHeader()}
+
+      {/* Pill toggle — sticky between header and scroll area */}
+      <View style={styles.pillRow}>
+        <TouchableOpacity
+          style={[styles.pill, activeTab === 'summary' && styles.pillActive]}
+          onPress={() => setActiveTab('summary')}
+          activeOpacity={0.7}
+        >
+          <Text style={[styles.pillText, activeTab === 'summary' && styles.pillTextActive]}>
+            Summary
+          </Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          style={[styles.pill, activeTab === 'detailed' && styles.pillActive]}
+          onPress={() => setActiveTab('detailed')}
+          activeOpacity={0.7}
+        >
+          <Text style={[styles.pillText, activeTab === 'detailed' && styles.pillTextActive]}>
+            Detailed
+          </Text>
+        </TouchableOpacity>
+      </View>
+
       <ScrollView
         contentContainerStyle={{
           paddingHorizontal: Spacing.H_MARGIN,
@@ -171,6 +198,26 @@ export default function AreaDetailView({ areaName, onBack, onNotFound, tabBarHei
         }}
         showsVerticalScrollIndicator={false}
       >
+        {activeTab === 'summary' ? (
+          <AreaSummaryView
+            detail={detail}
+            summaryPending={summaryPending}
+            summaryError={summaryError}
+            onRetry={runGenerateSummary}
+            expanded={expanded}
+            onToggle={name => {
+              setExpanded(prev => {
+                const next = new Set(prev);
+                if (next.has(name)) next.delete(name);
+                else next.add(name);
+                return next;
+              });
+            }}
+            needsDataOpen={needsDataOpen}
+            onToggleNeedsData={() => setNeedsDataOpen(v => !v)}
+          />
+        ) : (
+          <>
         {/* Title + status */}
         <View style={styles.titleRow}>
           <Text style={styles.areaTitle}>{detail.area}</Text>
@@ -315,92 +362,48 @@ export default function AreaDetailView({ areaName, onBack, onNotFound, tabBarHei
             )}
           </View>
         )}
+          </>
+        )}
       </ScrollView>
     </View>
   );
 }
 
-interface EvidenceRowProps {
-  metric: SupportingEvidence;
-  expanded: boolean;
-  isLast: boolean;
-  onToggle: () => void;
-}
-
-function EvidenceRow({ metric, expanded, isLast, onToggle }: EvidenceRowProps) {
-  const oor = metric.status === 'out_of_range';
-  const parsedRange = parseReferenceRange(metric.reference_range);
-  const canExpand = parsedRange !== null;
-  const valueStr = metric.value !== null && metric.value !== undefined
-    ? `${metric.value}${metric.unit ? ` ${metric.unit}` : ''}`
-    : '—';
-
-  return (
-    <TouchableOpacity
-      style={[
-        styles.evidenceRow,
-        !isLast && styles.rowDivider,
-        oor && styles.evidenceRowOor,
-      ]}
-      activeOpacity={canExpand ? 0.7 : 1}
-      onPress={() => { if (canExpand) onToggle(); }}
-    >
-      <View style={styles.evidenceTopRow}>
-        <View style={styles.evidenceNameBox}>
-          {metric.is_key && <View style={styles.keyDot} />}
-          <Text style={styles.evidenceName}>{metric.name}</Text>
-        </View>
-        <View style={styles.evidenceRightBox}>
-          <Text style={[styles.evidenceValue, oor && styles.evidenceValueOor]}>
-            {valueStr}
-          </Text>
-          {oor ? (
-            <View style={styles.oorChip}>
-              <Text style={styles.oorChipText}>Out of range</Text>
-            </View>
-          ) : (
-            <Text style={styles.normalText}>Normal</Text>
-          )}
-          {canExpand && (
-            <Text style={styles.infoIcon}>{expanded ? '✕' : 'ⓘ'}</Text>
-          )}
-        </View>
-      </View>
-
-      {expanded && parsedRange && (
-        <View style={styles.expandedPanel}>
-          <View style={styles.expandedMetaRow}>
-            <View style={styles.expandedMetaCol}>
-              <Text style={styles.expandedLabel}>VALUE</Text>
-              <Text style={[styles.expandedValue, oor && styles.evidenceValueOor]}>
-                {valueStr}
-              </Text>
-            </View>
-            <View style={styles.expandedMetaCol}>
-              <Text style={styles.expandedLabel}>DATE</Text>
-              <Text style={styles.expandedMuted}>{formatTestDate(metric.test_date)}</Text>
-            </View>
-          </View>
-          <View style={styles.expandedBarWrap}>
-            <MicroRangeBar
-              value={metric.value as any}
-              min={parsedRange.min}
-              max={parsedRange.max}
-              outOfRange={oor}
-            />
-            <Text style={styles.expandedMuted}>
-              Normal Range: {parsedRange.min}–{parsedRange.max}
-              {metric.unit ? ` ${metric.unit}` : ''}
-            </Text>
-          </View>
-        </View>
-      )}
-    </TouchableOpacity>
-  );
-}
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
+
+  // Pill toggle
+  pillRow: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    paddingHorizontal: Spacing.H_MARGIN,
+    paddingVertical: 10,
+    gap: 8,
+    borderBottomWidth: 0.5,
+    borderBottomColor: Colors.BORDER_SUBTLE,
+  },
+  pill: {
+    paddingHorizontal: 16,
+    paddingVertical: 6,
+    borderRadius: Radii.PILL,
+    borderWidth: 0.5,
+    borderColor: Colors.BORDER_DEFAULT,
+  },
+  pillActive: {
+    backgroundColor: Colors.BLUE,
+    borderColor: Colors.BLUE,
+  },
+  pillText: {
+    color: Colors.TEXT_SECONDARY,
+    fontSize: 13,
+    fontWeight: '500',
+  },
+  pillTextActive: {
+    color: '#fff',
+    fontWeight: '600',
+  },
+
   header: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -479,42 +482,7 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     backgroundColor: Colors.BG_CARD,
   },
-  evidenceRow: { paddingHorizontal: 14, paddingVertical: 10 },
-  evidenceRowOor: { backgroundColor: 'rgba(245,158,11,0.05)' },
   rowDivider: { borderBottomWidth: 0.5, borderBottomColor: Colors.BORDER_SUBTLE },
-  evidenceTopRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  evidenceNameBox: { flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1, paddingRight: 10 },
-  keyDot: {
-    width: 6, height: 6, borderRadius: 3, backgroundColor: Colors.TEXT_SECONDARY, opacity: 0.5,
-  },
-  evidenceName: { color: Colors.TEXT_WHITE, fontSize: 13, flex: 1 },
-  evidenceRightBox: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  evidenceValue: { color: Colors.TEXT_WHITE, fontSize: 13 },
-  evidenceValueOor: { color: '#F59E0B', fontWeight: '600' },
-  oorChip: {
-    backgroundColor: 'rgba(245,158,11,0.15)',
-    borderRadius: Radii.PILL,
-    paddingHorizontal: 10,
-    paddingVertical: 2,
-  },
-  oorChipText: { color: '#F59E0B', fontSize: 11, fontWeight: '600' },
-  normalText: { color: Colors.TEXT_SECONDARY, fontSize: 12 },
-  infoIcon: { color: Colors.TEXT_SECONDARY, fontSize: 14, opacity: 0.7 },
-  expandedPanel: {
-    marginTop: 12,
-    paddingTop: 12,
-    borderTopWidth: 0.5,
-    borderTopColor: Colors.BORDER_SUBTLE,
-    gap: 12,
-  },
-  expandedMetaRow: { flexDirection: 'row', gap: 24 },
-  expandedMetaCol: { gap: 3 },
-  expandedLabel: {
-    color: Colors.TEXT_SECONDARY, fontSize: 10, fontWeight: '700', letterSpacing: 0.6, opacity: 0.6,
-  },
-  expandedValue: { color: Colors.TEXT_WHITE, fontSize: 13 },
-  expandedMuted: { color: Colors.TEXT_SECONDARY, fontSize: 11 },
-  expandedBarWrap: { alignItems: 'flex-start', gap: 8 },
   noDataCard: {
     borderWidth: 0.5,
     borderColor: Colors.BORDER_DEFAULT,

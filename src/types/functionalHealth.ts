@@ -48,6 +48,12 @@ export interface SupportingEvidence {
   status: 'out_of_range' | 'in_range';
 }
 
+export interface AreaSummaryView {
+  one_line_summary: string;
+  key_drivers_short: string[];
+  actions: string[];
+}
+
 export interface HealthAreaDetail {
   area: string;
   status: HealthAreaStatus;
@@ -59,6 +65,7 @@ export interface HealthAreaDetail {
   ai_explanation: string | null;
   ai_generated_at: string | null;
   ai_loading: boolean;
+  area_summary_view?: AreaSummaryView | null;
 }
 
 export interface GenerateSummaryResponse {
@@ -66,6 +73,7 @@ export interface GenerateSummaryResponse {
   key_drivers: string[];
   severity_note: 'none' | 'mild' | 'moderate' | 'significant';
   explanation: string;
+  area_summary_view?: AreaSummaryView | null;
 }
 
 interface StatusStyle {
