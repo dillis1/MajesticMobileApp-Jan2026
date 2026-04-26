@@ -20,6 +20,7 @@ import SystemDetailView from './bodySystems/SystemDetailView';
 
 interface Props {
   onBack: () => void;
+  onOpenUpload: () => void;
   tabBarHeight: number;
 }
 
@@ -42,7 +43,7 @@ function showNotFoundToast() {
   }
 }
 
-export default function BodySystemsScreen({ onBack, tabBarHeight }: Props) {
+export default function BodySystemsScreen({ onBack, onOpenUpload, tabBarHeight }: Props) {
   const insets = useSafeAreaInsets();
   const { systems, loading, refreshing, error, refresh, reload } = useBodySystems();
   const [view, setView] = useState<ScreenView>({ kind: 'list' });
@@ -74,6 +75,7 @@ export default function BodySystemsScreen({ onBack, tabBarHeight }: Props) {
           showNotFoundToast();
           reload();
         }}
+        onOpenUpload={onOpenUpload}
         tabBarHeight={tabBarHeight}
       />
     );

@@ -62,3 +62,15 @@ export async function generateAdditionalInsights(
   if (!res.ok) await parseErrorAndThrow(res, `Failed to generate insights (${res.status})`);
   return res.json();
 }
+
+export async function refreshSystemInsights(
+  systemId: number,
+  signal?: AbortSignal,
+): Promise<{ message: string }> {
+  const res = await authedFetch(
+    `/api/dashboard/systems/${systemId}/insights/refresh`,
+    { method: 'POST', signal },
+  );
+  if (!res.ok) await parseErrorAndThrow(res, `Failed to refresh insights (${res.status})`);
+  return res.json();
+}

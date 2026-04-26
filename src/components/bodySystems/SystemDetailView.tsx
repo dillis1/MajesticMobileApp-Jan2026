@@ -28,6 +28,7 @@ import {
 } from '../../types/bodySystems';
 import { formatInsightsText, unwrapInsightsContent } from './insightsFormatter';
 import Sparkline from './Sparkline';
+import SummaryView from './SummaryView';
 
 interface Props {
   systemId: number;
@@ -37,6 +38,7 @@ interface Props {
   initialTotalMetrics: number;
   onBack: () => void;
   onNotFound: () => void;
+  onOpenUpload: () => void;
   tabBarHeight: number;
 }
 
@@ -48,9 +50,12 @@ export default function SystemDetailView({
   initialTotalMetrics,
   onBack,
   onNotFound,
+  onOpenUpload,
   tabBarHeight,
 }: Props) {
   const insets = useSafeAreaInsets();
+  const [activeTab, setActiveTab] = useState<'summary' | 'detailed'>('summary');
+
   const {
     detail,
     detailLoading,
@@ -58,9 +63,11 @@ export default function SystemDetailView({
     detailErrorStatus,
     symptoms,
     symptomsInsight,
+    symptomSummaryBullets,
     symptomsLoading,
     symptomsError,
     context,
+    contextSummaryView,
     contextLoading,
     contextError,
     trends,
@@ -70,6 +77,9 @@ export default function SystemDetailView({
     generating,
     generateError,
     generate,
+    refreshingInsights,
+    refreshInsightsError,
+    refreshInsights,
   } = useSystemDetail(systemId);
 
   // 404 bounce — useEffect keeps the hook call order stable.
@@ -130,6 +140,29 @@ export default function SystemDetailView({
   return (
     <View style={[styles.root, { backgroundColor: Colors.BG_PRIMARY }]}>
       {renderHeader()}
+
+      {/* Pill toggle — sticky between header and scroll area */}
+      <View style={styles.pillRow}>
+        <TouchableOpacity
+          style={[styles.pill, activeTab === 'summary' && styles.pillActive]}
+          onPress={() => setActiveTab('summary')}
+          activeOpacity={0.7}
+        >
+          <Text style={[styles.pillText, activeTab === 'summary' && styles.pillTextActive]}>
+            Summary
+          </Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          style={[styles.pill, activeTab === 'detailed' && styles.pillActive]}
+          onPress={() => setActiveTab('detailed')}
+          activeOpacity={0.7}
+        >
+          <Text style={[styles.pillText, activeTab === 'detailed' && styles.pillTextActive]}>
+            Detailed
+          </Text>
+        </TouchableOpacity>
+      </View>
+
       <ScrollView
         contentContainerStyle={{
           paddingHorizontal: Spacing.H_MARGIN,
@@ -138,73 +171,90 @@ export default function SystemDetailView({
         }}
         showsVerticalScrollIndicator={false}
       >
-        <View style={styles.titleRow}>
-          <Text style={styles.systemTitle}>{detail.system.name}</Text>
-          <StatusChip status={status} size="md" withIcon />
-        </View>
-        <Text style={styles.description}>{detail.system.description}</Text>
-
-        {insights && <AIInsightsCard insights={insights as AIInsights} />}
-
-        <RelatedSymptomsCard
-          symptoms={symptoms}
-          insight={symptomsInsight}
-          loading={symptomsLoading}
-          error={symptomsError}
-        />
-
-        <SystemContextCard
-          systemName={detail.system.name}
-          content={context}
-          loading={contextLoading}
-          error={contextError}
-        />
-
-        <TrendsCard
-          trends={trends}
-          loading={trendsLoading}
-          error={trendsError}
-        />
-
-        {keyMetrics.length > 0 && (
-          <MetricsSection
-            label="KEY METRICS"
-            metrics={keyMetrics}
-            defaultOpen
+        {activeTab === 'summary' ? (
+          <SummaryView
+            detail={detail}
+            hasSystemMetrics={totalMetrics > 0}
+            contextSummaryView={contextSummaryView}
+            symptoms={symptoms}
+            symptomsInsight={symptomsInsight}
+            symptomSummaryBullets={symptomSummaryBullets}
+            onOpenUpload={onOpenUpload}
+            onRefreshInsights={refreshInsights}
+            refreshingInsights={refreshingInsights}
+            refreshInsightsError={refreshInsightsError}
           />
-        )}
+        ) : (
+          <>
+            <View style={styles.titleRow}>
+              <Text style={styles.systemTitle}>{detail.system.name}</Text>
+              <StatusChip status={status} size="md" withIcon />
+            </View>
+            <Text style={styles.description}>{detail.system.description}</Text>
 
-        {nonKeyMetrics.length > 0 && (
-          <MetricsSection
-            label={`OTHER METRICS (${nonKeyMetrics.length})`}
-            metrics={nonKeyMetrics}
-            defaultOpen={false}
-          />
-        )}
+            {insights && <AIInsightsCard insights={insights as AIInsights} />}
 
-        {customMetrics.length > 0 && (
-          <CustomMetricsSection metrics={customMetrics} />
-        )}
+            <RelatedSymptomsCard
+              symptoms={symptoms}
+              insight={symptomsInsight}
+              loading={symptomsLoading}
+              error={symptomsError}
+            />
 
-        <AdditionalInsightsCard
-          additional={additionalInsights}
-          systemName={detail.system.name}
-          generating={generating}
-          generateError={generateError}
-          onGenerate={generate}
-          disabledReason={
-            status === 'No Data' || totalMetrics === 0
-              ? 'Add lab results before generating insights.'
-              : null
-          }
-        />
+            <SystemContextCard
+              systemName={detail.system.name}
+              content={context}
+              loading={contextLoading}
+              error={contextError}
+            />
 
-        {initialImagingCount > 0 && (
-          <View style={styles.imagingFooter}>
-            <Text style={styles.imagingFooterText}>
-              {initialImagingCount} imaging stud{initialImagingCount === 1 ? 'y' : 'ies'} on file
-            </Text>
-          </View>
+            <TrendsCard
+              trends={trends}
+              loading={trendsLoading}
+              error={trendsError}
+            />
+
+            {keyMetrics.length > 0 && (
+              <MetricsSection
+                label="KEY METRICS"
+                metrics={keyMetrics}
+                defaultOpen
+              />
+            )}
+
+            {nonKeyMetrics.length > 0 && (
+              <MetricsSection
+                label={`OTHER METRICS (${nonKeyMetrics.length})`}
+                metrics={nonKeyMetrics}
+                defaultOpen={false}
+              />
+            )}
+
+            {customMetrics.length > 0 && (
+              <CustomMetricsSection metrics={customMetrics} />
+            )}
+
+            <AdditionalInsightsCard
+              additional={additionalInsights}
+              systemName={detail.system.name}
+              generating={generating}
+              generateError={generateError}
+              onGenerate={generate}
+              disabledReason={
+                status === 'No Data' || totalMetrics === 0
+                  ? 'Add lab results before generating insights.'
+                  : null
+              }
+            />
+
+            {initialImagingCount > 0 && (
+              <View style={styles.imagingFooter}>
+                <Text style={styles.imagingFooterText}>
+                  {initialImagingCount} imaging stud{initialImagingCount === 1 ? 'y' : 'ies'} on file
+                </Text>
+              </View>
+            )}
+          </>
         )}
       </ScrollView>
     </View>
@@ -764,6 +814,38 @@ function AdditionalInsightsCard({
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
+
+  // Pill toggle
+  pillRow: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    paddingHorizontal: Spacing.H_MARGIN,
+    paddingVertical: 10,
+    gap: 8,
+    borderBottomWidth: 0.5,
+    borderBottomColor: Colors.BORDER_SUBTLE,
+  },
+  pill: {
+    paddingHorizontal: 16,
+    paddingVertical: 6,
+    borderRadius: Radii.PILL,
+    borderWidth: 0.5,
+    borderColor: Colors.BORDER_DEFAULT,
+  },
+  pillActive: {
+    backgroundColor: Colors.BLUE,
+    borderColor: Colors.BLUE,
+  },
+  pillText: {
+    color: Colors.TEXT_SECONDARY,
+    fontSize: 13,
+    fontWeight: '500',
+  },
+  pillTextActive: {
+    color: '#fff',
+    fontWeight: '600',
+  },
+
   header: {
     flexDirection: 'row',
     alignItems: 'center',

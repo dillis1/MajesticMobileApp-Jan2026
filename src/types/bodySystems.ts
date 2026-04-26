@@ -113,6 +113,7 @@ export interface SystemSymptomsResponse {
   success: true;
   symptoms: SystemSymptom[];
   insight: string | null;
+  symptom_summary_view?: { bullets: string[] } | null;
 }
 
 export interface OutOfRangeMetric {
@@ -125,6 +126,12 @@ export interface OutOfRangeMetric {
 
 export type InsightRecommendation = string | { action: string; rationale?: string };
 
+export interface AIInsightsSummaryView {
+  status_summary: { one_line_summary: string };
+  top_findings: string[];
+  actions: string[];
+}
+
 export interface AIInsights {
   system_status?: string;
   overall_status?: string;
@@ -133,11 +140,19 @@ export interface AIInsights {
   out_of_range_metrics?: OutOfRangeMetric[];
   recommendations?: InsightRecommendation[];
   generated_at?: string;
+  ai_insights_summary_view?: AIInsightsSummaryView;
   [k: string]: unknown;
+}
+
+export interface SystemContextSummaryView {
+  status_summary: { one_line_summary: string };
+  key_context: string[];
+  monitoring_focus: string[];
 }
 
 export interface SystemContextResponse {
   content: string;
+  summary_view?: SystemContextSummaryView | null;
   generatedAt?: string;
   cached?: boolean;
 }

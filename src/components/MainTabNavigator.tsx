@@ -117,6 +117,7 @@ export default function MainTabNavigator({ onUploadPress }: Props) {
         {healthStack === 'bodySystems' && (
           <BodySystemsScreen
             onBack={() => setHealthStack('hub')}
+            onOpenUpload={() => setHealthStack('labUpload')}
             tabBarHeight={tabBarHeight}
           />
         )}

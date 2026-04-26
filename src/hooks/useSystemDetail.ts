@@ -5,10 +5,12 @@ import {
   fetchSystemContext,
   fetchSystemTrends,
   generateAdditionalInsights,
+  refreshSystemInsights,
   HttpError,
 } from '../services/BodySystemsService';
 import type {
   SystemDetailResponse,
+  SystemContextSummaryView,
   SystemSymptom,
   TrendMetric,
 } from '../types/bodySystems';
@@ -20,9 +22,11 @@ interface Result {
   detailErrorStatus: number | null;
   symptoms: SystemSymptom[];
   symptomsInsight: string | null;
+  symptomSummaryBullets: string[] | null;
   symptomsLoading: boolean;
   symptomsError: string | null;
   context: string | null;
+  contextSummaryView: SystemContextSummaryView | null;
   contextLoading: boolean;
   contextError: string | null;
   trends: TrendMetric[];
@@ -32,6 +36,9 @@ interface Result {
   generating: boolean;
   generateError: string | null;
   generate: () => void;
+  refreshingInsights: boolean;
+  refreshInsightsError: string | null;
+  refreshInsights: () => void;
 }
 
 export function useSystemDetail(systemId: number): Result {
@@ -42,10 +49,12 @@ export function useSystemDetail(systemId: number): Result {
 
   const [symptoms, setSymptoms] = useState<SystemSymptom[]>([]);
   const [symptomsInsight, setSymptomsInsight] = useState<string | null>(null);
+  const [symptomSummaryBullets, setSymptomSummaryBullets] = useState<string[] | null>(null);
   const [symptomsLoading, setSymptomsLoading] = useState(true);
   const [symptomsError, setSymptomsError] = useState<string | null>(null);
 
   const [context, setContext] = useState<string | null>(null);
+  const [contextSummaryView, setContextSummaryView] = useState<SystemContextSummaryView | null>(null);
   const [contextLoading, setContextLoading] = useState(true);
   const [contextError, setContextError] = useState<string | null>(null);
 
@@ -56,11 +65,15 @@ export function useSystemDetail(systemId: number): Result {
   const [generating, setGenerating] = useState(false);
   const [generateError, setGenerateError] = useState<string | null>(null);
 
+  const [refreshingInsights, setRefreshingInsights] = useState(false);
+  const [refreshInsightsError, setRefreshInsightsError] = useState<string | null>(null);
+
   const detailCtrl = useRef<AbortController | null>(null);
   const symptomsCtrl = useRef<AbortController | null>(null);
   const contextCtrl = useRef<AbortController | null>(null);
   const trendsCtrl = useRef<AbortController | null>(null);
   const generateCtrl = useRef<AbortController | null>(null);
+  const refreshInsightsCtrl = useRef<AbortController | null>(null);
 
   const loadDetail = useCallback(async () => {
     detailCtrl.current?.abort();
@@ -97,6 +110,7 @@ export function useSystemDetail(systemId: number): Result {
       if (ctrl.signal.aborted) return;
       setSymptoms(data.symptoms ?? []);
       setSymptomsInsight(data.insight ?? null);
+      setSymptomSummaryBullets(data.symptom_summary_view?.bullets ?? null);
     } catch (e: any) {
       if (ctrl.signal.aborted || e?.name === 'AbortError') return;
       setSymptomsError(e?.message ?? 'Could not load symptoms');
@@ -117,6 +131,7 @@ export function useSystemDetail(systemId: number): Result {
       const data = await fetchSystemContext(systemId, ctrl.signal);
       if (ctrl.signal.aborted) return;
       setContext(typeof data?.content === 'string' ? data.content : null);
+      setContextSummaryView(data?.summary_view ?? null);
     } catch (e: any) {
       if (ctrl.signal.aborted || e?.name === 'AbortError') return;
       setContextError(e?.message ?? 'Could not load context');
@@ -173,6 +188,26 @@ export function useSystemDetail(systemId: number): Result {
     }
   }, [systemId, loadDetail]);
 
+  const refreshInsights = useCallback(async () => {
+    refreshInsightsCtrl.current?.abort();
+    const ctrl = new AbortController();
+    refreshInsightsCtrl.current = ctrl;
+
+    setRefreshingInsights(true);
+    setRefreshInsightsError(null);
+
+    try {
+      await refreshSystemInsights(systemId, ctrl.signal);
+      if (ctrl.signal.aborted) return;
+      await loadDetail();
+    } catch (e: any) {
+      if (ctrl.signal.aborted || e?.name === 'AbortError') return;
+      setRefreshInsightsError(e?.message ?? 'Could not refresh insights');
+    } finally {
+      if (!ctrl.signal.aborted) setRefreshingInsights(false);
+    }
+  }, [systemId, loadDetail]);
+
   useEffect(() => {
     loadDetail();
     loadSymptoms();
@@ -184,6 +219,7 @@ export function useSystemDetail(systemId: number): Result {
       contextCtrl.current?.abort();
       trendsCtrl.current?.abort();
       generateCtrl.current?.abort();
+      refreshInsightsCtrl.current?.abort();
     };
   }, [loadDetail, loadSymptoms, loadContext, loadTrends]);
 
@@ -194,9 +230,11 @@ export function useSystemDetail(systemId: number): Result {
     detailErrorStatus,
     symptoms,
     symptomsInsight,
+    symptomSummaryBullets,
     symptomsLoading,
     symptomsError,
     context,
+    contextSummaryView,
     contextLoading,
     contextError,
     trends,
@@ -206,5 +244,8 @@ export function useSystemDetail(systemId: number): Result {
     generating,
     generateError,
     generate,
+    refreshingInsights,
+    refreshInsightsError,
+    refreshInsights,
   };
 }
