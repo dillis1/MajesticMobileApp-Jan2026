@@ -8,7 +8,8 @@ export type MicroActionTileType =
   | 'recovery'
   | 'hydration'
   | 'mindfulness'
-  | 'lifestyle';
+  | 'lifestyle'
+  | 'lab';
 
 export interface ZoneBreakdown {
   zone1: number;
@@ -79,25 +80,8 @@ export interface GenericTile extends MicroActionTileBase {
 
 export type MicroActionTile = ExerciseTile | NutritionTile | GenericTile;
 
-export interface LabsAction {
-  action_text: string;
-  sub_text: string;
-  short_why: string;
-  health_driver: string;
-  why_intro: string;
-  why_bullet_state: string;
-  why_bullet_why: string;
-  why_bullet_impact: string;
-  metric_label: string;
-  metric_value: string;
-  metric_unit: string;
-  metric_context: string;
-  type?: 'lab';
-}
-
 export interface MicroActions {
   tiles: MicroActionTile[];
-  labs: LabsAction | null;
 }
 
 export interface HealthDriver {

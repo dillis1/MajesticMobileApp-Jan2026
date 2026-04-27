@@ -3,6 +3,7 @@ import {
   Animated,
   Easing,
   LayoutAnimation,
+  Linking,
   Platform,
   StyleSheet,
   Text,
@@ -16,7 +17,6 @@ import type {
   MicroActionTile,
   MicroActions,
   NutritionTile,
-  LabsAction,
 } from '../../types/dailyPlan';
 
 // Design tokens straight from the HTML reference — kept local on purpose so
@@ -110,20 +110,6 @@ function nutritionToUI(tile: NutritionTile): UITile {
   };
 }
 
-function labsToUI(labs: LabsAction): UITile {
-  return {
-    key: 'labtest',
-    category: 'Lab test',
-    whyIntro: labs.why_intro || '',
-    options: [
-      {
-        label: labs.action_text,
-        rationale: labs.short_why || labs.health_driver || '',
-      },
-    ],
-  };
-}
-
 function genericToUI(tile: GenericTile): UITile | null {
   const actions = (tile.actions ?? []).slice(0, 3);
   if (actions.length === 0) return null;
@@ -145,18 +131,13 @@ function capitalize(s: string): string {
 
 function buildUITiles(micro: MicroActions): UITile[] {
   const out: UITile[] = [];
-  // Take up to 2 multi-option tiles (exercise/nutrition/generic) — these
-  // become tiles 1 & 2. Labs is always slot 3 if present.
-  for (const t of (micro.tiles ?? []).slice(0, 2)) {
+  for (const t of (micro.tiles ?? []).slice(0, 3)) {
     if (t.type === 'exercise') out.push(exerciseToUI(t));
     else if (t.type === 'nutrition') out.push(nutritionToUI(t));
     else {
       const ui = genericToUI(t);
       if (ui) out.push(ui);
     }
-  }
-  if (micro.labs) {
-    out.push(labsToUI(micro.labs));
   }
   return out;
 }
@@ -293,6 +274,16 @@ export default function MicroActionsSection({ microActions }: Props) {
                 </View>
               )}
             </View>
+
+            {tile.key === 'lab' && (
+              <TouchableOpacity
+                activeOpacity={0.7}
+                style={styles.questLink}
+                onPress={() => Linking.openURL('https://appointment.questdiagnostics.com/find-location/as-location-finder')}
+              >
+                <Text style={styles.questLinkText}>Find a Quest near you ↗</Text>
+              </TouchableOpacity>
+            )}
 
             {showWhyBtn && (
               <TouchableOpacity
@@ -765,6 +756,19 @@ const styles = StyleSheet.create({
   whyBtnText: {
     fontSize: 11,
     color: '#555',
+  },
+  questLink: {
+    borderTopWidth: 0.5,
+    borderTopColor: C.BORDER_SOFT,
+    paddingTop: 10,
+    paddingBottom: 8,
+    paddingHorizontal: 14,
+    alignItems: 'center',
+  },
+  questLinkText: {
+    fontSize: 11,
+    color: C.BLUE,
+    fontWeight: '500',
   },
   whyDrawer: {
     backgroundColor: C.WHY_BG,
