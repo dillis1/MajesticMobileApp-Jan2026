@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import StaleBanner from './StaleBanner';
 import {
   View,
   Text,
@@ -80,6 +81,10 @@ export default function SystemDetailView({
     refreshingInsights,
     refreshInsightsError,
     refreshInsights,
+    pageStaleStatus,
+    refreshingAll,
+    refreshAllError,
+    refreshAll,
   } = useSystemDetail(systemId);
 
   // 404 bounce — useEffect keeps the hook call order stable.
@@ -183,9 +188,21 @@ export default function SystemDetailView({
             onRefreshInsights={refreshInsights}
             refreshingInsights={refreshingInsights}
             refreshInsightsError={refreshInsightsError}
+            pageStaleStatus={pageStaleStatus}
+            onRefreshAll={refreshAll}
+            refreshingAll={refreshingAll}
+            refreshAllError={refreshAllError}
           />
         ) : (
           <>
+            {pageStaleStatus && pageStaleStatus !== 'fresh' && (
+              <StaleBanner
+                status={pageStaleStatus}
+                onRefresh={refreshAll}
+                refreshing={refreshingAll}
+                error={refreshAllError}
+              />
+            )}
             <View style={styles.titleRow}>
               <Text style={styles.systemTitle}>{detail.system.name}</Text>
               <StatusChip status={status} size="md" withIcon />

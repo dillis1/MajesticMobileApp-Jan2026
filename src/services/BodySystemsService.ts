@@ -74,3 +74,25 @@ export async function refreshSystemInsights(
   if (!res.ok) await parseErrorAndThrow(res, `Failed to refresh insights (${res.status})`);
   return res.json();
 }
+
+export async function refreshSystemContext(
+  systemId: number,
+  signal?: AbortSignal,
+): Promise<void> {
+  const res = await authedFetch(
+    `/api/dashboard/systems/${systemId}/context/refresh`,
+    { method: 'POST', signal },
+  );
+  if (!res.ok) await parseErrorAndThrow(res, `Failed to refresh context (${res.status})`);
+}
+
+export async function refreshAdditionalInsights(
+  systemId: number,
+  signal?: AbortSignal,
+): Promise<void> {
+  const res = await authedFetch(
+    `/api/dashboard/systems/${systemId}/additional-insights/refresh`,
+    { method: 'POST', signal },
+  );
+  if (!res.ok) await parseErrorAndThrow(res, `Failed to refresh additional insights (${res.status})`);
+}

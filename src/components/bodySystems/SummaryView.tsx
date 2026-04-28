@@ -2,12 +2,14 @@ import React from 'react';
 import { View, Text, TouchableOpacity, ActivityIndicator, StyleSheet } from 'react-native';
 import { Colors, Radii, Spacing } from '../../constants/designTokens';
 import StatusChip from '../functionalHealth/StatusChip';
+import StaleBanner from './StaleBanner';
 import { colorToStatus } from '../../types/bodySystems';
 import type {
   SystemDetailResponse,
   SystemContextSummaryView,
   SystemSymptom,
   AIInsights,
+  CacheStatus,
 } from '../../types/bodySystems';
 
 interface Props {
@@ -21,6 +23,11 @@ interface Props {
   onRefreshInsights: () => void;
   refreshingInsights: boolean;
   refreshInsightsError: string | null;
+  // Stale banner
+  pageStaleStatus: CacheStatus | null;
+  onRefreshAll: () => void;
+  refreshingAll: boolean;
+  refreshAllError: string | null;
 }
 
 export default function SummaryView({
@@ -34,6 +41,10 @@ export default function SummaryView({
   onRefreshInsights,
   refreshingInsights,
   refreshInsightsError,
+  pageStaleStatus,
+  onRefreshAll,
+  refreshingAll,
+  refreshAllError,
 }: Props) {
   const insights = detail?.insights as AIInsights | null | undefined;
   const summaryView = insights?.ai_insights_summary_view;
@@ -148,6 +159,16 @@ export default function SummaryView({
             </View>
           )}
         </Section>
+      )}
+
+      {/* ── Stale banner ─────────────────────────────────── */}
+      {pageStaleStatus && pageStaleStatus !== 'fresh' && (
+        <StaleBanner
+          status={pageStaleStatus}
+          onRefresh={onRefreshAll}
+          refreshing={refreshingAll}
+          error={refreshAllError}
+        />
       )}
     </View>
   );

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   fetchSystemDetail,
   fetchSystemSymptoms,
@@ -6,6 +6,8 @@ import {
   fetchSystemTrends,
   generateAdditionalInsights,
   refreshSystemInsights,
+  refreshSystemContext,
+  refreshAdditionalInsights,
   HttpError,
 } from '../services/BodySystemsService';
 import type {
@@ -13,7 +15,14 @@ import type {
   SystemContextSummaryView,
   SystemSymptom,
   TrendMetric,
+  CacheStatus,
 } from '../types/bodySystems';
+
+const STATUS_RANK: Record<CacheStatus, number> = {
+  stale_labs: 2,
+  stale_age: 1,
+  fresh: 0,
+};
 
 interface Result {
   detail: SystemDetailResponse | null;
@@ -39,6 +48,14 @@ interface Result {
   refreshingInsights: boolean;
   refreshInsightsError: string | null;
   refreshInsights: () => void;
+  // Caching
+  insightsCacheStatus: CacheStatus | null;
+  contextCacheStatus: CacheStatus | null;
+  additionalInsightsCacheStatus: CacheStatus | null;
+  pageStaleStatus: CacheStatus | null;
+  refreshingAll: boolean;
+  refreshAllError: string | null;
+  refreshAll: () => void;
 }
 
 export function useSystemDetail(systemId: number): Result {
@@ -68,12 +85,20 @@ export function useSystemDetail(systemId: number): Result {
   const [refreshingInsights, setRefreshingInsights] = useState(false);
   const [refreshInsightsError, setRefreshInsightsError] = useState<string | null>(null);
 
+  // Cache status state
+  const [insightsCacheStatus, setInsightsCacheStatus] = useState<CacheStatus | null>(null);
+  const [contextCacheStatus, setContextCacheStatus] = useState<CacheStatus | null>(null);
+  const [additionalInsightsCacheStatus, setAdditionalInsightsCacheStatus] = useState<CacheStatus | null>(null);
+  const [refreshingAll, setRefreshingAll] = useState(false);
+  const [refreshAllError, setRefreshAllError] = useState<string | null>(null);
+
   const detailCtrl = useRef<AbortController | null>(null);
   const symptomsCtrl = useRef<AbortController | null>(null);
   const contextCtrl = useRef<AbortController | null>(null);
   const trendsCtrl = useRef<AbortController | null>(null);
   const generateCtrl = useRef<AbortController | null>(null);
   const refreshInsightsCtrl = useRef<AbortController | null>(null);
+  const refreshAllCtrl = useRef<AbortController | null>(null);
 
   const loadDetail = useCallback(async () => {
     detailCtrl.current?.abort();
@@ -88,6 +113,8 @@ export function useSystemDetail(systemId: number): Result {
       const data = await fetchSystemDetail(systemId, ctrl.signal);
       if (ctrl.signal.aborted) return;
       setDetail(data);
+      setInsightsCacheStatus(data.insights_cache_status ?? null);
+      setAdditionalInsightsCacheStatus(data.additional_insights_cache_status ?? null);
     } catch (e: any) {
       if (ctrl.signal.aborted || e?.name === 'AbortError') return;
       setDetailErrorStatus(e instanceof HttpError ? e.status : null);
@@ -132,6 +159,7 @@ export function useSystemDetail(systemId: number): Result {
       if (ctrl.signal.aborted) return;
       setContext(typeof data?.content === 'string' ? data.content : null);
       setContextSummaryView(data?.summary_view ?? null);
+      setContextCacheStatus(data?.cache_status ?? null);
     } catch (e: any) {
       if (ctrl.signal.aborted || e?.name === 'AbortError') return;
       setContextError(e?.message ?? 'Could not load context');
@@ -178,7 +206,6 @@ export function useSystemDetail(systemId: number): Result {
     try {
       await generateAdditionalInsights(systemId, ctrl.signal);
       if (ctrl.signal.aborted) return;
-      // POST does not return content — refetch detail to read the new additionalInsights.
       await loadDetail();
     } catch (e: any) {
       if (ctrl.signal.aborted || e?.name === 'AbortError') return;
@@ -208,6 +235,65 @@ export function useSystemDetail(systemId: number): Result {
     }
   }, [systemId, loadDetail]);
 
+  // Derived: worst cache status across the three lab-driven artifacts
+  const pageStaleStatus = useMemo((): CacheStatus | null => {
+    const statuses = [insightsCacheStatus, contextCacheStatus, additionalInsightsCacheStatus]
+      .filter((s): s is CacheStatus => s !== null);
+    if (statuses.length === 0) return null;
+    return statuses.reduce((worst, s) =>
+      STATUS_RANK[s] > STATUS_RANK[worst] ? s : worst
+    );
+  }, [insightsCacheStatus, contextCacheStatus, additionalInsightsCacheStatus]);
+
+  const refreshAll = useCallback(async () => {
+    if (refreshingAll) return; // guard: ignore taps while already in flight
+
+    refreshAllCtrl.current?.abort();
+    const ctrl = new AbortController();
+    refreshAllCtrl.current = ctrl;
+
+    setRefreshingAll(true);
+    setRefreshAllError(null);
+
+    try {
+      // Only refresh artifacts that are actually stale — avoids unnecessary OpenAI calls
+      const calls: Promise<any>[] = [];
+
+      if (insightsCacheStatus && insightsCacheStatus !== 'fresh') {
+        calls.push(refreshSystemInsights(systemId, ctrl.signal));
+      }
+      if (contextCacheStatus && contextCacheStatus !== 'fresh' && context !== null) {
+        calls.push(refreshSystemContext(systemId, ctrl.signal));
+      }
+      if (
+        additionalInsightsCacheStatus &&
+        additionalInsightsCacheStatus !== 'fresh' &&
+        detail?.additionalInsights !== null
+      ) {
+        calls.push(refreshAdditionalInsights(systemId, ctrl.signal));
+      }
+
+      if (calls.length === 0) return; // nothing stale — banner should not be visible
+
+      const results = await Promise.allSettled(calls);
+      if (ctrl.signal.aborted) return;
+
+      const failed = results.filter(r => r.status === 'rejected');
+      if (failed.length > 0) {
+        setRefreshAllError('Some content could not be refreshed. Try again.');
+      }
+
+      // Re-fetch to pull fresh content and updated cache statuses into state
+      await Promise.all([loadDetail(), loadContext()]);
+    } finally {
+      if (!ctrl.signal.aborted) setRefreshingAll(false);
+    }
+  }, [
+    systemId, detail, context,
+    insightsCacheStatus, contextCacheStatus, additionalInsightsCacheStatus,
+    refreshingAll, loadDetail, loadContext,
+  ]);
+
   useEffect(() => {
     loadDetail();
     loadSymptoms();
@@ -220,6 +306,7 @@ export function useSystemDetail(systemId: number): Result {
       trendsCtrl.current?.abort();
       generateCtrl.current?.abort();
       refreshInsightsCtrl.current?.abort();
+      refreshAllCtrl.current?.abort();
     };
   }, [loadDetail, loadSymptoms, loadContext, loadTrends]);
 
@@ -247,5 +334,12 @@ export function useSystemDetail(systemId: number): Result {
     refreshingInsights,
     refreshInsightsError,
     refreshInsights,
+    insightsCacheStatus,
+    contextCacheStatus,
+    additionalInsightsCacheStatus,
+    pageStaleStatus,
+    refreshingAll,
+    refreshAllError,
+    refreshAll,
   };
 }

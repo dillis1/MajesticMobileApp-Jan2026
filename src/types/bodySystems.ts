@@ -85,6 +85,8 @@ export interface AdditionalInsights {
   generatedAt: string;
 }
 
+export type CacheStatus = 'fresh' | 'stale_age' | 'stale_labs';
+
 export interface SystemDetailResponse {
   system: BodySystem;
   keyMetrics: SystemMetric[];
@@ -93,6 +95,8 @@ export interface SystemDetailResponse {
   insights: Record<string, unknown> | null;
   additionalInsights: AdditionalInsights | null;
   color: TileColor | string;
+  insights_cache_status: CacheStatus | null;
+  additional_insights_cache_status: CacheStatus | null;
 }
 
 export interface SystemSymptom {
@@ -155,6 +159,7 @@ export interface SystemContextResponse {
   summary_view?: SystemContextSummaryView | null;
   generatedAt?: string;
   cached?: boolean;
+  cache_status?: CacheStatus | null;
 }
 
 export interface TrendPoint { t: string; v: number }
