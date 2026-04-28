@@ -162,9 +162,6 @@ export default function HealthHubScreen({ onSwitchToHome, onOpenDailyPlan, onOpe
                   <Text style={[styles.rowTitle, row.featured && styles.rowTitleFeatured]}>
                     {row.title}
                   </Text>
-                  <Text style={[styles.rowSubtitle, row.featured && styles.rowSubtitleFeatured]}>
-                    {row.subtitle}
-                  </Text>
                 </View>
                 {row.featured && (
                   <View style={styles.badge}>
