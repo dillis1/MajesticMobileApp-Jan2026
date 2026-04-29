@@ -10,10 +10,21 @@ import {
   refreshAdditionalInsights,
   HttpError,
 } from '../services/BodySystemsService';
+import {
+  cacheGet,
+  cacheSet,
+  CACHE_TTL_MS,
+  systemDetailKey,
+  systemSymptomsKey,
+  systemContextKey,
+  systemTrendsKey,
+} from '../services/AppCache';
 import type {
   SystemDetailResponse,
   SystemContextSummaryView,
+  SystemContextResponse,
   SystemSymptom,
+  SystemSymptomsResponse,
   TrendMetric,
   CacheStatus,
 } from '../types/bodySystems';
@@ -58,6 +69,10 @@ interface Result {
   refreshAll: () => void;
 }
 
+interface LoadOptions {
+  useCache?: boolean;
+}
+
 export function useSystemDetail(systemId: number): Result {
   const [detail, setDetail] = useState<SystemDetailResponse | null>(null);
   const [detailLoading, setDetailLoading] = useState(true);
@@ -100,21 +115,59 @@ export function useSystemDetail(systemId: number): Result {
   const refreshInsightsCtrl = useRef<AbortController | null>(null);
   const refreshAllCtrl = useRef<AbortController | null>(null);
 
-  const loadDetail = useCallback(async () => {
+  // Helper: apply detail data to state — used by both cache hits and fresh fetches
+  const applyDetail = useCallback((data: SystemDetailResponse) => {
+    setDetail(data);
+    setInsightsCacheStatus(data.insights_cache_status ?? null);
+    setAdditionalInsightsCacheStatus(data.additional_insights_cache_status ?? null);
+  }, []);
+
+  const applySymptoms = useCallback((data: SystemSymptomsResponse) => {
+    setSymptoms(data.symptoms ?? []);
+    setSymptomsInsight(data.insight ?? null);
+    setSymptomSummaryBullets(data.symptom_summary_view?.bullets ?? null);
+  }, []);
+
+  const applyContext = useCallback((data: SystemContextResponse | null) => {
+    setContext(typeof data?.content === 'string' ? data.content : null);
+    setContextSummaryView(data?.summary_view ?? null);
+    setContextCacheStatus(data?.cache_status ?? null);
+  }, []);
+
+  const applyTrends = useCallback((data: TrendMetric[]) => {
+    setTrends(Array.isArray(data) ? data : []);
+  }, []);
+
+  const loadDetail = useCallback(async (options: LoadOptions = {}) => {
+    const { useCache = false } = options;
     detailCtrl.current?.abort();
     const ctrl = new AbortController();
     detailCtrl.current = ctrl;
 
-    setDetailLoading(true);
     setDetailError(null);
     setDetailErrorStatus(null);
+
+    // Cache read on initial mount only
+    if (useCache) {
+      const cached = await cacheGet<SystemDetailResponse>(systemDetailKey(systemId), CACHE_TTL_MS);
+      if (ctrl.signal.aborted) return;
+      if (cached) {
+        applyDetail(cached.data);
+        setDetailLoading(false);
+        if (!cached.stale) return; // fresh — no network call needed
+        // stale: fall through to background refresh (no spinner)
+      } else {
+        setDetailLoading(true);
+      }
+    } else {
+      setDetailLoading(true);
+    }
 
     try {
       const data = await fetchSystemDetail(systemId, ctrl.signal);
       if (ctrl.signal.aborted) return;
-      setDetail(data);
-      setInsightsCacheStatus(data.insights_cache_status ?? null);
-      setAdditionalInsightsCacheStatus(data.additional_insights_cache_status ?? null);
+      applyDetail(data);
+      await cacheSet(systemDetailKey(systemId), data);
     } catch (e: any) {
       if (ctrl.signal.aborted || e?.name === 'AbortError') return;
       setDetailErrorStatus(e instanceof HttpError ? e.status : null);
@@ -122,72 +175,114 @@ export function useSystemDetail(systemId: number): Result {
     } finally {
       if (!ctrl.signal.aborted) setDetailLoading(false);
     }
-  }, [systemId]);
+  }, [systemId, applyDetail]);
 
-  const loadSymptoms = useCallback(async () => {
+  const loadSymptoms = useCallback(async (options: LoadOptions = {}) => {
+    const { useCache = false } = options;
     symptomsCtrl.current?.abort();
     const ctrl = new AbortController();
     symptomsCtrl.current = ctrl;
 
-    setSymptomsLoading(true);
     setSymptomsError(null);
+
+    if (useCache) {
+      const cached = await cacheGet<SystemSymptomsResponse>(systemSymptomsKey(systemId), CACHE_TTL_MS);
+      if (ctrl.signal.aborted) return;
+      if (cached) {
+        applySymptoms(cached.data);
+        setSymptomsLoading(false);
+        if (!cached.stale) return;
+      } else {
+        setSymptomsLoading(true);
+      }
+    } else {
+      setSymptomsLoading(true);
+    }
 
     try {
       const data = await fetchSystemSymptoms(systemId, ctrl.signal);
       if (ctrl.signal.aborted) return;
-      setSymptoms(data.symptoms ?? []);
-      setSymptomsInsight(data.insight ?? null);
-      setSymptomSummaryBullets(data.symptom_summary_view?.bullets ?? null);
+      applySymptoms(data);
+      await cacheSet(systemSymptomsKey(systemId), data);
     } catch (e: any) {
       if (ctrl.signal.aborted || e?.name === 'AbortError') return;
       setSymptomsError(e?.message ?? 'Could not load symptoms');
     } finally {
       if (!ctrl.signal.aborted) setSymptomsLoading(false);
     }
-  }, [systemId]);
+  }, [systemId, applySymptoms]);
 
-  const loadContext = useCallback(async () => {
+  const loadContext = useCallback(async (options: LoadOptions = {}) => {
+    const { useCache = false } = options;
     contextCtrl.current?.abort();
     const ctrl = new AbortController();
     contextCtrl.current = ctrl;
 
-    setContextLoading(true);
     setContextError(null);
+
+    if (useCache) {
+      const cached = await cacheGet<SystemContextResponse>(systemContextKey(systemId), CACHE_TTL_MS);
+      if (ctrl.signal.aborted) return;
+      if (cached) {
+        applyContext(cached.data);
+        setContextLoading(false);
+        if (!cached.stale) return;
+      } else {
+        setContextLoading(true);
+      }
+    } else {
+      setContextLoading(true);
+    }
 
     try {
       const data = await fetchSystemContext(systemId, ctrl.signal);
       if (ctrl.signal.aborted) return;
-      setContext(typeof data?.content === 'string' ? data.content : null);
-      setContextSummaryView(data?.summary_view ?? null);
-      setContextCacheStatus(data?.cache_status ?? null);
+      applyContext(data);
+      await cacheSet(systemContextKey(systemId), data);
     } catch (e: any) {
       if (ctrl.signal.aborted || e?.name === 'AbortError') return;
       setContextError(e?.message ?? 'Could not load context');
     } finally {
       if (!ctrl.signal.aborted) setContextLoading(false);
     }
-  }, [systemId]);
+  }, [systemId, applyContext]);
 
-  const loadTrends = useCallback(async () => {
+  const loadTrends = useCallback(async (options: LoadOptions = {}) => {
+    const { useCache = false } = options;
     trendsCtrl.current?.abort();
     const ctrl = new AbortController();
     trendsCtrl.current = ctrl;
 
-    setTrendsLoading(true);
     setTrendsError(null);
+
+    if (useCache) {
+      const cached = await cacheGet<TrendMetric[]>(systemTrendsKey(systemId), CACHE_TTL_MS);
+      if (ctrl.signal.aborted) return;
+      if (cached) {
+        applyTrends(cached.data);
+        setTrendsLoading(false);
+        if (!cached.stale) return;
+      } else {
+        setTrendsLoading(true);
+      }
+    } else {
+      setTrendsLoading(true);
+    }
 
     try {
       const data = await fetchSystemTrends(systemId, ctrl.signal);
       if (ctrl.signal.aborted) return;
-      setTrends(Array.isArray(data) ? data : []);
+      applyTrends(data);
+      await cacheSet(systemTrendsKey(systemId), data);
     } catch (e: any) {
       if (ctrl.signal.aborted || e?.name === 'AbortError') return;
       setTrendsError(e?.message ?? 'Could not load trends');
     } finally {
       if (!ctrl.signal.aborted) setTrendsLoading(false);
     }
-  }, [systemId]);
+  }, [systemId, applyTrends]);
 
+  // reload bypasses cache — explicit user action wants live data
   const reload = useCallback(() => {
     loadDetail();
     loadSymptoms();
@@ -206,7 +301,7 @@ export function useSystemDetail(systemId: number): Result {
     try {
       await generateAdditionalInsights(systemId, ctrl.signal);
       if (ctrl.signal.aborted) return;
-      await loadDetail();
+      await loadDetail(); // bypass cache; writes fresh data back to cache
     } catch (e: any) {
       if (ctrl.signal.aborted || e?.name === 'AbortError') return;
       setGenerateError(e?.message ?? 'Could not generate insights');
@@ -226,7 +321,7 @@ export function useSystemDetail(systemId: number): Result {
     try {
       await refreshSystemInsights(systemId, ctrl.signal);
       if (ctrl.signal.aborted) return;
-      await loadDetail();
+      await loadDetail(); // bypass cache; writes fresh data back to cache
     } catch (e: any) {
       if (ctrl.signal.aborted || e?.name === 'AbortError') return;
       setRefreshInsightsError(e?.message ?? 'Could not refresh insights');
@@ -283,7 +378,8 @@ export function useSystemDetail(systemId: number): Result {
         setRefreshAllError('Some content could not be refreshed. Try again.');
       }
 
-      // Re-fetch to pull fresh content and updated cache statuses into state
+      // Re-fetch to pull fresh content and updated cache statuses; bypasses
+      // cache and writes the freshly refreshed content back to AsyncStorage.
       await Promise.all([loadDetail(), loadContext()]);
     } finally {
       if (!ctrl.signal.aborted) setRefreshingAll(false);
@@ -295,10 +391,11 @@ export function useSystemDetail(systemId: number): Result {
   ]);
 
   useEffect(() => {
-    loadDetail();
-    loadSymptoms();
-    loadContext();
-    loadTrends();
+    // Initial mount: try cache first for all four endpoints
+    loadDetail({ useCache: true });
+    loadSymptoms({ useCache: true });
+    loadContext({ useCache: true });
+    loadTrends({ useCache: true });
     return () => {
       detailCtrl.current?.abort();
       symptomsCtrl.current?.abort();

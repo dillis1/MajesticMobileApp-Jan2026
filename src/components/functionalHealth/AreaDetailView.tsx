@@ -18,6 +18,12 @@ import {
   generateHealthAreaSummary,
   HttpError,
 } from '../../services/FunctionalHealthService';
+import {
+  cacheGet,
+  cacheSet,
+  CACHE_TTL_MS,
+  healthAreaDetailKey,
+} from '../../services/AppCache';
 import type { HealthAreaDetail, SupportingEvidence } from '../../types/functionalHealth';
 
 interface Props {
@@ -41,19 +47,39 @@ export default function AreaDetailView({ areaName, onBack, onNotFound, tabBarHei
   const controllerRef = useRef<AbortController | null>(null);
   const summaryControllerRef = useRef<AbortController | null>(null);
 
-  const loadDetail = useCallback(async () => {
+  const loadDetail = useCallback(async (options: { useCache?: boolean } = {}) => {
+    const { useCache = false } = options;
     controllerRef.current?.abort();
     const controller = new AbortController();
     controllerRef.current = controller;
 
-    setLoading(true);
     setError(null);
     setErrorStatus(null);
+
+    // Cache read on initial mount only — instant render if hit
+    if (useCache) {
+      const cached = await cacheGet<HealthAreaDetail>(
+        healthAreaDetailKey(areaName),
+        CACHE_TTL_MS,
+      );
+      if (controller.signal.aborted) return;
+      if (cached) {
+        setDetail(cached.data);
+        setLoading(false);
+        if (!cached.stale) return; // fresh — no network call needed
+        // stale: fall through to background refresh (no spinner)
+      } else {
+        setLoading(true);
+      }
+    } else {
+      setLoading(true);
+    }
 
     try {
       const data = await fetchHealthAreaDetail(areaName, controller.signal);
       if (controller.signal.aborted) return;
       setDetail(data);
+      await cacheSet(healthAreaDetailKey(areaName), data);
     } catch (e: any) {
       if (controller.signal.aborted || e?.name === 'AbortError') return;
       if (e instanceof HttpError && e.status === 404) {
@@ -77,19 +103,21 @@ export default function AreaDetailView({ areaName, onBack, onNotFound, tabBarHei
     try {
       const result = await generateHealthAreaSummary(areaName, controller.signal);
       if (controller.signal.aborted) return;
-      setDetail(prev =>
-        prev
-          ? {
-              ...prev,
-              ai_summary: result.summary,
-              ai_explanation: result.explanation,
-              key_drivers: result.key_drivers ?? prev.key_drivers,
-              area_summary_view: result.area_summary_view ?? null,
-              ai_loading: false,
-              ai_generated_at: new Date().toISOString(),
-            }
-          : prev,
-      );
+      setDetail(prev => {
+        if (!prev) return prev;
+        const next = {
+          ...prev,
+          ai_summary: result.summary,
+          ai_explanation: result.explanation,
+          key_drivers: result.key_drivers ?? prev.key_drivers,
+          area_summary_view: result.area_summary_view ?? null,
+          ai_loading: false,
+          ai_generated_at: new Date().toISOString(),
+        };
+        // Persist the newly-generated summary so the next mount renders instantly
+        cacheSet(healthAreaDetailKey(areaName), next).catch(() => {});
+        return next;
+      });
     } catch (e: any) {
       if (controller.signal.aborted || e?.name === 'AbortError') return;
       setSummaryError(e?.message ?? 'Could not generate summary');
@@ -99,7 +127,7 @@ export default function AreaDetailView({ areaName, onBack, onNotFound, tabBarHei
   }, [areaName]);
 
   useEffect(() => {
-    loadDetail();
+    loadDetail({ useCache: true });
     return () => {
       controllerRef.current?.abort();
       summaryControllerRef.current?.abort();
@@ -153,7 +181,7 @@ export default function AreaDetailView({ areaName, onBack, onNotFound, tabBarHei
             {is401 ? 'Please sign in again to view this area.' : (error ?? 'Could not load area')}
           </Text>
           {!is401 && (
-            <TouchableOpacity style={styles.retryBtn} onPress={loadDetail}>
+            <TouchableOpacity style={styles.retryBtn} onPress={() => loadDetail()}>
               <Text style={styles.retryText}>Try again</Text>
             </TouchableOpacity>
           )}

@@ -24,11 +24,24 @@ jest.mock('@react-native-async-storage/async-storage', () => {
       keys.forEach(k => delete store[k]);
       return Promise.resolve();
     }),
+    getAllKeys: jest.fn(() => Promise.resolve(Object.keys(store))),
     __store: store,
   };
 });
 
-import { cacheGet, cacheSet, cacheInvalidate, CACHE_KEYS, CACHE_TTL_MS } from '../AppCache';
+import {
+  cacheGet,
+  cacheSet,
+  cacheInvalidate,
+  cacheInvalidatePrefix,
+  CACHE_KEYS,
+  CACHE_TTL_MS,
+  systemDetailKey,
+  systemSymptomsKey,
+  systemContextKey,
+  systemTrendsKey,
+  healthAreaDetailKey,
+} from '../AppCache';
 
 const TTL = 60_000;
 
@@ -136,7 +149,7 @@ describe('AppCache', () => {
   });
 
   describe('CACHE_KEYS constants', () => {
-    it('exports the six expected cache keys', () => {
+    it('exports the six hub-level cache keys', () => {
       expect(CACHE_KEYS.PROFILE_BASICS).toBe('cache:profile_basics');
       expect(CACHE_KEYS.PERSONALIZED_RISKS).toBe('cache:personalized_risks');
       expect(CACHE_KEYS.NEXT_TESTS).toBe('cache:next_tests');
@@ -145,8 +158,91 @@ describe('AppCache', () => {
       expect(CACHE_KEYS.SYMPTOMS).toBe('cache:symptoms');
     });
 
+    it('exports the five per-id detail prefixes', () => {
+      expect(CACHE_KEYS.SYSTEM_DETAIL_PREFIX).toBe('cache:system_detail:');
+      expect(CACHE_KEYS.SYSTEM_SYMPTOMS_PREFIX).toBe('cache:system_symptoms:');
+      expect(CACHE_KEYS.SYSTEM_CONTEXT_PREFIX).toBe('cache:system_context:');
+      expect(CACHE_KEYS.SYSTEM_TRENDS_PREFIX).toBe('cache:system_trends:');
+      expect(CACHE_KEYS.HEALTH_AREA_DETAIL_PREFIX).toBe('cache:health_area_detail:');
+    });
+
     it('TTL is 24 hours', () => {
       expect(CACHE_TTL_MS).toBe(24 * 60 * 60 * 1000);
+    });
+  });
+
+  describe('key builders', () => {
+    it('systemDetailKey appends id', () => {
+      expect(systemDetailKey(1)).toBe('cache:system_detail:1');
+      expect(systemDetailKey(42)).toBe('cache:system_detail:42');
+    });
+
+    it('systemSymptomsKey, systemContextKey, systemTrendsKey use distinct prefixes', () => {
+      expect(systemSymptomsKey(7)).toBe('cache:system_symptoms:7');
+      expect(systemContextKey(7)).toBe('cache:system_context:7');
+      expect(systemTrendsKey(7)).toBe('cache:system_trends:7');
+    });
+
+    it('healthAreaDetailKey URL-encodes the area name (handles spaces and special chars)', () => {
+      expect(healthAreaDetailKey('Cognition')).toBe('cache:health_area_detail:Cognition');
+      expect(healthAreaDetailKey('Heart Health')).toBe('cache:health_area_detail:Heart%20Health');
+      expect(healthAreaDetailKey('Hormones & Endocrine'))
+        .toBe('cache:health_area_detail:Hormones%20%26%20Endocrine');
+    });
+
+    it('keys for different ids do not collide', () => {
+      expect(systemDetailKey(1)).not.toBe(systemDetailKey(2));
+      expect(systemSymptomsKey(1)).not.toBe(systemDetailKey(1));
+    });
+  });
+
+  describe('cacheInvalidatePrefix', () => {
+    it('removes all keys matching the prefix', async () => {
+      await cacheSet(systemDetailKey(1), { id: 1 });
+      await cacheSet(systemDetailKey(2), { id: 2 });
+      await cacheSet(systemDetailKey(3), { id: 3 });
+      // Unrelated key should be preserved
+      await cacheSet(CACHE_KEYS.DASHBOARD, ['unrelated']);
+
+      await cacheInvalidatePrefix(CACHE_KEYS.SYSTEM_DETAIL_PREFIX);
+
+      expect(await cacheGet(systemDetailKey(1), TTL)).toBeNull();
+      expect(await cacheGet(systemDetailKey(2), TTL)).toBeNull();
+      expect(await cacheGet(systemDetailKey(3), TTL)).toBeNull();
+      // Dashboard should NOT have been touched
+      expect(await cacheGet(CACHE_KEYS.DASHBOARD, TTL)).not.toBeNull();
+    });
+
+    it('does not affect keys with similar but non-matching prefixes', async () => {
+      await cacheSet(systemDetailKey(1), { id: 1 });
+      await cacheSet(systemSymptomsKey(1), { syms: [] });
+      await cacheSet(systemContextKey(1), { ctx: 'x' });
+
+      // Invalidate ONLY the system_detail prefix
+      await cacheInvalidatePrefix(CACHE_KEYS.SYSTEM_DETAIL_PREFIX);
+
+      expect(await cacheGet(systemDetailKey(1), TTL)).toBeNull();
+      // Symptoms and context should be untouched (different prefixes)
+      expect(await cacheGet(systemSymptomsKey(1), TTL)).not.toBeNull();
+      expect(await cacheGet(systemContextKey(1), TTL)).not.toBeNull();
+    });
+
+    it('is a no-op when no keys match', async () => {
+      await cacheSet(CACHE_KEYS.DASHBOARD, ['x']);
+      await expect(
+        cacheInvalidatePrefix(CACHE_KEYS.SYSTEM_DETAIL_PREFIX),
+      ).resolves.toBeUndefined();
+      expect(await cacheGet(CACHE_KEYS.DASHBOARD, TTL)).not.toBeNull();
+    });
+
+    it('handles URL-encoded area names in health_area_detail prefix', async () => {
+      await cacheSet(healthAreaDetailKey('Cognition'), { name: 'Cognition' });
+      await cacheSet(healthAreaDetailKey('Heart Health'), { name: 'Heart Health' });
+
+      await cacheInvalidatePrefix(CACHE_KEYS.HEALTH_AREA_DETAIL_PREFIX);
+
+      expect(await cacheGet(healthAreaDetailKey('Cognition'), TTL)).toBeNull();
+      expect(await cacheGet(healthAreaDetailKey('Heart Health'), TTL)).toBeNull();
     });
   });
 });

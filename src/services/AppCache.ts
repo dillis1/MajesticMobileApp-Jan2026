@@ -54,15 +54,47 @@ export async function cacheInvalidate(...keys: string[]): Promise<void> {
   }
 }
 
+/**
+ * Remove every key in storage whose name starts with `prefix`.
+ * Used for bulk invalidation of per-id caches (e.g. all system detail
+ * caches after a lab upload).
+ */
+export async function cacheInvalidatePrefix(prefix: string): Promise<void> {
+  try {
+    const all = await AsyncStorage.getAllKeys();
+    const matching = all.filter(k => k.startsWith(prefix));
+    if (matching.length > 0) await AsyncStorage.multiRemove(matching);
+  } catch {
+    // Non-fatal
+  }
+}
+
 // Cache keys — single source of truth
 export const CACHE_KEYS = {
+  // Hub-level (one entry each)
   PROFILE_BASICS:      'cache:profile_basics',
   PERSONALIZED_RISKS:  'cache:personalized_risks',
   NEXT_TESTS:          'cache:next_tests',
   DASHBOARD:           'cache:dashboard',
   HEALTH_AREAS:        'cache:health_areas',
   SYMPTOMS:            'cache:symptoms',
+
+  // Per-id detail caches — these are PREFIXES; append systemId or areaName.
+  // Use the helper builders below to construct full keys safely.
+  SYSTEM_DETAIL_PREFIX:        'cache:system_detail:',
+  SYSTEM_SYMPTOMS_PREFIX:      'cache:system_symptoms:',
+  SYSTEM_CONTEXT_PREFIX:       'cache:system_context:',
+  SYSTEM_TRENDS_PREFIX:        'cache:system_trends:',
+  HEALTH_AREA_DETAIL_PREFIX:   'cache:health_area_detail:',
 } as const;
+
+// Key builders — ensure consistent encoding for AsyncStorage safety
+export const systemDetailKey       = (id: number) => `${CACHE_KEYS.SYSTEM_DETAIL_PREFIX}${id}`;
+export const systemSymptomsKey     = (id: number) => `${CACHE_KEYS.SYSTEM_SYMPTOMS_PREFIX}${id}`;
+export const systemContextKey      = (id: number) => `${CACHE_KEYS.SYSTEM_CONTEXT_PREFIX}${id}`;
+export const systemTrendsKey       = (id: number) => `${CACHE_KEYS.SYSTEM_TRENDS_PREFIX}${id}`;
+export const healthAreaDetailKey   = (areaName: string) =>
+  `${CACHE_KEYS.HEALTH_AREA_DETAIL_PREFIX}${encodeURIComponent(areaName)}`;
 
 // 24-hour TTL. Primary freshness mechanism is mutation-driven invalidation;
 // TTL is a backstop for edge cases (reinstall, missed invalidation).

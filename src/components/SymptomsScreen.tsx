@@ -12,6 +12,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Colors, Radii, Spacing } from '../constants/designTokens';
 import { useSymptoms } from '../hooks/useSymptoms';
+import { cacheInvalidatePrefix, CACHE_KEYS } from '../services/AppCache';
 import SymptomRow from './symptoms/SymptomRow';
 import SymptomWizardScreen from './symptoms/SymptomWizardScreen';
 
@@ -169,6 +170,10 @@ export default function SymptomsScreen({ onBack, tabBarHeight }: Props) {
             onClose={() => setWizard({ kind: 'closed' })}
             onSaved={() => {
               setWizard({ kind: 'closed' });
+              // Per-system symptoms caches may now be stale (a saved symptom
+              // can map to one or more systems). Invalidate all; the next
+              // mount of any system detail will refetch fresh symptom data.
+              cacheInvalidatePrefix(CACHE_KEYS.SYSTEM_SYMPTOMS_PREFIX).catch(() => {});
               reload();
             }}
           />

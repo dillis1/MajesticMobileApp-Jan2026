@@ -1,7 +1,13 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { OngoingSymptom } from '../types/symptoms';
 import { listSymptoms, deleteSymptom } from '../services/SymptomsService';
-import { cacheGet, cacheSet, CACHE_KEYS, CACHE_TTL_MS } from '../services/AppCache';
+import {
+  cacheGet,
+  cacheSet,
+  cacheInvalidatePrefix,
+  CACHE_KEYS,
+  CACHE_TTL_MS,
+} from '../services/AppCache';
 
 export function useSymptoms() {
   const [symptoms, setSymptoms] = useState<OngoingSymptom[]>([]);
@@ -57,6 +63,10 @@ export function useSymptoms() {
       cacheSet(CACHE_KEYS.SYMPTOMS, next).catch(() => {});
       return next;
     });
+    // Per-system symptoms caches may now be stale (a deleted symptom can
+    // belong to one or more systems). Invalidate all; cheaper than tracking
+    // which system(s) the symptom mapped to.
+    cacheInvalidatePrefix(CACHE_KEYS.SYSTEM_SYMPTOMS_PREFIX).catch(() => {});
   }, []);
 
   return {

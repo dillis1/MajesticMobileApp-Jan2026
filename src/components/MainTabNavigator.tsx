@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { cacheInvalidate, CACHE_KEYS } from '../services/AppCache';
+import { cacheInvalidate, cacheInvalidatePrefix, CACHE_KEYS } from '../services/AppCache';
 
 import HealthMetricsComponent from './HealthMetrics';
 import HealthHubScreen from './HealthHubScreen';
@@ -142,6 +142,13 @@ export default function MainTabNavigator({ onUploadPress }: Props) {
                 CACHE_KEYS.PERSONALIZED_RISKS,
                 CACHE_KEYS.NEXT_TESTS,
               ).catch(() => {});
+              // Per-id detail caches: clear all so each system / area refetches
+              // its updated insights, context, symptoms, and trends.
+              cacheInvalidatePrefix(CACHE_KEYS.SYSTEM_DETAIL_PREFIX).catch(() => {});
+              cacheInvalidatePrefix(CACHE_KEYS.SYSTEM_SYMPTOMS_PREFIX).catch(() => {});
+              cacheInvalidatePrefix(CACHE_KEYS.SYSTEM_CONTEXT_PREFIX).catch(() => {});
+              cacheInvalidatePrefix(CACHE_KEYS.SYSTEM_TRENDS_PREFIX).catch(() => {});
+              cacheInvalidatePrefix(CACHE_KEYS.HEALTH_AREA_DETAIL_PREFIX).catch(() => {});
               setHealthStack('labResults');
             }}
             tabBarHeight={tabBarHeight}

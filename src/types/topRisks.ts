@@ -8,6 +8,7 @@ export interface Risk {
   diseaseName: string;
   rank: number;
   drivers?: Driver[];
+  ageRange?: string;
 }
 
 export interface RisksResponse {
