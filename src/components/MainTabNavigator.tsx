@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { cacheInvalidate, CACHE_KEYS } from '../services/AppCache';
 
 import HealthMetricsComponent from './HealthMetrics';
 import HealthHubScreen from './HealthHubScreen';
@@ -132,7 +133,17 @@ export default function MainTabNavigator({ onUploadPress }: Props) {
         {healthStack === 'labUpload' && (
           <LabUploadScreen
             onBack={() => setHealthStack('labResults')}
-            onUploaded={() => setHealthStack('labResults')}
+            onUploaded={() => {
+              // Invalidate lab-derived caches so body systems, functional health,
+              // and risk screens fetch fresh data on next mount.
+              cacheInvalidate(
+                CACHE_KEYS.DASHBOARD,
+                CACHE_KEYS.HEALTH_AREAS,
+                CACHE_KEYS.PERSONALIZED_RISKS,
+                CACHE_KEYS.NEXT_TESTS,
+              ).catch(() => {});
+              setHealthStack('labResults');
+            }}
             tabBarHeight={tabBarHeight}
           />
         )}

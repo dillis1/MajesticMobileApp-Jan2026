@@ -1,0 +1,69 @@
+/**
+ * AppCache — lightweight AsyncStorage wrapper for stale-while-revalidate.
+ *
+ * cacheGet returns:
+ *   null                     → key has never been written (first open)
+ *   { data, stale: false }   → TTL not exceeded
+ *   { data, stale: true }    → TTL exceeded; caller shows data & refreshes in bg
+ *
+ * We never return null just because TTL expired — that would cause spinners on
+ * every session after the first, defeating the purpose of caching.
+ */
+
+import AsyncStorage from '@react-native-async-storage/async-storage';
+
+interface CacheEntry<T> {
+  data: T;
+  cachedAt: number;
+}
+
+export interface CacheResult<T> {
+  data: T;
+  stale: boolean;
+}
+
+export async function cacheGet<T>(
+  key: string,
+  ttlMs: number,
+): Promise<CacheResult<T> | null> {
+  try {
+    const raw = await AsyncStorage.getItem(key);
+    if (!raw) return null;
+    const entry: CacheEntry<T> = JSON.parse(raw);
+    const stale = Date.now() - entry.cachedAt > ttlMs;
+    return { data: entry.data, stale };
+  } catch {
+    return null;
+  }
+}
+
+export async function cacheSet<T>(key: string, data: T): Promise<void> {
+  try {
+    const entry: CacheEntry<T> = { data, cachedAt: Date.now() };
+    await AsyncStorage.setItem(key, JSON.stringify(entry));
+  } catch {
+    // Non-fatal — worst case the next mount fetches live
+  }
+}
+
+export async function cacheInvalidate(...keys: string[]): Promise<void> {
+  try {
+    await AsyncStorage.multiRemove(keys);
+  } catch {
+    // Non-fatal
+  }
+}
+
+// Cache keys — single source of truth
+export const CACHE_KEYS = {
+  PROFILE_BASICS:      'cache:profile_basics',
+  PERSONALIZED_RISKS:  'cache:personalized_risks',
+  NEXT_TESTS:          'cache:next_tests',
+  DASHBOARD:           'cache:dashboard',
+  HEALTH_AREAS:        'cache:health_areas',
+  SYMPTOMS:            'cache:symptoms',
+} as const;
+
+// 24-hour TTL. Primary freshness mechanism is mutation-driven invalidation;
+// TTL is a backstop for edge cases (reinstall, missed invalidation).
+export const CACHE_TTL_MS = 24 * 60 * 60 * 1000;

@@ -1,0 +1,68 @@
+[
+  {
+    "disease_name": "Cancer",
+    "what_it_is": "Diseases where cells grow uncontrollably and can spread.",
+    "what_causes_it": "DNA damage from aging, lifestyle, environment, or genetics.",
+    "most_impactful_actions": "Don't smoke; maintain healthy waistline & activity; keep up with screenings."
+  },
+  {
+    "disease_name": "Cancer (Leukemia)",
+    "what_it_is": "Cancer of blood and bone marrow affecting white blood cells.",
+    "what_causes_it": "Random DNA changes; sometimes radiation, chemicals, smoking, genetics.",
+    "most_impactful_actions": "Avoid smoking; limit chemical exposure; seek care for unexplained symptoms."
+  },
+  {
+    "disease_name": "Cardiovascular Disease",
+    "what_it_is": "Diseases of the heart and blood vessels.",
+    "what_causes_it": "High LDL/ApoB, high BP, smoking, diabetes, inflammation, aging.",
+    "most_impactful_actions": "Keep LDL/ApoB low; maintain healthy BP; exercise regularly."
+  },
+  {
+    "disease_name": "Diabetes (Type 2)",
+    "what_it_is": "A condition where the body can't regulate blood sugar well.",
+    "what_causes_it": "Insulin resistance from excess fat, inactivity, genetics, aging.",
+    "most_impactful_actions": "Reduce visceral fat; stay active; limit refined carbs & sugary drinks."
+  },
+  {
+    "disease_name": "Hypertension",
+    "what_it_is": "Consistently elevated blood pressure.",
+    "what_causes_it": "Genetics, aging, weight, salt intake, stress, poor sleep.",
+    "most_impactful_actions": "Limit salt & maintain weight; exercise; monitor BP regularly."
+  },
+  {
+    "disease_name": "Infections",
+    "what_it_is": "Illnesses caused by bacteria, viruses, or fungi.",
+    "what_causes_it": "Exposure, weakened immunity, chronic disease, aging.",
+    "most_impactful_actions": "Stay vaccinated; prioritize sleep & baseline health; practice good hygiene."
+  },
+  {
+    "disease_name": "Kidney Disease",
+    "what_it_is": "Loss of kidney function over time.",
+    "what_causes_it": "Diabetes, high BP, inflammation, genetics, toxin exposure.",
+    "most_impactful_actions": "Control BP & blood sugar; avoid smoking; limit NSAIDs."
+  },
+  {
+    "disease_name": "Liver Disease",
+    "what_it_is": "Damage to the liver affecting detoxification and metabolism.",
+    "what_causes_it": "Fatty liver, alcohol, hepatitis, medications, genetics.",
+    "most_impactful_actions": "Maintain healthy weight; limit alcohol; get hepatitis vaccines."
+  },
+  {
+    "disease_name": "Neurodegenerative Disease",
+    "what_it_is": "Gradual decline of brain cells (e.g., Alzheimer's, Parkinson's).",
+    "what_causes_it": "Aging, genetics, inflammation, vascular damage, protein buildup.",
+    "most_impactful_actions": "Exercise; prioritize sleep; manage BP & heart health."
+  },
+  {
+    "disease_name": "Respiratory Disease",
+    "what_it_is": "Diseases that impair lung function and breathing.",
+    "what_causes_it": "Smoking, pollution, infections, inflammation, occupational exposure.",
+    "most_impactful_actions": "Avoid smoking; stay active; keep vaccinations current."
+  },
+  {
+    "disease_name": "Stroke",
+    "what_it_is": "Brain injury from blocked or bleeding blood vessels.",
+    "what_causes_it": "High BP, AFib, high LDL/ApoB, diabetes, smoking, aging arteries.",
+    "most_impactful_actions": "Control BP tightly; keep LDL/ApoB in range; stay active & maintain weight."
+  }
+]

@@ -1,0 +1,302 @@
+[
+  {
+    "name": "Hypertension",
+    "system": "Cardiovascular"
+  },
+  {
+    "name": "High cholesterol / dyslipidemia",
+    "system": "Cardiovascular"
+  },
+  {
+    "name": "Coronary artery disease",
+    "system": "Cardiovascular"
+  },
+  {
+    "name": "Prior heart attack",
+    "system": "Cardiovascular"
+  },
+  {
+    "name": "Heart failure",
+    "system": "Cardiovascular"
+  },
+  {
+    "name": "Arrhythmia / A-fib",
+    "system": "Cardiovascular"
+  },
+  {
+    "name": "Type 2 diabetes",
+    "system": "Endocrine"
+  },
+  {
+    "name": "Prediabetes",
+    "system": "Endocrine"
+  },
+  {
+    "name": "Type 1 diabetes",
+    "system": "Endocrine"
+  },
+  {
+    "name": "Obesity",
+    "system": "System-Wide"
+  },
+  {
+    "name": "Asthma",
+    "system": "Respiratory"
+  },
+  {
+    "name": "COPD",
+    "system": "Respiratory"
+  },
+  {
+    "name": "Chronic bronchitis",
+    "system": "Respiratory"
+  },
+  {
+    "name": "Emphysema",
+    "system": "Respiratory"
+  },
+  {
+    "name": "Sleep apnea",
+    "system": "Respiratory"
+  },
+  {
+    "name": "Interstitial lung disease",
+    "system": "Respiratory"
+  },
+  {
+    "name": "GERD",
+    "system": "Digestive"
+  },
+  {
+    "name": "IBS",
+    "system": "Digestive"
+  },
+  {
+    "name": "Inflammatory bowel disease",
+    "system": "Digestive"
+  },
+  {
+    "name": "Celiac disease",
+    "system": "Digestive"
+  },
+  {
+    "name": "Fatty liver",
+    "system": "Digestive"
+  },
+  {
+    "name": "Chronic hepatitis",
+    "system": "Digestive"
+  },
+  {
+    "name": "Chronic kidney disease",
+    "system": "Urinary"
+  },
+  {
+    "name": "Recurrent kidney stones",
+    "system": "Urinary"
+  },
+  {
+    "name": "Benign prostatic hyperplasia",
+    "system": "Reproductive"
+  },
+  {
+    "name": "Hypothyroidism",
+    "system": "Endocrine"
+  },
+  {
+    "name": "Hyperthyroidism",
+    "system": "Endocrine"
+  },
+  {
+    "name": "PCOS",
+    "system": "Reproductive"
+  },
+  {
+    "name": "Adrenal insufficiency",
+    "system": "Endocrine"
+  },
+  {
+    "name": "Migraine",
+    "system": "Nervous/Brain"
+  },
+  {
+    "name": "Epilepsy",
+    "system": "Nervous/Brain"
+  },
+  {
+    "name": "Parkinson’s disease",
+    "system": "Nervous/Brain"
+  },
+  {
+    "name": "Multiple sclerosis",
+    "system": "Nervous/Brain"
+  },
+  {
+    "name": "Peripheral neuropathy",
+    "system": "Nervous/Brain"
+  },
+  {
+    "name": "Depression",
+    "system": "Nervous/Brain"
+  },
+  {
+    "name": "Anxiety disorder",
+    "system": "Nervous/Brain"
+  },
+  {
+    "name": "Bipolar disorder",
+    "system": "Nervous/Brain"
+  },
+  {
+    "name": "PTSD",
+    "system": "Nervous/Brain"
+  },
+  {
+    "name": "ADHD",
+    "system": "Nervous/Brain"
+  },
+  {
+    "name": "Rheumatoid arthritis",
+    "system": "Immune/Inflammation"
+  },
+  {
+    "name": "Osteoarthritis",
+    "system": "Skeletal"
+  },
+  {
+    "name": "Lupus",
+    "system": "System-Wide"
+  },
+  {
+    "name": "Psoriatic arthritis",
+    "system": "Immune/Inflammation"
+  },
+  {
+    "name": "Fibromyalgia",
+    "system": "Muscular"
+  },
+  {
+    "name": "Ankylosing spondylitis",
+    "system": "Skeletal"
+  },
+  {
+    "name": "Anemia",
+    "system": "System-Wide"
+  },
+  {
+    "name": "Sickle cell disease or trait",
+    "system": "Genetics & Biological Age"
+  },
+  {
+    "name": "Breast cancer",
+    "system": "System-Wide"
+  },
+  {
+    "name": "Prostate cancer",
+    "system": "Reproductive"
+  },
+  {
+    "name": "Colon cancer",
+    "system": "Digestive"
+  },
+  {
+    "name": "Thyroid cancer",
+    "system": "Endocrine"
+  },
+  {
+    "name": "Skin melanoma",
+    "system": "Skin/Integumentary"
+  },
+  {
+    "name": "Other cancer",
+    "system": "System-Wide"
+  },
+  {
+    "name": "Other chronic condition",
+    "system": "AI-assigned"
+  },
+  {
+    "name": "Chronic back pain",
+    "system": "Muscular"
+  },
+  {
+    "name": "Peripheral arterial disease",
+    "system": "Cardiovascular"
+  },
+  {
+    "name": "Cardiomyopathy",
+    "system": "Cardiovascular"
+  },
+  {
+    "name": "Hypertrophic cardiomyopathy",
+    "system": "Cardiovascular"
+  },
+  {
+    "name": "Aortic aneurysm",
+    "system": "Cardiovascular"
+  },
+  {
+    "name": "Chronic venous insufficiency",
+    "system": "Cardiovascular"
+  },
+  {
+    "name": "Chronic pancreatitis",
+    "system": "Digestive"
+  },
+  {
+    "name": "Gallbladder disease",
+    "system": "Digestive"
+  },
+  {
+    "name": "Psoriasis",
+    "system": "Skin/Integumentary"
+  },
+  {
+    "name": "Eczema / atopic dermatitis",
+    "system": "Skin/Integumentary"
+  },
+  {
+    "name": "Chronic sinusitis / allergic rhinitis",
+    "system": "Respiratory"
+  },
+  {
+    "name": "Glaucoma",
+    "system": "Sensory"
+  },
+  {
+    "name": "Macular degeneration",
+    "system": "Sensory"
+  },
+  {
+    "name": "Hearing loss",
+    "system": "Sensory"
+  },
+  {
+    "name": "Chronic fatigue syndrome",
+    "system": "System-Wide"
+  },
+  {
+    "name": "Osteoporosis",
+    "system": "Skeletal"
+  },
+  {
+    "name": "Gout / hyperuricemia",
+    "system": "Immune/Inflammation"
+  },
+  {
+    "name": "Sarcoidosis",
+    "system": "System-Wide"
+  },
+  {
+    "name": "Thalassemia trait / disease",
+    "system": "Genetics & Biological Age"
+  },
+  {
+    "name": "Hemochromatosis",
+    "system": "Genetics & Biological Age"
+  },
+  {
+    "name": "HIV",
+    "system": "Immune/Inflammation"
+  }
+]

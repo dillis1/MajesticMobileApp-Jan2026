@@ -1,0 +1,1586 @@
+[
+  {
+    "genericName": "Abacavir",
+    "brand": "Ziagen"
+  },
+  {
+    "genericName": "Abaloparatide",
+    "brand": "Tymlos"
+  },
+  {
+    "genericName": "Abatacept",
+    "brand": "Orencia"
+  },
+  {
+    "genericName": "Abiraterone",
+    "brand": "Zytiga"
+  },
+  {
+    "genericName": "Acalabrutinib",
+    "brand": "Calquence"
+  },
+  {
+    "genericName": "Acamprosate",
+    "brand": "Campral"
+  },
+  {
+    "genericName": "Acetaminophen",
+    "brand": "Tylenol"
+  },
+  {
+    "genericName": "Acyclovir",
+    "brand": "Zovirax"
+  },
+  {
+    "genericName": "Adalimumab",
+    "brand": "Humira"
+  },
+  {
+    "genericName": "Afatinib",
+    "brand": "Gilotrif"
+  },
+  {
+    "genericName": "Albuterol inhaler",
+    "brand": "Ventolin"
+  },
+  {
+    "genericName": "Albuterol/ipratropium",
+    "brand": "Combivent"
+  },
+  {
+    "genericName": "Alectinib",
+    "brand": "Alecensa"
+  },
+  {
+    "genericName": "Alendronate",
+    "brand": "Fosamax"
+  },
+  {
+    "genericName": "Alirocumab",
+    "brand": "Praluent"
+  },
+  {
+    "genericName": "Allopurinol",
+    "brand": "Zyloprim"
+  },
+  {
+    "genericName": "Alprazolam",
+    "brand": "Xanax"
+  },
+  {
+    "genericName": "Amiodarone",
+    "brand": "Cordarone"
+  },
+  {
+    "genericName": "Amitriptyline",
+    "brand": "Elavil"
+  },
+  {
+    "genericName": "Amlodipine",
+    "brand": "Norvasc"
+  },
+  {
+    "genericName": "Amoxicillin",
+    "brand": "Amoxil"
+  },
+  {
+    "genericName": "Amoxicillin / clavulanate",
+    "brand": "Augmentin"
+  },
+  {
+    "genericName": "Amphetamine/dextroamphetamine",
+    "brand": "Adderall"
+  },
+  {
+    "genericName": "Amphotericin B",
+    "brand": "Fungizone"
+  },
+  {
+    "genericName": "Anakinra",
+    "brand": "Kineret"
+  },
+  {
+    "genericName": "Anastrozole",
+    "brand": "Arimidex"
+  },
+  {
+    "genericName": "Anidulafungin",
+    "brand": "Eraxis"
+  },
+  {
+    "genericName": "Apremilast",
+    "brand": "Otezla"
+  },
+  {
+    "genericName": "Aripiprazole",
+    "brand": "Abilify"
+  },
+  {
+    "genericName": "Armodafinil",
+    "brand": "Nuvigil"
+  },
+  {
+    "genericName": "Atazanavir",
+    "brand": "Reyataz"
+  },
+  {
+    "genericName": "Atenolol",
+    "brand": "Tenormin"
+  },
+  {
+    "genericName": "Atezolizumab",
+    "brand": "Tecentriq"
+  },
+  {
+    "genericName": "Atomoxetine",
+    "brand": "Strattera"
+  },
+  {
+    "genericName": "Atorvastatin",
+    "brand": "Lipitor"
+  },
+  {
+    "genericName": "Axicabtagene ciloleucel (CAR-T)",
+    "brand": "Yescarta"
+  },
+  {
+    "genericName": "Azacitidine",
+    "brand": "Vidaza"
+  },
+  {
+    "genericName": "Azathioprine",
+    "brand": "Imuran"
+  },
+  {
+    "genericName": "Azithromycin",
+    "brand": "Zithromax"
+  },
+  {
+    "genericName": "Baclofen",
+    "brand": "Lioresal"
+  },
+  {
+    "genericName": "Baricitinib",
+    "brand": "Olumiant"
+  },
+  {
+    "genericName": "Benzonatate",
+    "brand": "Tessalon"
+  },
+  {
+    "genericName": "Benztropine",
+    "brand": "Cogentin"
+  },
+  {
+    "genericName": "Betamethasone topical",
+    "brand": "Diprolene"
+  },
+  {
+    "genericName": "Bevacizumab",
+    "brand": "Avastin"
+  },
+  {
+    "genericName": "Bicalutamide",
+    "brand": "Casodex"
+  },
+  {
+    "genericName": "Bictegravir",
+    "brand": "Component of Biktarvy"
+  },
+  {
+    "genericName": "Bimatoprost",
+    "brand": "Lumigan"
+  },
+  {
+    "genericName": "Blinatumomab",
+    "brand": "Blincyto"
+  },
+  {
+    "genericName": "Bortezomib",
+    "brand": "Velcade"
+  },
+  {
+    "genericName": "Bosentan",
+    "brand": "Tracleer"
+  },
+  {
+    "genericName": "Brentuximab vedotin",
+    "brand": "Adcetris"
+  },
+  {
+    "genericName": "Brigatinib",
+    "brand": "Alunbrig"
+  },
+  {
+    "genericName": "Brimonidine",
+    "brand": "Alphagan"
+  },
+  {
+    "genericName": "Bromocriptine",
+    "brand": "Parlodel"
+  },
+  {
+    "genericName": "Budesonide (oral/IBD)",
+    "brand": "Entocort"
+  },
+  {
+    "genericName": "Budesonide/formoterol",
+    "brand": "Symbicort"
+  },
+  {
+    "genericName": "Buprenorphine SL",
+    "brand": "Subutex"
+  },
+  {
+    "genericName": "Buprenorphine/naloxone",
+    "brand": "Suboxone"
+  },
+  {
+    "genericName": "Bupropion",
+    "brand": "Wellbutrin"
+  },
+  {
+    "genericName": "Buspirone",
+    "brand": "Buspar"
+  },
+  {
+    "genericName": "Butalbital/APAP/caffeine",
+    "brand": "Fioricet"
+  },
+  {
+    "genericName": "Cabergoline",
+    "brand": "Dostinex"
+  },
+  {
+    "genericName": "Calcitonin nasal",
+    "brand": "Miacalcin"
+  },
+  {
+    "genericName": "Calcitriol",
+    "brand": "Rocaltrol"
+  },
+  {
+    "genericName": "Canagliflozin",
+    "brand": "Invokana"
+  },
+  {
+    "genericName": "Capecitabine",
+    "brand": "Xeloda"
+  },
+  {
+    "genericName": "Carbamazepine",
+    "brand": "Tegretol"
+  },
+  {
+    "genericName": "Carboplatin",
+    "brand": "Paraplatin"
+  },
+  {
+    "genericName": "Carfilzomib",
+    "brand": "Kyprolis"
+  },
+  {
+    "genericName": "Carvedilol",
+    "brand": "Coreg"
+  },
+  {
+    "genericName": "Caspofungin",
+    "brand": "Cancidas"
+  },
+  {
+    "genericName": "Celecoxib",
+    "brand": "Celebrex"
+  },
+  {
+    "genericName": "Cemiplimab",
+    "brand": "Libtayo"
+  },
+  {
+    "genericName": "Cephalexin",
+    "brand": "Keflex"
+  },
+  {
+    "genericName": "Cetirizine",
+    "brand": "Zyrtec"
+  },
+  {
+    "genericName": "Cetuximab",
+    "brand": "Erbitux"
+  },
+  {
+    "genericName": "Cholestyramine",
+    "brand": "Questran"
+  },
+  {
+    "genericName": "Cinacalcet",
+    "brand": "Sensipar"
+  },
+  {
+    "genericName": "Ciprofloxacin",
+    "brand": "Cipro"
+  },
+  {
+    "genericName": "Cisplatin",
+    "brand": "Platinol"
+  },
+  {
+    "genericName": "Clindamycin",
+    "brand": "Cleocin"
+  },
+  {
+    "genericName": "Clofazimine",
+    "brand": "Lamprene"
+  },
+  {
+    "genericName": "Clomiphene",
+    "brand": "Clomid"
+  },
+  {
+    "genericName": "Clonazepam",
+    "brand": "Klonopin"
+  },
+  {
+    "genericName": "Clonidine",
+    "brand": "Catapres"
+  },
+  {
+    "genericName": "Clopidogrel",
+    "brand": "Plavix"
+  },
+  {
+    "genericName": "Clotrimazole",
+    "brand": "Lotrimin"
+  },
+  {
+    "genericName": "Clozapine",
+    "brand": "Clozaril"
+  },
+  {
+    "genericName": "Cobicistat",
+    "brand": "Tybost"
+  },
+  {
+    "genericName": "Codeine",
+    "brand": "None"
+  },
+  {
+    "genericName": "Colchicine",
+    "brand": "Colcrys"
+  },
+  {
+    "genericName": "Conjugated estrogens",
+    "brand": "Premarin"
+  },
+  {
+    "genericName": "Crizotinib",
+    "brand": "Xalkori"
+  },
+  {
+    "genericName": "Cyanocobalamin",
+    "brand": "Vitamin B12"
+  },
+  {
+    "genericName": "Cyclobenzaprine",
+    "brand": "Flexeril"
+  },
+  {
+    "genericName": "Cyclophosphamide",
+    "brand": "Cytoxan"
+  },
+  {
+    "genericName": "Cyclosporine",
+    "brand": "Neoral"
+  },
+  {
+    "genericName": "Dapagliflozin",
+    "brand": "Farxiga"
+  },
+  {
+    "genericName": "Daratumumab",
+    "brand": "Darzalex"
+  },
+  {
+    "genericName": "Darbepoetin alfa",
+    "brand": "Aranesp"
+  },
+  {
+    "genericName": "Darunavir",
+    "brand": "Prezista"
+  },
+  {
+    "genericName": "Dasatinib",
+    "brand": "Sprycel"
+  },
+  {
+    "genericName": "Decitabine",
+    "brand": "Dacogen"
+  },
+  {
+    "genericName": "Deferasirox",
+    "brand": "Exjade"
+  },
+  {
+    "genericName": "Degarelix",
+    "brand": "Firmagon"
+  },
+  {
+    "genericName": "Denosumab",
+    "brand": "Prolia"
+  },
+  {
+    "genericName": "Desmopressin",
+    "brand": "DDAVP"
+  },
+  {
+    "genericName": "Desvenlafaxine",
+    "brand": "Pristiq"
+  },
+  {
+    "genericName": "Diclofenac",
+    "brand": "Voltaren"
+  },
+  {
+    "genericName": "Dicyclomine",
+    "brand": "Bentyl"
+  },
+  {
+    "genericName": "Digoxin",
+    "brand": "Lanoxin"
+  },
+  {
+    "genericName": "Diltiazem",
+    "brand": "Cardizem"
+  },
+  {
+    "genericName": "Diphenhydramine",
+    "brand": "Benadryl"
+  },
+  {
+    "genericName": "Disulfiram",
+    "brand": "Antabuse"
+  },
+  {
+    "genericName": "Docetaxel",
+    "brand": "Taxotere"
+  },
+  {
+    "genericName": "Dofetilide",
+    "brand": "Tikosyn"
+  },
+  {
+    "genericName": "Dolutegravir",
+    "brand": "Tivicay"
+  },
+  {
+    "genericName": "Donepezil",
+    "brand": "Aricept"
+  },
+  {
+    "genericName": "Dorzolamide",
+    "brand": "Trusopt"
+  },
+  {
+    "genericName": "Doxepin",
+    "brand": "Sinequan"
+  },
+  {
+    "genericName": "Doxorubicin",
+    "brand": "Adriamycin"
+  },
+  {
+    "genericName": "Doxycycline",
+    "brand": "Vibramycin"
+  },
+  {
+    "genericName": "Dronabinol",
+    "brand": "Marinol"
+  },
+  {
+    "genericName": "Dronedarone",
+    "brand": "Multaq"
+  },
+  {
+    "genericName": "Drospirenone/ethinyl estradiol",
+    "brand": "Yaz"
+  },
+  {
+    "genericName": "Duloxetine",
+    "brand": "Cymbalta"
+  },
+  {
+    "genericName": "Durvalumab",
+    "brand": "Imfinzi"
+  },
+  {
+    "genericName": "Efavirenz",
+    "brand": "Sustiva"
+  },
+  {
+    "genericName": "Elotuzumab",
+    "brand": "Empliciti"
+  },
+  {
+    "genericName": "Empagliflozin",
+    "brand": "Jardiance"
+  },
+  {
+    "genericName": "Emtricitabine",
+    "brand": "Emtriva"
+  },
+  {
+    "genericName": "Enzalutamide",
+    "brand": "Xtandi"
+  },
+  {
+    "genericName": "Epinephrine autoinjector",
+    "brand": "EpiPen"
+  },
+  {
+    "genericName": "Epirubicin",
+    "brand": "Ellence"
+  },
+  {
+    "genericName": "Eplerenone",
+    "brand": "Inspra"
+  },
+  {
+    "genericName": "Epoetin alfa",
+    "brand": "Epogen"
+  },
+  {
+    "genericName": "Erenumab",
+    "brand": "Aimovig"
+  },
+  {
+    "genericName": "Ergocalciferol",
+    "brand": "Drisdol"
+  },
+  {
+    "genericName": "Erlotinib",
+    "brand": "Tarceva"
+  },
+  {
+    "genericName": "Escitalopram",
+    "brand": "Lexapro"
+  },
+  {
+    "genericName": "Estradiol patch",
+    "brand": "Vivelle-Dot"
+  },
+  {
+    "genericName": "Eszopiclone",
+    "brand": "Lunesta"
+  },
+  {
+    "genericName": "Etanercept",
+    "brand": "Enbrel"
+  },
+  {
+    "genericName": "Ethambutol",
+    "brand": "Myambutol"
+  },
+  {
+    "genericName": "Etonogestrel implant",
+    "brand": "Nexplanon"
+  },
+  {
+    "genericName": "Etoposide",
+    "brand": "VePesid"
+  },
+  {
+    "genericName": "Evolocumab",
+    "brand": "Repatha"
+  },
+  {
+    "genericName": "Ezetimibe",
+    "brand": "Zetia"
+  },
+  {
+    "genericName": "Famotidine",
+    "brand": "Pepcid"
+  },
+  {
+    "genericName": "Fedratinib",
+    "brand": "Inrebic"
+  },
+  {
+    "genericName": "Fentanyl patch",
+    "brand": "Duragesic"
+  },
+  {
+    "genericName": "Ferrous sulfate",
+    "brand": "Slow Fe"
+  },
+  {
+    "genericName": "Fexofenadine",
+    "brand": "Allegra"
+  },
+  {
+    "genericName": "Filgrastim",
+    "brand": "Neupogen"
+  },
+  {
+    "genericName": "Finasteride",
+    "brand": "Propecia"
+  },
+  {
+    "genericName": "Fingolimod",
+    "brand": "Gilenya"
+  },
+  {
+    "genericName": "Fish oil (omega-3 ethyl esters)",
+    "brand": "Lovaza"
+  },
+  {
+    "genericName": "Fluconazole",
+    "brand": "Diflucan"
+  },
+  {
+    "genericName": "Fludrocortisone",
+    "brand": "Florinef"
+  },
+  {
+    "genericName": "Fluorouracil (5-FU)",
+    "brand": "Adrucil"
+  },
+  {
+    "genericName": "Fluoxetine",
+    "brand": "Prozac"
+  },
+  {
+    "genericName": "Fluticasone inhaler",
+    "brand": "Flovent"
+  },
+  {
+    "genericName": "Fluticasone nasal",
+    "brand": "Flonase"
+  },
+  {
+    "genericName": "Fluticasone/salmeterol",
+    "brand": "Advair"
+  },
+  {
+    "genericName": "Folic acid",
+    "brand": "Folvite"
+  },
+  {
+    "genericName": "Fremanezumab",
+    "brand": "Ajovy"
+  },
+  {
+    "genericName": "Fulvestrant",
+    "brand": "Faslodex"
+  },
+  {
+    "genericName": "Furosemide",
+    "brand": "Lasix"
+  },
+  {
+    "genericName": "Gabapentin",
+    "brand": "Neurontin"
+  },
+  {
+    "genericName": "Galcanezumab",
+    "brand": "Emgality"
+  },
+  {
+    "genericName": "Gilteritinib",
+    "brand": "Xospata"
+  },
+  {
+    "genericName": "Glasdegib",
+    "brand": "Daurismo"
+  },
+  {
+    "genericName": "Glatiramer acetate",
+    "brand": "Copaxone"
+  },
+  {
+    "genericName": "Glecaprevir/pibrentasvir",
+    "brand": "Mavyret"
+  },
+  {
+    "genericName": "Glipizide",
+    "brand": "Glucotrol"
+  },
+  {
+    "genericName": "Glyburide",
+    "brand": "Diabeta"
+  },
+  {
+    "genericName": "Goserelin",
+    "brand": "Zoladex"
+  },
+  {
+    "genericName": "Guaifenesin",
+    "brand": "Mucinex"
+  },
+  {
+    "genericName": "Guanfacine ER",
+    "brand": "Intuniv"
+  },
+  {
+    "genericName": "Guselkumab",
+    "brand": "Tremfya"
+  },
+  {
+    "genericName": "Haloperidol",
+    "brand": "Haldol"
+  },
+  {
+    "genericName": "Hydralazine",
+    "brand": "Apresoline"
+  },
+  {
+    "genericName": "Hydralazine/isosorbide",
+    "brand": "BiDil"
+  },
+  {
+    "genericName": "Hydrochlorothiazide",
+    "brand": "Microzide"
+  },
+  {
+    "genericName": "Hydrocodone / acetaminophen",
+    "brand": "Norco"
+  },
+  {
+    "genericName": "Hydromorphone",
+    "brand": "Dilaudid"
+  },
+  {
+    "genericName": "Hydroxychloroquine",
+    "brand": "Plaquenil"
+  },
+  {
+    "genericName": "Hydroxyprogesterone",
+    "brand": "Makena"
+  },
+  {
+    "genericName": "Hydroxyurea",
+    "brand": "Hydrea"
+  },
+  {
+    "genericName": "Hydroxyzine",
+    "brand": "Vistaril"
+  },
+  {
+    "genericName": "Hydroxyzine pamoate",
+    "brand": "Vistaril"
+  },
+  {
+    "genericName": "Hyoscyamine",
+    "brand": "Levsin"
+  },
+  {
+    "genericName": "Ibandronate",
+    "brand": "Boniva"
+  },
+  {
+    "genericName": "Ibrutinib",
+    "brand": "Imbruvica"
+  },
+  {
+    "genericName": "Ibuprofen",
+    "brand": "Advil"
+  },
+  {
+    "genericName": "Idelalisib",
+    "brand": "Zydelig"
+  },
+  {
+    "genericName": "Ifosfamide",
+    "brand": "Ifex"
+  },
+  {
+    "genericName": "Imatinib",
+    "brand": "Gleevec"
+  },
+  {
+    "genericName": "Imipramine",
+    "brand": "Tofranil"
+  },
+  {
+    "genericName": "Infliximab",
+    "brand": "Remicade"
+  },
+  {
+    "genericName": "Insulin aspart",
+    "brand": "Novolog"
+  },
+  {
+    "genericName": "Insulin glargine",
+    "brand": "Lantus"
+  },
+  {
+    "genericName": "Interferon alfa",
+    "brand": "Intron A"
+  },
+  {
+    "genericName": "Interferon beta-1a",
+    "brand": "Avonex"
+  },
+  {
+    "genericName": "Ipilimumab",
+    "brand": "Yervoy"
+  },
+  {
+    "genericName": "Ipratropium bromide",
+    "brand": "Atrovent"
+  },
+  {
+    "genericName": "Irinotecan",
+    "brand": "Camptosar"
+  },
+  {
+    "genericName": "Iron sucrose",
+    "brand": "Venofer"
+  },
+  {
+    "genericName": "Isoniazid",
+    "brand": "Nydrazid"
+  },
+  {
+    "genericName": "Isosorbide mononitrate",
+    "brand": "Imdur"
+  },
+  {
+    "genericName": "Ivabradine",
+    "brand": "Corlanor"
+  },
+  {
+    "genericName": "Ixekizumab",
+    "brand": "Taltz"
+  },
+  {
+    "genericName": "Ketoconazole",
+    "brand": "Nizoral"
+  },
+  {
+    "genericName": "Ketorolac",
+    "brand": "Toradol"
+  },
+  {
+    "genericName": "Ketotifen eye drops",
+    "brand": "Zaditor"
+  },
+  {
+    "genericName": "Lamivudine",
+    "brand": "Epivir"
+  },
+  {
+    "genericName": "Lamotrigine",
+    "brand": "Lamictal"
+  },
+  {
+    "genericName": "Latanoprost",
+    "brand": "Xalatan"
+  },
+  {
+    "genericName": "Ledipasvir/sofosbuvir",
+    "brand": "Harvoni"
+  },
+  {
+    "genericName": "Lenalidomide",
+    "brand": "Revlimid"
+  },
+  {
+    "genericName": "Lenvatinib",
+    "brand": "Lenvima"
+  },
+  {
+    "genericName": "Letrozole",
+    "brand": "Femara"
+  },
+  {
+    "genericName": "Leuprolide",
+    "brand": "Lupron"
+  },
+  {
+    "genericName": "Levetiracetam",
+    "brand": "Keppra"
+  },
+  {
+    "genericName": "Levocetirizine",
+    "brand": "Xyzal"
+  },
+  {
+    "genericName": "Levofloxacin",
+    "brand": "Levaquin"
+  },
+  {
+    "genericName": "Levonorgestrel IUD",
+    "brand": "Mirena"
+  },
+  {
+    "genericName": "Levothyroxine",
+    "brand": "Synthroid"
+  },
+  {
+    "genericName": "Lidocaine patch",
+    "brand": "Lidoderm"
+  },
+  {
+    "genericName": "Linezolid",
+    "brand": "Zyvox"
+  },
+  {
+    "genericName": "Liraglutide",
+    "brand": "Victoza"
+  },
+  {
+    "genericName": "Lisinopril",
+    "brand": "Prinivil"
+  },
+  {
+    "genericName": "Lisocabtagene maraleucel (CAR-T)",
+    "brand": "Breyanzi"
+  },
+  {
+    "genericName": "Lithium",
+    "brand": "Lithobid"
+  },
+  {
+    "genericName": "Loperamide",
+    "brand": "Imodium"
+  },
+  {
+    "genericName": "Loratadine",
+    "brand": "Claritin"
+  },
+  {
+    "genericName": "Lorazepam",
+    "brand": "Ativan"
+  },
+  {
+    "genericName": "Lorlatinib",
+    "brand": "Lorbrena"
+  },
+  {
+    "genericName": "Losartan",
+    "brand": "Cozaar"
+  },
+  {
+    "genericName": "Lurasidone",
+    "brand": "Latuda"
+  },
+  {
+    "genericName": "Macitentan",
+    "brand": "Opsumit"
+  },
+  {
+    "genericName": "Meclizine",
+    "brand": "Antivert"
+  },
+  {
+    "genericName": "Medroxyprogesterone",
+    "brand": "Provera"
+  },
+  {
+    "genericName": "Megestrol acetate",
+    "brand": "Megace"
+  },
+  {
+    "genericName": "Melatonin (Rx version)",
+    "brand": "None"
+  },
+  {
+    "genericName": "Meloxicam",
+    "brand": "Mobic"
+  },
+  {
+    "genericName": "Memantine",
+    "brand": "Namenda"
+  },
+  {
+    "genericName": "Mesalamine",
+    "brand": "Asacol"
+  },
+  {
+    "genericName": "Metformin",
+    "brand": "Glucophage"
+  },
+  {
+    "genericName": "Methadone",
+    "brand": "Dolophine"
+  },
+  {
+    "genericName": "Methimazole",
+    "brand": "Tapazole"
+  },
+  {
+    "genericName": "Methotrexate",
+    "brand": "Trexall"
+  },
+  {
+    "genericName": "Methotrexate (oncology dosing)",
+    "brand": "Trexall"
+  },
+  {
+    "genericName": "Methylphenidate",
+    "brand": "Ritalin"
+  },
+  {
+    "genericName": "Methylprednisolone",
+    "brand": "Medrol"
+  },
+  {
+    "genericName": "Metoclopramide",
+    "brand": "Reglan"
+  },
+  {
+    "genericName": "Metoprolol succinate",
+    "brand": "Toprol-XL"
+  },
+  {
+    "genericName": "Micafungin",
+    "brand": "Mycamine"
+  },
+  {
+    "genericName": "Midostaurin",
+    "brand": "Rydapt"
+  },
+  {
+    "genericName": "Minocycline",
+    "brand": "Minocin"
+  },
+  {
+    "genericName": "Mirtazapine",
+    "brand": "Remeron"
+  },
+  {
+    "genericName": "Misoprostol",
+    "brand": "Cytotec"
+  },
+  {
+    "genericName": "Modafinil",
+    "brand": "Provigil"
+  },
+  {
+    "genericName": "Montelukast",
+    "brand": "Singulair"
+  },
+  {
+    "genericName": "Morphine",
+    "brand": "MS Contin"
+  },
+  {
+    "genericName": "Mycophenolate mofetil",
+    "brand": "CellCept"
+  },
+  {
+    "genericName": "Nabilone",
+    "brand": "Cesamet"
+  },
+  {
+    "genericName": "Naloxone",
+    "brand": "Narcan"
+  },
+  {
+    "genericName": "Naltrexone",
+    "brand": "Revia"
+  },
+  {
+    "genericName": "Naproxen",
+    "brand": "Aleve"
+  },
+  {
+    "genericName": "Nevirapine",
+    "brand": "Viramune"
+  },
+  {
+    "genericName": "Niacin (Rx)",
+    "brand": "Niaspan"
+  },
+  {
+    "genericName": "Nilotinib",
+    "brand": "Tasigna"
+  },
+  {
+    "genericName": "Niraparib",
+    "brand": "Zejula"
+  },
+  {
+    "genericName": "Nitrofurantoin",
+    "brand": "Macrobid"
+  },
+  {
+    "genericName": "Nitroglycerin",
+    "brand": "Nitrostat"
+  },
+  {
+    "genericName": "Nivolumab",
+    "brand": "Opdivo"
+  },
+  {
+    "genericName": "Norethindrone",
+    "brand": "Micronor"
+  },
+  {
+    "genericName": "Nortriptyline",
+    "brand": "Pamelor"
+  },
+  {
+    "genericName": "Octreotide",
+    "brand": "Sandostatin"
+  },
+  {
+    "genericName": "Olanzapine",
+    "brand": "Zyprexa"
+  },
+  {
+    "genericName": "Olaparib",
+    "brand": "Lynparza"
+  },
+  {
+    "genericName": "Omeprazole",
+    "brand": "Prilosec"
+  },
+  {
+    "genericName": "Ondansetron",
+    "brand": "Zofran"
+  },
+  {
+    "genericName": "Oseltamivir",
+    "brand": "Tamiflu"
+  },
+  {
+    "genericName": "Osimertinib",
+    "brand": "Tagrisso"
+  },
+  {
+    "genericName": "Oxaliplatin",
+    "brand": "Eloxatin"
+  },
+  {
+    "genericName": "Oxcarbazepine",
+    "brand": "Trileptal"
+  },
+  {
+    "genericName": "Oxycodone",
+    "brand": "OxyContin"
+  },
+  {
+    "genericName": "Oxycodone ER",
+    "brand": "OxyContin"
+  },
+  {
+    "genericName": "Oxytocin",
+    "brand": "Pitocin"
+  },
+  {
+    "genericName": "Paclitaxel",
+    "brand": "Taxol"
+  },
+  {
+    "genericName": "Paliperidone",
+    "brand": "Invega"
+  },
+  {
+    "genericName": "Panitumumab",
+    "brand": "Vectibix"
+  },
+  {
+    "genericName": "Pantoprazole",
+    "brand": "Protonix"
+  },
+  {
+    "genericName": "Pazopanib",
+    "brand": "Votrient"
+  },
+  {
+    "genericName": "Pegfilgrastim",
+    "brand": "Neulasta"
+  },
+  {
+    "genericName": "Pembrolizumab",
+    "brand": "Keytruda"
+  },
+  {
+    "genericName": "Penicillin VK",
+    "brand": "Pen-Vee K"
+  },
+  {
+    "genericName": "Pertuzumab",
+    "brand": "Perjeta"
+  },
+  {
+    "genericName": "Phenytoin",
+    "brand": "Dilantin"
+  },
+  {
+    "genericName": "Pilocarpine",
+    "brand": "Pilocar"
+  },
+  {
+    "genericName": "Pioglitazone",
+    "brand": "Actos"
+  },
+  {
+    "genericName": "Polatuzumab vedotin",
+    "brand": "Polivy"
+  },
+  {
+    "genericName": "Pomalidomide",
+    "brand": "Pomalyst"
+  },
+  {
+    "genericName": "Posaconazole",
+    "brand": "Noxafil"
+  },
+  {
+    "genericName": "Pramipexole",
+    "brand": "Mirapex"
+  },
+  {
+    "genericName": "Pravastatin",
+    "brand": "Pravachol"
+  },
+  {
+    "genericName": "Prednisolone",
+    "brand": "Orapred"
+  },
+  {
+    "genericName": "Prednisone",
+    "brand": "Deltasone"
+  },
+  {
+    "genericName": "Pregabalin",
+    "brand": "Lyrica"
+  },
+  {
+    "genericName": "Prochlorperazine",
+    "brand": "Compazine"
+  },
+  {
+    "genericName": "Promethazine",
+    "brand": "Phenergan"
+  },
+  {
+    "genericName": "Propranolol",
+    "brand": "Inderal"
+  },
+  {
+    "genericName": "Propylthiouracil (PTU)",
+    "brand": "None"
+  },
+  {
+    "genericName": "Pyrazinamide",
+    "brand": "Tebrazid"
+  },
+  {
+    "genericName": "Quetiapine",
+    "brand": "Seroquel"
+  },
+  {
+    "genericName": "Raloxifene",
+    "brand": "Evista"
+  },
+  {
+    "genericName": "Raltegravir",
+    "brand": "Isentress"
+  },
+  {
+    "genericName": "Ramelteon",
+    "brand": "Rozerem"
+  },
+  {
+    "genericName": "Ranitidine*",
+    "brand": "Zantac"
+  },
+  {
+    "genericName": "Regorafenib",
+    "brand": "Stivarga"
+  },
+  {
+    "genericName": "Rifampin",
+    "brand": "Rifadin"
+  },
+  {
+    "genericName": "Riociguat",
+    "brand": "Adempas"
+  },
+  {
+    "genericName": "Risedronate",
+    "brand": "Actonel"
+  },
+  {
+    "genericName": "Risperidone",
+    "brand": "Risperdal"
+  },
+  {
+    "genericName": "Ritonavir",
+    "brand": "Norvir"
+  },
+  {
+    "genericName": "Rituximab",
+    "brand": "Rituxan"
+  },
+  {
+    "genericName": "Rizatriptan",
+    "brand": "Maxalt"
+  },
+  {
+    "genericName": "Ropinirole",
+    "brand": "Requip"
+  },
+  {
+    "genericName": "Rosuvastatin",
+    "brand": "Crestor"
+  },
+  {
+    "genericName": "Rucaparib",
+    "brand": "Rubraca"
+  },
+  {
+    "genericName": "Ruxolitinib",
+    "brand": "Jakafi"
+  },
+  {
+    "genericName": "Sacubitril/valsartan",
+    "brand": "Entresto"
+  },
+  {
+    "genericName": "Scopolamine patch",
+    "brand": "Transderm Scop"
+  },
+  {
+    "genericName": "Secukinumab",
+    "brand": "Cosentyx"
+  },
+  {
+    "genericName": "Semaglutide",
+    "brand": "Ozempic"
+  },
+  {
+    "genericName": "Sertraline",
+    "brand": "Zoloft"
+  },
+  {
+    "genericName": "Sevelamer",
+    "brand": "Renvela"
+  },
+  {
+    "genericName": "Sildenafil",
+    "brand": "Viagra"
+  },
+  {
+    "genericName": "Sildenafil (pulmonary)",
+    "brand": "Revatio"
+  },
+  {
+    "genericName": "Simvastatin",
+    "brand": "Zocor"
+  },
+  {
+    "genericName": "Sirolimus",
+    "brand": "Rapamune"
+  },
+  {
+    "genericName": "Sitagliptin",
+    "brand": "Januvia"
+  },
+  {
+    "genericName": "Sofosbuvir",
+    "brand": "Sovaldi"
+  },
+  {
+    "genericName": "Somatropin",
+    "brand": "Genotropin"
+  },
+  {
+    "genericName": "Sorafenib",
+    "brand": "Nexavar"
+  },
+  {
+    "genericName": "Sotalol",
+    "brand": "Betapace"
+  },
+  {
+    "genericName": "Spironolactone",
+    "brand": "Aldactone"
+  },
+  {
+    "genericName": "Sucralfate",
+    "brand": "Carafate"
+  },
+  {
+    "genericName": "Sulfamethoxazole / trimethoprim",
+    "brand": "Bactrim"
+  },
+  {
+    "genericName": "Sumatriptan",
+    "brand": "Imitrex"
+  },
+  {
+    "genericName": "Sunitinib",
+    "brand": "Sutent"
+  },
+  {
+    "genericName": "Suvorexant",
+    "brand": "Belsomra"
+  },
+  {
+    "genericName": "Tacrolimus",
+    "brand": "Prograf"
+  },
+  {
+    "genericName": "Tadalafil",
+    "brand": "Cialis"
+  },
+  {
+    "genericName": "Talazoparib",
+    "brand": "Talzenna"
+  },
+  {
+    "genericName": "Tamoxifen",
+    "brand": "Nolvadex"
+  },
+  {
+    "genericName": "Tamsulosin",
+    "brand": "Flomax"
+  },
+  {
+    "genericName": "Temazepam",
+    "brand": "Restoril"
+  },
+  {
+    "genericName": "Tenofovir alafenamide",
+    "brand": "Vemlidy"
+  },
+  {
+    "genericName": "Tenofovir disoproxil fumarate",
+    "brand": "Viread"
+  },
+  {
+    "genericName": "Terbinafine",
+    "brand": "Lamisil"
+  },
+  {
+    "genericName": "Teriflunomide",
+    "brand": "Aubagio"
+  },
+  {
+    "genericName": "Teriparatide",
+    "brand": "Forteo"
+  },
+  {
+    "genericName": "Testosterone gel",
+    "brand": "AndroGel"
+  },
+  {
+    "genericName": "Thalidomide",
+    "brand": "Thalomid"
+  },
+  {
+    "genericName": "Theophylline",
+    "brand": "Theo-24"
+  },
+  {
+    "genericName": "Timolol eye drops",
+    "brand": "Timoptic"
+  },
+  {
+    "genericName": "Tiotropium",
+    "brand": "Spiriva"
+  },
+  {
+    "genericName": "Tisagenlecleucel (CAR-T)",
+    "brand": "Kymriah"
+  },
+  {
+    "genericName": "Tocilizumab",
+    "brand": "Actemra"
+  },
+  {
+    "genericName": "Tocilizumab (CRS dosing)",
+    "brand": "Actemra"
+  },
+  {
+    "genericName": "Tofacitinib",
+    "brand": "Xeljanz"
+  },
+  {
+    "genericName": "Topiramate",
+    "brand": "Topamax"
+  },
+  {
+    "genericName": "Tramadol",
+    "brand": "Ultram"
+  },
+  {
+    "genericName": "Trastuzumab",
+    "brand": "Herceptin"
+  },
+  {
+    "genericName": "Trazodone",
+    "brand": "Desyrel"
+  },
+  {
+    "genericName": "Triamcinolone topical",
+    "brand": "Kenalog"
+  },
+  {
+    "genericName": "Upadacitinib",
+    "brand": "Rinvoq"
+  },
+  {
+    "genericName": "Ustekinumab",
+    "brand": "Stelara"
+  },
+  {
+    "genericName": "Valacyclovir",
+    "brand": "Valtrex"
+  },
+  {
+    "genericName": "Valproic acid",
+    "brand": "Depakote"
+  },
+  {
+    "genericName": "Vancomycin (oral)",
+    "brand": "Vancocin"
+  },
+  {
+    "genericName": "Velpatasvir/sofosbuvir",
+    "brand": "Epclusa"
+  },
+  {
+    "genericName": "Venetoclax",
+    "brand": "Venclexta"
+  },
+  {
+    "genericName": "Venlafaxine",
+    "brand": "Effexor"
+  },
+  {
+    "genericName": "Verapamil",
+    "brand": "Calan"
+  },
+  {
+    "genericName": "Vinblastine",
+    "brand": "Velban"
+  },
+  {
+    "genericName": "Vincristine",
+    "brand": "Oncovin"
+  },
+  {
+    "genericName": "Voriconazole",
+    "brand": "Vfend"
+  },
+  {
+    "genericName": "Warfarin",
+    "brand": "Coumadin"
+  },
+  {
+    "genericName": "Ziprasidone",
+    "brand": "Geodon"
+  },
+  {
+    "genericName": "Zoledronic acid",
+    "brand": "Reclast"
+  },
+  {
+    "genericName": "Zolpidem",
+    "brand": "Ambien"
+  }
+]

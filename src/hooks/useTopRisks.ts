@@ -6,6 +6,7 @@ import {
   fetchPopulationRisks,
   fetchProfileBasics,
 } from '../services/TopRisksService';
+import { cacheGet, cacheSet, CACHE_KEYS, CACHE_TTL_MS } from '../services/AppCache';
 import type {
   DiseaseEducation,
   EducationMap,
@@ -33,12 +34,28 @@ export function useTopRisks() {
 
   useEffect(() => {
     let cancelled = false;
-    fetchProfileBasics().then(p => {
-      if (!cancelled) {
+
+    // ── Profile basics: try cache first, background-refresh if stale ─────
+    (async () => {
+      const cached = await cacheGet<ProfileBasics>(CACHE_KEYS.PROFILE_BASICS, CACHE_TTL_MS);
+      if (cached && !cancelled) {
+        setProfile(cached.data);
+        setProfileLoaded(true);
+        if (!cached.stale) return;
+      }
+      // No cache or stale — fetch live
+      fetchProfileBasics().then(p => {
+        if (cancelled) return;
         setProfile(p);
         setProfileLoaded(true);
-      }
-    });
+        // Only cache if we actually got age or sex — don't cache empty profiles
+        if (p.age || p.sex) {
+          cacheSet(CACHE_KEYS.PROFILE_BASICS, p).catch(() => {});
+        }
+      });
+    })();
+
+    // ── Disease education: now local (bundled JSON), fetch is instant ─────
     if (!educationFetched.current) {
       educationFetched.current = true;
       fetchDiseaseEducation()
@@ -52,11 +69,13 @@ export function useTopRisks() {
         })
         .catch(() => {});
     }
+
     return () => {
       cancelled = true;
     };
   }, []);
 
+  // ── Population risks: now a local lookup — instant, no spinner ──────────
   const loadPopulation = useCallback(async (age: number, sex: string) => {
     setPopulation({ data: null, loading: true, error: null });
     try {
@@ -67,23 +86,52 @@ export function useTopRisks() {
     }
   }, []);
 
+  // ── Personalized risks: cache-first, background-refresh if stale ────────
   const loadPersonalized = useCallback(async () => {
-    setPersonalized({ data: null, loading: true, error: null });
+    // Try cache first
+    const cached = await cacheGet<RisksResponse>(CACHE_KEYS.PERSONALIZED_RISKS, CACHE_TTL_MS);
+    if (cached) {
+      setPersonalized({ data: cached.data, loading: false, error: null });
+      if (!cached.stale) return;
+      // Stale: refresh in background (no spinner — data already shown)
+    } else {
+      setPersonalized({ data: null, loading: true, error: null });
+    }
+
     try {
       const data = await fetchPersonalizedRisks();
       setPersonalized({ data, loading: false, error: null });
+      await cacheSet(CACHE_KEYS.PERSONALIZED_RISKS, data);
     } catch (e: any) {
-      setPersonalized({ data: null, loading: false, error: e?.message || 'Failed to load' });
+      // Only show error if nothing was displayed from cache
+      setPersonalized(prev =>
+        prev.data
+          ? { ...prev, loading: false } // keep cached data, silently fail bg refresh
+          : { data: null, loading: false, error: e?.message || 'Failed to load' },
+      );
     }
   }, []);
 
+  // ── Next tests: cache-first, background-refresh if stale ────────────────
   const loadNextTests = useCallback(async () => {
-    setNextTests({ data: null, loading: true, error: null });
+    const cached = await cacheGet<NextTestsResponse>(CACHE_KEYS.NEXT_TESTS, CACHE_TTL_MS);
+    if (cached) {
+      setNextTests({ data: cached.data, loading: false, error: null });
+      if (!cached.stale) return;
+    } else {
+      setNextTests({ data: null, loading: true, error: null });
+    }
+
     try {
       const data = await fetchNextTests();
       setNextTests({ data, loading: false, error: null });
+      await cacheSet(CACHE_KEYS.NEXT_TESTS, data);
     } catch (e: any) {
-      setNextTests({ data: null, loading: false, error: e?.message || 'Failed to load' });
+      setNextTests(prev =>
+        prev.data
+          ? { ...prev, loading: false }
+          : { data: null, loading: false, error: e?.message || 'Failed to load' },
+      );
     }
   }, []);
 

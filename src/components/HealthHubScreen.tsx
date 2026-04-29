@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   View,
   Text,
@@ -11,6 +11,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 import { Colors, Radii, Spacing, Typography } from '../constants/designTokens';
+import { preloadHealthTabData } from '../services/HealthTabPreloader';
 
 interface Props {
   onSwitchToHome: () => void;
@@ -114,6 +115,12 @@ function GoogleLogo() {
 export default function HealthHubScreen({ onSwitchToHome, onOpenDailyPlan, onOpenTopRisks, onOpenSymptoms, onOpenFunctionalHealth, onOpenBodySystems, onOpenHealthProfile, onOpenLabResults, tabBarHeight }: Props) {
   const insets = useSafeAreaInsets();
   const [modalRow, setModalRow] = useState<RowConfig | null>(null);
+
+  // Warm Category B caches so sub-screens render instantly.
+  // preloadHealthTabData() has a 5-min cooldown — safe to call on every mount.
+  useEffect(() => {
+    preloadHealthTabData().catch(() => {});
+  }, []);
 
   const handleRowPress = (row: RowConfig) => {
     if (row.id === 'healthPlan') {
