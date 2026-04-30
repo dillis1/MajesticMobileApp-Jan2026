@@ -11,6 +11,13 @@ import {
   NewMedication,
   HttpError,
 } from '../services/HealthProfileService';
+import {
+  cacheGet,
+  cacheSet,
+  cacheInvalidate,
+  CACHE_KEYS,
+  CACHE_TTL_MS,
+} from '../services/AppCache';
 import type {
   UserProfileResponse,
   ChronicCondition,
@@ -84,22 +91,59 @@ export function useHealthProfile(): UseHealthProfileResult {
   const loadCtrl = useRef<AbortController | null>(null);
   const saveCtrl = useRef<AbortController | null>(null);
 
-  const load = useCallback(async () => {
+  // CRITICAL: dirtyRef mirrors `dirty` for use inside async closures. Reading
+  // `dirty` directly inside `load`'s async body would close over the value
+  // captured when the callback was created (typically false on mount), so the
+  // background-refresh suppression below would never fire. This ref is the
+  // mechanism that prevents background fetches from clobbering an active edit.
+  const dirtyRef = useRef(dirty);
+  useEffect(() => { dirtyRef.current = dirty; }, [dirty]);
+
+  /**
+   * Apply a fresh profile to component state. Suppressed when the user is
+   * mid-edit (dirtyRef.current === true). Cache writes proceed regardless.
+   */
+  const applyProfile = useCallback((next: UserProfileResponse) => {
+    setProfile(next);
+    if (!dirtyRef.current) {
+      setDraft(next);
+      setDirty(false);
+    }
+  }, []);
+
+  const load = useCallback(async (options: { useCache?: boolean } = {}) => {
+    const { useCache = false } = options;
     loadCtrl.current?.abort();
     const ctrl = new AbortController();
     loadCtrl.current = ctrl;
 
-    setLoading(true);
     setError(null);
     setErrorStatus(null);
+
+    // ── Cache read on initial mount only ────────────────────────────────
+    if (useCache) {
+      const hit = await cacheGet<UserProfileResponse>(CACHE_KEYS.HEALTH_PROFILE, CACHE_TTL_MS);
+      if (ctrl.signal.aborted) return;
+      if (hit) {
+        applyProfile(hit.data);
+        setLoading(false);
+        if (!hit.stale) return; // fresh — no network call needed
+        // stale: fall through to background refresh (no spinner)
+      } else {
+        setLoading(true);
+      }
+    } else {
+      setLoading(true);
+    }
 
     try {
       const data = await fetchProfile(ctrl.signal);
       if (ctrl.signal.aborted) return;
       const next = data ?? EMPTY_PROFILE;
-      setProfile(next);
-      setDraft(next);
-      setDirty(false);
+      applyProfile(next);
+      // Cache write proceeds regardless of dirty state — cache reflects
+      // server truth; the user's draft is separate component state.
+      await cacheSet(CACHE_KEYS.HEALTH_PROFILE, next).catch(() => {});
     } catch (e: any) {
       if (ctrl.signal.aborted || e?.name === 'AbortError') return;
       setErrorStatus(e instanceof HttpError ? e.status : null);
@@ -107,10 +151,10 @@ export function useHealthProfile(): UseHealthProfileResult {
     } finally {
       if (!ctrl.signal.aborted) setLoading(false);
     }
-  }, []);
+  }, [applyProfile]);
 
   useEffect(() => {
-    load();
+    load({ useCache: true }); // initial mount → try cache first
     return () => {
       loadCtrl.current?.abort();
       saveCtrl.current?.abort();
@@ -168,6 +212,20 @@ export function useHealthProfile(): UseHealthProfileResult {
       setProfile(updated);
       setDraft(updated);
       setDirty(false);
+
+      // Write the save response directly to cache — same shape as fetchProfile()
+      // returns, so direct write is safe (Phase 2, discovery 5: Path A).
+      // Failure mode: if cacheSet throws (rare AsyncStorage error), the cache
+      // holds the prior pre-save profile within TTL. Background refresh does NOT
+      // fire on that mount because cache is fresh-by-TTL even though stale-by-
+      // content. Recovery: pull-to-refresh, or up to 24h until TTL expiry.
+      // Non-fatal — server has the new profile, in-memory state is correct.
+      await cacheSet(CACHE_KEYS.HEALTH_PROFILE, updated).catch(() => {});
+
+      // Age/sex used by useTopRisks live in cache:profile_basics; invalidate
+      // so the next mount of TopRisks reflects the saved demographics.
+      await cacheInvalidate(CACHE_KEYS.PROFILE_BASICS).catch(() => {});
+
       return true;
     } catch (e: any) {
       if (ctrl.signal.aborted || e?.name === 'AbortError') return false;
@@ -245,7 +303,8 @@ export function useHealthProfile(): UseHealthProfileResult {
     loading,
     error,
     errorStatus,
-    refresh: load,
+    // Explicit refresh from UI bypasses cache — user wants live data
+    refresh: () => load({}),
     draft,
     dirty,
     patch,

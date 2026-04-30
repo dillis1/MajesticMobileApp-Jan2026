@@ -79,6 +79,12 @@ export const CACHE_KEYS = {
   HEALTH_AREAS:        'cache:health_areas',
   SYMPTOMS:            'cache:symptoms',
 
+  // Phase 2 — Health Profile + Lab Results screens
+  HEALTH_PROFILE:      'cache:health_profile',
+  LAB_UPLOADS:         'cache:lab_uploads',
+  METRICS:             'cache:metrics',
+  PENDING_SUGGESTIONS: 'cache:pending_suggestions',
+
   // Per-id detail caches — these are PREFIXES; append systemId or areaName.
   // Use the helper builders below to construct full keys safely.
   SYSTEM_DETAIL_PREFIX:        'cache:system_detail:',

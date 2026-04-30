@@ -3,9 +3,16 @@ import {
   getPendingSuggestionsCount,
   listPendingSuggestions,
   getCachedPending,
+  setCachedPending,
   HttpError,
 } from '../services/LabResultsService';
-import type { PendingSuggestion } from '../types/labs';
+import {
+  cacheGet,
+  cacheSet,
+  CACHE_KEYS,
+  CACHE_TTL_MS,
+} from '../services/AppCache';
+import type { PendingSuggestion, PendingSuggestionsResponse } from '../types/labs';
 
 export interface UsePendingSuggestionsResult {
   count: number | null;
@@ -20,6 +27,11 @@ export interface UsePendingSuggestionsResult {
 /**
  * Screen A uses {count, refreshCount}; Screen C uses {items, refresh}.
  * Both share the module-level cache so transitions between them paint instantly.
+ *
+ * Phase 2: layered with AsyncStorage so cache survives app restarts.
+ * Read order: module cache → AsyncStorage → network.
+ * Write order: AsyncStorage first; only update module cache if AsyncStorage
+ *   write succeeds. AsyncStorage is the durable source of truth.
  */
 export function usePendingSuggestions(): UsePendingSuggestionsResult {
   const cached = getCachedPending();
@@ -36,6 +48,29 @@ export function usePendingSuggestions(): UsePendingSuggestionsResult {
   const listCtrlRef = useRef<AbortController | null>(null);
   const countCtrlRef = useRef<AbortController | null>(null);
 
+  // Seed from AsyncStorage on mount if module cache was empty.
+  // This lets the LabReviewScreen / Summary badge paint instantly across
+  // app restarts (module cache dies on restart; AsyncStorage survives).
+  useEffect(() => {
+    if (cached != null) return; // module cache already populated state
+    let cancelled = false;
+    (async () => {
+      const hit = await cacheGet<PendingSuggestionsResponse>(
+        CACHE_KEYS.PENDING_SUGGESTIONS,
+        CACHE_TTL_MS,
+      );
+      if (cancelled || !hit) return;
+      setItems(hit.data.pending_suggestions);
+      setCount(hit.data.pending_suggestions.length);
+      setLoading(false);
+      setCachedPending(hit.data); // populate module cache
+      // Stale or fresh: caller can decide to refresh; we don't auto-fetch
+      // because this hook is opt-in (callers explicitly invoke refresh).
+    })();
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const refresh = useCallback(async () => {
     listCtrlRef.current?.abort();
     const ctrl = new AbortController();
@@ -48,6 +83,13 @@ export function usePendingSuggestions(): UsePendingSuggestionsResult {
       if (ctrl.signal.aborted) return;
       setItems(data.pending_suggestions);
       setCount(data.pending_suggestions.length);
+      // Write order: AsyncStorage first, then module cache only if it succeeds.
+      try {
+        await cacheSet(CACHE_KEYS.PENDING_SUGGESTIONS, data);
+        setCachedPending(data);
+      } catch {
+        // Module cache untouched; next read picks up old data still consistent.
+      }
     } catch (e: any) {
       if (ctrl.signal.aborted || e?.name === 'AbortError') return;
       setErrorStatus(e instanceof HttpError ? e.status : null);

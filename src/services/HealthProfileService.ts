@@ -6,6 +6,7 @@ import type {
   Medication,
   Allergy,
 } from '../types/healthProfile';
+import countriesData from '../data/countries.json';
 
 export { HttpError };
 
@@ -13,11 +14,6 @@ export { HttpError };
 // LAST_PROFILE: last successful GET /api/profile, used for stale-while-revalidate
 // paint on re-entry. Updated after every successful GET and PUT. Cleared on sign-out.
 let LAST_PROFILE: UserProfileResponse | null = null;
-// COUNTRIES_PROMISE: in-flight (or resolved) country-list fetch. Shared across
-// the modal + screen name-resolution effect so simultaneous callers share one
-// network round trip. Cleared on real failures (not aborts) so the next caller
-// can retry. Cleared on sign-out for consistency.
-let COUNTRIES_PROMISE: Promise<Country[]> | null = null;
 
 export function getCachedProfile(): UserProfileResponse | null {
   return LAST_PROFILE;
@@ -26,7 +22,6 @@ export function getCachedProfile(): UserProfileResponse | null {
 /** Clear all user-scoped service caches. Call from sign-out path. */
 export function clearCaches() {
   LAST_PROFILE = null;
-  COUNTRIES_PROMISE = null;
 }
 
 /**
@@ -95,27 +90,21 @@ export async function saveProfile(
   return data;
 }
 
-async function doFetchCountries(): Promise<Country[]> {
-  const res = await authedFetch('/api/profile/countries');
-  if (!res.ok) await parseErrorAndThrow(res, `Failed to load countries (${res.status})`);
-  const data = await res.json();
-  return Array.isArray(data?.countries) ? data.countries : [];
-}
-
 /**
- * Returns the country list. Caches the in-flight promise so concurrent callers
- * share one network round trip; on real failure the cache is cleared so the
- * next caller retries. Aborts from a caller's signal do not poison the cache.
+ * Country list is now bundled in src/data/countries.json — no network call.
+ * Function signature preserved (still async, still accepts AbortSignal) so
+ * existing callers (HealthProfileScreen, CountryPickerModal) need no changes.
+ *
+ * The signal is honored for symmetry with the old API: if a caller aborts
+ * before we resolve, we reject with an AbortError. This is essentially
+ * cosmetic — bundle reads complete synchronously — but keeps callers'
+ * abort-handling code paths exercised consistently.
  */
 export function fetchCountries(signal?: AbortSignal): Promise<Country[]> {
-  if (signal?.aborted) return Promise.reject(Object.assign(new Error('aborted'), { name: 'AbortError' }));
-  if (!COUNTRIES_PROMISE) {
-    COUNTRIES_PROMISE = doFetchCountries().catch(e => {
-      if (e?.name !== 'AbortError') COUNTRIES_PROMISE = null;
-      throw e;
-    });
+  if (signal?.aborted) {
+    return Promise.reject(Object.assign(new Error('aborted'), { name: 'AbortError' }));
   }
-  return COUNTRIES_PROMISE;
+  return Promise.resolve(countriesData as Country[]);
 }
 
 export async function addCondition(

@@ -2,6 +2,10 @@ import React, { useState } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { cacheInvalidate, cacheInvalidatePrefix, CACHE_KEYS } from '../services/AppCache';
+import {
+  resetPendingSuggestionsCache,
+  resetUploadsCache,
+} from '../services/LabResultsService';
 
 import HealthMetricsComponent from './HealthMetrics';
 import HealthHubScreen from './HealthHubScreen';
@@ -141,6 +145,10 @@ export default function MainTabNavigator({ onUploadPress }: Props) {
                 CACHE_KEYS.HEALTH_AREAS,
                 CACHE_KEYS.PERSONALIZED_RISKS,
                 CACHE_KEYS.NEXT_TESTS,
+                // Phase 2 — Lab Results caches
+                CACHE_KEYS.LAB_UPLOADS,
+                CACHE_KEYS.METRICS,
+                CACHE_KEYS.PENDING_SUGGESTIONS,
               ).catch(() => {});
               // Per-id detail caches: clear all so each system / area refetches
               // its updated insights, context, symptoms, and trends.
@@ -149,6 +157,15 @@ export default function MainTabNavigator({ onUploadPress }: Props) {
               cacheInvalidatePrefix(CACHE_KEYS.SYSTEM_CONTEXT_PREFIX).catch(() => {});
               cacheInvalidatePrefix(CACHE_KEYS.SYSTEM_TRENDS_PREFIX).catch(() => {});
               cacheInvalidatePrefix(CACHE_KEYS.HEALTH_AREA_DETAIL_PREFIX).catch(() => {});
+              // Phase 2 — clear in-memory module caches so the next mount of
+              // useLabUploads / usePendingSuggestions doesn't show stale state
+              // before the AsyncStorage refresh lands. Note: lab "upload
+              // complete" here is file-upload-success, not OCR/processing
+              // complete. UploadRow.processing_status surfaces 'processing'
+              // visibly via existing UI in ContributingTestsCard until backend
+              // finishes; this is the documented UX path A.
+              resetUploadsCache();
+              resetPendingSuggestionsCache();
               setHealthStack('labResults');
             }}
             tabBarHeight={tabBarHeight}

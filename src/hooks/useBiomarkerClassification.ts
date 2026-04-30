@@ -1,7 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
 import { listMetrics } from '../services/LabResultsService';
 import { useMetricsReference } from './useMetricsReference';
-import type { MetricReferenceEntry, MetricRow } from '../types/labs';
+import {
+  cacheGet,
+  cacheSet,
+  CACHE_KEYS,
+  CACHE_TTL_MS,
+} from '../services/AppCache';
+import type { MetricReferenceEntry, MetricRow, MetricsResponse } from '../types/labs';
 
 export type BiomarkerBucket = 'optimal' | 'moderate' | 'attention' | 'unclassified';
 
@@ -118,17 +124,37 @@ export function useBiomarkerClassification(): UseBiomarkerClassificationResult {
 
   useEffect(() => {
     let cancelled = false;
-    setLoading(true);
+    // refreshIdx > 0 indicates an explicit user refresh; bypass cache.
+    const useCache = refreshIdx === 0;
+
     (async () => {
+      // ── AsyncStorage cache read on initial mount only ────────────────
+      let hadCacheHit = false;
+      if (useCache) {
+        const hit = await cacheGet<MetricsResponse>(CACHE_KEYS.METRICS, CACHE_TTL_MS);
+        if (cancelled) return;
+        if (hit) {
+          setMetrics(hit.data.metrics ?? []);
+          setLoading(false);
+          hadCacheHit = true;
+          if (!hit.stale) return; // fresh — no network call needed
+          // stale: fall through to background refresh (no spinner)
+        }
+      }
+
+      if (!hadCacheHit) setLoading(true);
+
       try {
         // Classify across ALL metrics, not just server-flagged "key" ones.
         // The Summary card is supposed to reflect everything the user uploaded.
         const data = await listMetrics({});
         if (cancelled) return;
         setMetrics(data.metrics ?? []);
+        await cacheSet(CACHE_KEYS.METRICS, data).catch(() => {});
       } catch (e: any) {
         if (cancelled) return;
-        setError(e?.message ?? 'Could not load metrics');
+        // Don't surface error if we already showed cached data successfully
+        if (!hadCacheHit) setError(e?.message ?? 'Could not load metrics');
       } finally {
         if (!cancelled) setLoading(false);
       }

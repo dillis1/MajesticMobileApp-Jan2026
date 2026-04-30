@@ -13,7 +13,8 @@ import { Colors, Radii, Spacing } from '../constants/designTokens';
 import { usePendingSuggestions } from '../hooks/usePendingSuggestions';
 import SuggestionRow from './labs/SuggestionRow';
 import MetricMappingModal from './labs/MetricMappingModal';
-import { reviewSuggestion, HttpError } from '../services/LabResultsService';
+import { reviewSuggestion, HttpError, resetPendingSuggestionsCache, resetUploadsCache } from '../services/LabResultsService';
+import { cacheInvalidate, CACHE_KEYS } from '../services/AppCache';
 import {
   CONFIDENCE_AUTO_APPROVE,
   type AISuggestion,
@@ -194,6 +195,17 @@ export default function LabReviewScreen({ onBack, onAuthExpired, tabBarHeight }:
           rejected_metrics: rejected,
         });
       }
+      // Review submission is the processing-complete signal AND the
+      // suggestion accept/dismiss mutation point (Phase 2 discovery items 3 + 4).
+      // Approving suggestions writes new metric records server-side; rejecting
+      // dismisses pending entries. Both invalidate the same set of caches.
+      await cacheInvalidate(
+        CACHE_KEYS.METRICS,
+        CACHE_KEYS.LAB_UPLOADS,
+        CACHE_KEYS.PENDING_SUGGESTIONS,
+      ).catch(() => {});
+      resetUploadsCache();
+      resetPendingSuggestionsCache();
       await refresh();
       onBack();
     } catch (e: any) {

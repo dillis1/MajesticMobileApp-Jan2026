@@ -17,13 +17,13 @@ import type {
   AISuggestionsEnvelope,
   UnmatchedMetric,
 } from '../types/labs';
+import metricsReferenceData from '../data/metricsReference.json';
 
 export { HttpError };
 
 // ---------- module-level SWR caches ----------
 let LAST_UPLOADS: UploadListResponse | null = null;
 let LAST_PENDING: PendingSuggestionsResponse | null = null;
-let METRICS_REFERENCE_PROMISE: Promise<MetricReferenceEntry[]> | null = null;
 
 export function getCachedUploads(): UploadListResponse | null {
   return LAST_UPLOADS;
@@ -31,10 +31,16 @@ export function getCachedUploads(): UploadListResponse | null {
 export function getCachedPending(): PendingSuggestionsResponse | null {
   return LAST_PENDING;
 }
+/** Setters used by hooks to update the module-level cache after a fetch. */
+export function setCachedUploads(v: UploadListResponse | null): void {
+  LAST_UPLOADS = v;
+}
+export function setCachedPending(v: PendingSuggestionsResponse | null): void {
+  LAST_PENDING = v;
+}
 export function clearCaches() {
   LAST_UPLOADS = null;
   LAST_PENDING = null;
-  METRICS_REFERENCE_PROMISE = null;
 }
 
 // ---------- defensive JSONB parse ----------
@@ -193,32 +199,29 @@ export async function listMetrics(
 }
 
 /**
- * Module-cached (per-session) /api/metrics/reference fetch. The catalog is
- * static per deploy — no reason to refetch within a session.
+ * Reference metric catalog is bundled in src/data/metricsReference.json — no
+ * network call. The endpoint /api/metrics/reference is static per backend
+ * deploy and identical for all users; bundling means the data updates only
+ * with app releases. Acceptable trade-off — biomarker reference ranges
+ * don't change frequently.
+ *
+ * Function signature preserved (still async, still accepts AbortSignal) so
+ * existing callers (useMetricsReference) need no changes.
  */
 export function fetchMetricsReference(signal?: AbortSignal): Promise<MetricReferenceEntry[]> {
   if (signal?.aborted) {
     return Promise.reject(Object.assign(new Error('aborted'), { name: 'AbortError' }));
   }
-  if (!METRICS_REFERENCE_PROMISE) {
-    METRICS_REFERENCE_PROMISE = (async () => {
-      const res = await authedFetch('/api/metrics/reference');
-      if (!res.ok) await parseErrorAndThrow(res, `Failed to load reference (${res.status})`);
-      const body = await res.json();
-      const list: MetricReferenceEntry[] = Array.isArray(body)
-        ? body
-        : Array.isArray(body?.metrics)
-        ? body.metrics
-        : Array.isArray(body?.reference)
-        ? body.reference
-        : Array.isArray(body?.catalog)
-        ? body.catalog
-        : [];
-      return list;
-    })().catch(e => {
-      if (e?.name !== 'AbortError') METRICS_REFERENCE_PROMISE = null;
-      throw e;
-    });
-  }
-  return METRICS_REFERENCE_PROMISE;
+  return Promise.resolve(metricsReferenceData as MetricReferenceEntry[]);
+}
+
+/** Reset hook for in-memory caches. Used after lab upload to ensure stale
+ * pending-suggestions don't linger until the next mount. */
+export function resetPendingSuggestionsCache(): void {
+  LAST_PENDING = null;
+}
+
+/** Reset hook for the uploads module cache. */
+export function resetUploadsCache(): void {
+  LAST_UPLOADS = null;
 }
