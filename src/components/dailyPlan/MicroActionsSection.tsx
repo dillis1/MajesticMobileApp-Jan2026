@@ -18,6 +18,7 @@ import type {
   MicroActions,
   NutritionTile,
 } from '../../types/dailyPlan';
+import type { LibraryCadence } from '../../types/libraryCommon';
 
 // Design tokens straight from the HTML reference — kept local on purpose so
 // this section matches the spec exactly without leaking bespoke colors into
@@ -64,7 +65,21 @@ if (
 interface UIOption {
   label: string;
   rationale: string;
+  // Library metadata — present when tiles come from MicroActionSelector.
+  // actionId is distinct per slot (primary, alt1, alt2).
+  actionId: string;
+  cadence: LibraryCadence;
+  level: 0 | 1 | 2;
+  subcategoryId: string;
 }
+
+/** Placeholder values used when library metadata is absent (e.g. legacy AI tiles). */
+const FALLBACK_META: Pick<UIOption, 'actionId' | 'cadence' | 'level' | 'subcategoryId'> = {
+  actionId: '',
+  cadence: 'recurring',
+  level: 0,
+  subcategoryId: '',
+};
 
 interface UITile {
   // Unique per tile so state maps (checked/skipped/opts/why) don't collide.
@@ -84,14 +99,19 @@ function exerciseToUI(tile: ExerciseTile): UITile {
     key: 'exercise',
     category: 'Exercise',
     whyIntro: tile.why_intro || '',
-    options: ex.map(e => ({
-      label: e.levels?.[0]?.action_text || e.name,
-      rationale:
-        e.levels?.[0]?.short_why ||
-        e.why_bullet_why ||
-        e.health_driver ||
-        '',
-    })),
+    options: ex.map(e => {
+      // Use levelShown to pick the right level text; fall back to level 0
+      const lvl = e.levelShown ?? 0;
+      const levelObj = e.levels?.find(l => l.level === lvl) ?? e.levels?.[0];
+      return {
+        label: levelObj?.action_text || e.name,
+        rationale: levelObj?.short_why || e.why_bullet_why || e.health_driver || '',
+        actionId: e.actionId ?? FALLBACK_META.actionId,
+        cadence: (e.cadence ?? FALLBACK_META.cadence) as LibraryCadence,
+        level: (e.levelShown ?? FALLBACK_META.level) as 0 | 1 | 2,
+        subcategoryId: e.subcategoryId ?? FALLBACK_META.subcategoryId,
+      };
+    }),
   };
 }
 
@@ -106,6 +126,10 @@ function nutritionToUI(tile: NutritionTile): UITile {
     options: opts.map(o => ({
       label: o.title,
       rationale: o.short_why || o.health_driver || '',
+      actionId: o.actionId ?? FALLBACK_META.actionId,
+      cadence: (o.cadence ?? FALLBACK_META.cadence) as LibraryCadence,
+      level: (o.level ?? FALLBACK_META.level) as 0 | 1 | 2,
+      subcategoryId: o.subcategoryId ?? FALLBACK_META.subcategoryId,
     })),
   };
 }
@@ -120,6 +144,10 @@ function genericToUI(tile: GenericTile): UITile | null {
     options: actions.map(a => ({
       label: a.action_text,
       rationale: a.short_why || '',
+      actionId: a.actionId ?? FALLBACK_META.actionId,
+      cadence: (a.cadence ?? FALLBACK_META.cadence) as LibraryCadence,
+      level: (a.level ?? FALLBACK_META.level) as 0 | 1 | 2,
+      subcategoryId: a.subcategoryId ?? FALLBACK_META.subcategoryId,
     })),
   };
 }
@@ -146,11 +174,15 @@ function buildUITiles(micro: MicroActions): UITile[] {
 
 interface Props {
   microActions: MicroActions;
+  /** Called when the user checks an action. Fires on check, not on un-check. */
+  onComplete?: (actionId: string, tile: string, cadence: LibraryCadence, level: 0 | 1 | 2) => void;
+  /** Called when the user skips an action. Fires on skip, not on un-skip. */
+  onSkip?: (actionId: string, tile: string, subcategoryId: string) => void;
 }
 
 type BoolMap = Record<string, Record<number, boolean>>;
 
-export default function MicroActionsSection({ microActions }: Props) {
+export default function MicroActionsSection({ microActions, onComplete, onSkip }: Props) {
   const tiles = useMemo(() => buildUITiles(microActions), [microActions]);
 
   const [checked, setChecked] = useState<BoolMap>({});
@@ -183,23 +215,32 @@ export default function MicroActionsSection({ microActions }: Props) {
 
   const toggleCheck = (tileKey: string, idx: number) => {
     LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+    const wasChecked = !!checked[tileKey]?.[idx];
     setChecked(prev => ({
       ...prev,
-      [tileKey]: { ...(prev[tileKey] || {}), [idx]: !prev[tileKey]?.[idx] },
+      [tileKey]: { ...(prev[tileKey] || {}), [idx]: !wasChecked },
     }));
-    // If checking, clear any skipped flag so a row only lives in one state.
-    if (!checked[tileKey]?.[idx]) {
+    if (!wasChecked) {
+      // Checking: clear any skipped flag so a row only lives in one state
       setSkipped(prev => ({
         ...prev,
         [tileKey]: { ...(prev[tileKey] || {}), [idx]: false },
       }));
+      // Fire onComplete for the specific action that was checked
+      if (onComplete) {
+        const tile = tiles.find(t => t.key === tileKey);
+        const option = tile?.options[idx];
+        if (option?.actionId) {
+          onComplete(option.actionId, tileKey, option.cadence, option.level);
+        }
+      }
     }
   };
 
   const toggleSkip = (tileKey: string, idx: number) => {
     LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
     const wasSkipped = !!skipped[tileKey]?.[idx];
-    // Per spec: skipping an item unchecks it.
+    // Per spec: skipping an item unchecks it
     if (checked[tileKey]?.[idx]) {
       setChecked(prev => ({
         ...prev,
@@ -210,6 +251,16 @@ export default function MicroActionsSection({ microActions }: Props) {
       ...prev,
       [tileKey]: { ...(prev[tileKey] || {}), [idx]: !wasSkipped },
     }));
+    if (!wasSkipped) {
+      // Skipping: fire onSkip for the specific action that was skipped
+      if (onSkip) {
+        const tile = tiles.find(t => t.key === tileKey);
+        const option = tile?.options[idx];
+        if (option?.actionId) {
+          onSkip(option.actionId, tileKey, option.subcategoryId);
+        }
+      }
+    }
   };
 
   const toggleOpts = (tileKey: string) => {

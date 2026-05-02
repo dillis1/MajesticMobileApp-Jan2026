@@ -1,3 +1,5 @@
+import type { LibraryCadence } from './libraryCommon';
+
 export type MicroActionTileType =
   | 'exercise'
   | 'nutrition'
@@ -35,6 +37,11 @@ export interface Exercise {
   why_bullet_why: string;
   why_bullet_impact: string;
   levels: ExerciseLevel[];
+  // Optional library fields — present when tile was built by MicroActionSelector
+  actionId?: string;
+  cadence?: LibraryCadence;
+  levelShown?: 0 | 1 | 2;   // initial display level (independently adjustable per slot)
+  subcategoryId?: string;
 }
 
 export interface NutritionOption {
@@ -44,12 +51,22 @@ export interface NutritionOption {
   examples: string[];
   health_driver: string;
   highlighted: boolean;
+  // Optional library fields — present when tile was built by MicroActionSelector
+  actionId?: string;
+  cadence?: LibraryCadence;
+  level?: 0 | 1 | 2;
+  subcategoryId?: string;
 }
 
 export interface GenericAction {
   action_text: string;
   fallback: string;
   short_why: string;
+  // Optional library fields — present when tile was built by MicroActionSelector
+  actionId?: string;
+  cadence?: LibraryCadence;
+  level?: 0 | 1 | 2;
+  subcategoryId?: string;
 }
 
 interface MicroActionTileBase {
@@ -84,10 +101,23 @@ export interface MicroActions {
   tiles: MicroActionTile[];
 }
 
+/**
+ * Strategy tags emitted by the AI on each plan item.
+ * Used by MicroActionNormalizer to weight tiles and subcategories.
+ * All fields optional — system falls back gracefully when absent.
+ */
+export interface MicroActionTags {
+  tile_ids?: string[];
+  subcategory_ids?: string[];
+  weekly_frequency?: number;
+  starting_intensity?: 0 | 1 | 2;
+}
+
 export interface HealthDriver {
   rank: number;
   driver: string;
   evidence: string[];
+  micro_action_tags?: MicroActionTags;
 }
 
 export interface DailyPlanItem {
@@ -96,6 +126,7 @@ export interface DailyPlanItem {
   title: string;
   action: string;
   reason: string;
+  micro_action_tags?: MicroActionTags;
 }
 
 export interface WeeklyPlanItem {
@@ -104,6 +135,7 @@ export interface WeeklyPlanItem {
   title: string;
   strategy: string;
   reason: string;
+  micro_action_tags?: MicroActionTags;
 }
 
 export interface DailyPlan {
