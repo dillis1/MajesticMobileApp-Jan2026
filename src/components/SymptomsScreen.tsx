@@ -11,6 +11,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Colors, Radii, Spacing } from '../constants/designTokens';
+import { markSymptomsSignaled } from '../services/SymptomsCompletion';
 import { useSymptoms } from '../hooks/useSymptoms';
 import SymptomRow from './symptoms/SymptomRow';
 import SymptomWizardScreen from './symptoms/SymptomWizardScreen';
@@ -86,6 +87,13 @@ export default function SymptomsScreen({ onBack, tabBarHeight }: Props) {
             onPress={() => setWizard({ kind: 'add' })}
           >
             <Text style={styles.primaryBtnText}>Add your first symptom</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={styles.noSymptomsBtn}
+            activeOpacity={0.7}
+            onPress={() => { markSymptomsSignaled(); }}
+          >
+            <Text style={styles.noSymptomsBtnText}>I have no current symptoms</Text>
           </TouchableOpacity>
         </View>
       );
@@ -169,6 +177,7 @@ export default function SymptomsScreen({ onBack, tabBarHeight }: Props) {
             onClose={() => setWizard({ kind: 'closed' })}
             onSaved={() => {
               setWizard({ kind: 'closed' });
+              markSymptomsSignaled();
               reload();
             }}
           />
@@ -235,4 +244,6 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
   },
   retryText: { color: Colors.BLUE, fontSize: 13, fontWeight: '600' },
+  noSymptomsBtn: { paddingVertical: 8, paddingHorizontal: 16 },
+  noSymptomsBtnText: { color: Colors.TEXT_SECONDARY, fontSize: 13 },
 });

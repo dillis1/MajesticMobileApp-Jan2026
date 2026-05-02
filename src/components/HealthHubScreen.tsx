@@ -4,13 +4,14 @@ import {
   Text,
   ScrollView,
   TouchableOpacity,
-  Modal,
   StyleSheet,
-  Pressable,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Svg, { Path } from 'react-native-svg';
 import { Colors, Radii, Spacing, Typography } from '../constants/designTokens';
+import { useAuth } from '../hooks/useAuth';
+import { useHealthHubCompletion } from '../hooks/useHealthHubCompletion';
+import LoginScreen from './LoginScreen';
+import LockedOutputBottomSheet from './LockedOutputBottomSheet';
 
 interface Props {
   onSwitchToHome: () => void;
@@ -29,13 +30,39 @@ interface RowConfig {
   icon: string;
   iconBg: string;
   title: string;
-  subtitle: string;
+  subtitle?: string;
   featured?: boolean;
-  modalTitle?: string;
-  modalSubtitle?: string;
 }
 
 const ROWS: RowConfig[] = [
+  {
+    id: 'topRisks',
+    icon: '⚠️',
+    iconBg: '#1a1030',
+    title: 'Top Risks & Tests',
+    featured: true,
+  },
+  {
+    id: 'profile',
+    icon: '👤',
+    iconBg: '#0a1e14',
+    title: 'Health Profile',
+    subtitle: 'Your baseline and history',
+  },
+  {
+    id: 'symptoms',
+    icon: '📈',
+    iconBg: '#141428',
+    title: 'Symptoms & Trends',
+    subtitle: 'Track how you feel over time',
+  },
+  {
+    id: 'labResults',
+    icon: '🧪',
+    iconBg: '#1a1200',
+    title: 'Add Lab Results',
+    subtitle: 'Import or enter your test results',
+  },
   {
     id: 'healthPlan',
     icon: '📋',
@@ -44,32 +71,11 @@ const ROWS: RowConfig[] = [
     subtitle: 'Your daily priorities',
   },
   {
-    id: 'topRisks',
-    icon: '⚠️',
-    iconBg: '#1a1030',
-    title: 'Top Risks & Tests',
-    subtitle: 'Your biggest risks, based on your data',
-    featured: true,
-    modalTitle: 'Unlock Top Risks & Tests',
-    modalSubtitle: 'Sign in to see your personalized risk assessment and recommended tests.',
-  },
-  {
-    id: 'symptoms',
-    icon: '📈',
-    iconBg: '#141428',
-    title: 'Symptoms & Trends',
-    subtitle: 'Track how you feel over time',
-    modalTitle: 'Unlock Symptoms & Trends',
-    modalSubtitle: 'Sign in to log symptoms and see patterns over time.',
-  },
-  {
     id: 'bodySystems',
     icon: '🫀',
     iconBg: '#0e2010',
     title: 'Body Systems',
     subtitle: 'Cardiovascular, metabolic, and more',
-    modalTitle: 'Unlock Body Systems',
-    modalSubtitle: 'Sign in to explore your cardiovascular, metabolic, and other body system scores.',
   },
   {
     id: 'functional',
@@ -77,63 +83,107 @@ const ROWS: RowConfig[] = [
     iconBg: '#1a1008',
     title: 'Functional Health Areas',
     subtitle: 'Energy, sleep, cognition, recovery',
-    modalTitle: 'Unlock Functional Health Areas',
-    modalSubtitle: 'Sign in to see your energy, sleep quality, cognition, and recovery scores.',
-  },
-  {
-    id: 'profile',
-    icon: '👤',
-    iconBg: '#0a1e14',
-    title: 'Health Profile',
-    subtitle: 'Your baseline and history',
-    modalTitle: 'Unlock Health Profile',
-    modalSubtitle: 'Sign in to build your personal health baseline and track changes over time.',
-  },
-  {
-    id: 'labResults',
-    icon: '🧪',
-    iconBg: '#1a1200',
-    title: 'Add Lab Results',
-    subtitle: 'Import or enter your test results',
-    modalTitle: 'Add Lab Results',
-    modalSubtitle: 'Sign in to import or manually enter your lab results for deeper insights.',
   },
 ];
 
-function GoogleLogo() {
-  return (
-    <Svg width={18} height={18} viewBox="0 0 18 18">
-      <Path d="M17.64 9.2c0-.637-.057-1.251-.164-1.84H9v3.481h4.844c-.209 1.125-.843 2.078-1.796 2.717v2.258h2.908c1.702-1.567 2.684-3.875 2.684-6.615z" fill="#4285F4" />
-      <Path d="M9 18c2.43 0 4.467-.806 5.956-2.184l-2.908-2.258c-.806.54-1.837.86-3.048.86-2.344 0-4.328-1.584-5.036-3.711H.957v2.332A8.997 8.997 0 0 0 9 18z" fill="#34A853" />
-      <Path d="M3.964 10.707A5.41 5.41 0 0 1 3.682 9c0-.593.102-1.17.282-1.707V4.961H.957A8.996 8.996 0 0 0 0 9c0 1.452.348 2.827.957 4.039l3.007-2.332z" fill="#FBBC05" />
-      <Path d="M9 3.58c1.321 0 2.508.454 3.44 1.345l2.582-2.58C13.463.891 11.426 0 9 0A8.997 8.997 0 0 0 .957 4.961L3.964 6.293C4.672 4.166 6.656 3.58 9 3.58z" fill="#EA4335" />
-    </Svg>
-  );
+const OUTPUT_IDS = new Set(['healthPlan', 'bodySystems', 'functional']);
+
+type RowState = 'loggedOut' | 'todo' | 'done' | 'ready' | 'locked' | 'loading';
+
+function computeRowState(
+  id: string,
+  authLoading: boolean,
+  isLoggedIn: boolean,
+  c: { loading: boolean; topRisksComplete: boolean; healthProfileComplete: boolean; symptomsSignaled: boolean; hasLab: boolean; minimumContextMet: boolean },
+): RowState {
+  if (authLoading || (!isLoggedIn && c.loading)) return 'loading';
+  if (!isLoggedIn) return 'loggedOut';
+  if (c.loading) return 'loading';
+  if (OUTPUT_IDS.has(id)) return c.minimumContextMet ? 'ready' : 'locked';
+  const complete: Record<string, boolean> = {
+    topRisks: c.topRisksComplete,
+    profile: c.healthProfileComplete,
+    symptoms: c.symptomsSignaled,
+    labResults: c.hasLab,
+  };
+  return complete[id] ? 'done' : 'todo';
 }
 
-export default function HealthHubScreen({ onSwitchToHome, onOpenDailyPlan, onOpenTopRisks, onOpenSymptoms, onOpenFunctionalHealth, onOpenBodySystems, onOpenHealthProfile, onOpenLabResults, tabBarHeight }: Props) {
-  const insets = useSafeAreaInsets();
-  const [modalRow, setModalRow] = useState<RowConfig | null>(null);
+function getRowLabel(id: string, state: RowState): string {
+  switch (state) {
+    case 'loggedOut': return '';
+    case 'loading': return '—';
+    case 'done': return 'View';
+    case 'ready': return 'Open';
+    case 'locked': return 'Complete setup 🔒';
+    case 'todo':
+      if (id === 'topRisks') return 'Start here';
+      if (id === 'profile') return 'Continue';
+      return 'Add';
+  }
+}
 
-  const handleRowPress = (row: RowConfig) => {
-    if (row.id === 'healthPlan') {
-      onOpenDailyPlan();
-    } else if (row.id === 'topRisks') {
-      onOpenTopRisks();
-    } else if (row.id === 'symptoms') {
-      onOpenSymptoms();
-    } else if (row.id === 'functional') {
-      onOpenFunctionalHealth();
-    } else if (row.id === 'bodySystems') {
-      onOpenBodySystems();
-    } else if (row.id === 'profile') {
-      onOpenHealthProfile();
-    } else if (row.id === 'labResults') {
-      onOpenLabResults();
+export default function HealthHubScreen({
+  onOpenDailyPlan,
+  onOpenTopRisks,
+  onOpenSymptoms,
+  onOpenFunctionalHealth,
+  onOpenBodySystems,
+  onOpenHealthProfile,
+  onOpenLabResults,
+  tabBarHeight,
+}: Props) {
+  const insets = useSafeAreaInsets();
+  const auth = useAuth();
+  const completion = useHealthHubCompletion();
+
+  const [pendingRowId, setPendingRowId] = useState<string | null>(null);
+  const [showLogin, setShowLogin] = useState(false);
+  const [showLockedSheet, setShowLockedSheet] = useState(false);
+
+  function navigate(id: string) {
+    if (id === 'healthPlan') onOpenDailyPlan();
+    else if (id === 'topRisks') onOpenTopRisks();
+    else if (id === 'symptoms') onOpenSymptoms();
+    else if (id === 'functional') onOpenFunctionalHealth();
+    else if (id === 'bodySystems') onOpenBodySystems();
+    else if (id === 'profile') onOpenHealthProfile();
+    else if (id === 'labResults') onOpenLabResults();
+  }
+
+  function navigateToNextMissingInput() {
+    if (!completion.topRisksComplete) { onOpenTopRisks(); return; }
+    if (!completion.healthProfileComplete) { onOpenHealthProfile(); return; }
+    onOpenSymptoms();
+  }
+
+  function handleRowPress(id: string, state: RowState) {
+    if (state === 'loading') return;
+    if (state === 'loggedOut') {
+      setPendingRowId(id);
+      setShowLogin(true);
+    } else if (state === 'locked') {
+      setShowLockedSheet(true);
     } else {
-      setModalRow(row);
+      navigate(id);
     }
-  };
+  }
+
+  async function handleLoginSuccess() {
+    setShowLogin(false);
+    if (!pendingRowId) {
+      await completion.refresh();
+      return;
+    }
+    if (!OUTPUT_IDS.has(pendingRowId)) {
+      navigate(pendingRowId);
+      completion.refresh();
+    } else {
+      await completion.refresh();
+      navigateToNextMissingInput();
+    }
+    setPendingRowId(null);
+  }
 
   return (
     <View style={[styles.root, { backgroundColor: Colors.BG_PRIMARY }]}>
@@ -143,12 +193,22 @@ export default function HealthHubScreen({ onSwitchToHome, onOpenDailyPlan, onOpe
       >
         <View style={styles.listCard}>
           {ROWS.map((row, index) => {
+            const state = computeRowState(row.id, auth.loading, auth.isLoggedIn, completion);
+            const label = getRowLabel(row.id, state);
             const isLast = index === ROWS.length - 1;
+            const isLoading = state === 'loading';
+            const topRisksTodo = row.id === 'topRisks' && state === 'todo';
+            const subtitle =
+              topRisksTodo
+                ? 'Run this to unlock your health plan.'
+                : row.subtitle;
+
             return (
               <TouchableOpacity
                 key={row.id}
                 activeOpacity={0.75}
-                onPress={() => handleRowPress(row)}
+                onPress={() => handleRowPress(row.id, state)}
+                disabled={isLoading}
                 style={[
                   styles.row,
                   row.featured && styles.rowFeatured,
@@ -162,43 +222,48 @@ export default function HealthHubScreen({ onSwitchToHome, onOpenDailyPlan, onOpe
                   <Text style={[styles.rowTitle, row.featured && styles.rowTitleFeatured]}>
                     {row.title}
                   </Text>
+                  {subtitle ? (
+                    <Text style={[styles.rowSubtitle, row.featured && styles.rowSubtitleFeatured]}>
+                      {subtitle}
+                    </Text>
+                  ) : null}
                 </View>
-                {row.featured && (
-                  <View style={styles.badge}>
-                    <Text style={styles.badgeText}>Start here</Text>
+                {state === 'todo' && row.id === 'topRisks' ? (
+                  <View style={styles.startHereBtn}>
+                    <Text style={styles.startHereBtnText}>{label}</Text>
                   </View>
-                )}
-                <Text style={styles.chevron}>›</Text>
+                ) : label ? (
+                  <Text style={[
+                    styles.rowLabel,
+                    isLoading && styles.rowLabelMuted,
+                    state === 'locked' && styles.rowLabelLocked,
+                  ]}>{label}</Text>
+                ) : null}
               </TouchableOpacity>
             );
           })}
         </View>
       </ScrollView>
 
-      <Modal
-        visible={modalRow !== null}
-        transparent
-        animationType="fade"
-        statusBarTranslucent
-        onRequestClose={() => setModalRow(null)}
-      >
-        <Pressable style={styles.overlay} onPress={() => setModalRow(null)}>
-          <Pressable style={styles.modalCard} onPress={() => {}}>
-            <TouchableOpacity style={styles.closeBtn} onPress={() => setModalRow(null)}>
-              <Text style={styles.closeBtnText}>✕</Text>
-            </TouchableOpacity>
-            <Text style={styles.modalTitle}>{modalRow?.modalTitle}</Text>
-            <Text style={styles.modalSubtitle}>{modalRow?.modalSubtitle}</Text>
-            <TouchableOpacity style={styles.googleBtn} activeOpacity={0.85}>
-              <GoogleLogo />
-              <Text style={styles.googleBtnText}>Continue with Google</Text>
-            </TouchableOpacity>
-            <TouchableOpacity onPress={() => setModalRow(null)} style={styles.notNowBtn}>
-              <Text style={styles.notNowText}>Not now</Text>
-            </TouchableOpacity>
-          </Pressable>
-        </Pressable>
-      </Modal>
+      <LoginScreen
+        visible={showLogin}
+        onClose={() => { setShowLogin(false); setPendingRowId(null); auth.setError(null); }}
+        onSuccess={handleLoginSuccess}
+        login={auth.login}
+        signupAndLogin={auth.signupAndLogin}
+        submitting={auth.submitting}
+        error={auth.error}
+        setError={auth.setError}
+      />
+
+      <LockedOutputBottomSheet
+        visible={showLockedSheet}
+        onClose={() => setShowLockedSheet(false)}
+        completion={completion}
+        onGoToTopRisks={() => { setShowLockedSheet(false); onOpenTopRisks(); }}
+        onGoToProfile={() => { setShowLockedSheet(false); onOpenHealthProfile(); }}
+        onGoToSymptoms={() => { setShowLockedSheet(false); onOpenSymptoms(); }}
+      />
     </View>
   );
 }
@@ -229,24 +294,14 @@ const styles = StyleSheet.create({
   rowTitleFeatured: { color: Colors.TEXT_WHITE },
   rowSubtitle: { fontSize: Typography.FONT_ITEM_DESC, color: Colors.TEXT_SECONDARY, marginTop: 2 },
   rowSubtitleFeatured: { color: Colors.TEXT_FEATURED_SUB },
-  badge: {
-    backgroundColor: '#0e1f3a',
-    borderWidth: 0.5,
-    borderColor: Colors.BORDER_BLUE,
+  startHereBtn: {
+    backgroundColor: Colors.BLUE,
     borderRadius: Radii.PILL,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
   },
-  badgeText: { color: Colors.BLUE, fontSize: Typography.FONT_CAT, fontWeight: '600' },
-  chevron: { color: Colors.TEXT_TERTIARY, fontSize: 22, lineHeight: 24 },
-  overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', justifyContent: 'center', alignItems: 'center', padding: 24 },
-  modalCard: { width: '100%', backgroundColor: '#1a1a2e', borderWidth: 0.5, borderColor: '#3a3a5a', borderRadius: 20, padding: 24 },
-  closeBtn: { position: 'absolute', top: 16, right: 16, width: 28, height: 28, alignItems: 'center', justifyContent: 'center' },
-  closeBtnText: { color: Colors.TEXT_SECONDARY, fontSize: 16 },
-  modalTitle: { fontSize: 18, fontWeight: '700', color: Colors.TEXT_WHITE, marginBottom: 8, marginRight: 28 },
-  modalSubtitle: { fontSize: 14, color: Colors.TEXT_SECONDARY, marginBottom: 24, lineHeight: 20 },
-  googleBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, backgroundColor: '#fff', borderRadius: 10, paddingVertical: 13, paddingHorizontal: 20, marginBottom: 16 },
-  googleBtnText: { color: '#111', fontSize: 15, fontWeight: '600' },
-  notNowBtn: { alignItems: 'center', paddingVertical: 8 },
-  notNowText: { color: Colors.TEXT_SECONDARY, fontSize: 14 },
+  startHereBtnText: { color: '#fff', fontSize: 13, fontWeight: '600' },
+  rowLabel: { color: Colors.BLUE, fontSize: 13, fontWeight: '500' },
+  rowLabelMuted: { color: Colors.TEXT_TERTIARY },
+  rowLabelLocked: { color: Colors.TEXT_SECONDARY },
 });

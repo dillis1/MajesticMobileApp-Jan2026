@@ -81,6 +81,33 @@ export async function login(email: string, password: string): Promise<{ token: s
   return { token: data.token, user: data.user };
 }
 
+export async function signup(
+  email: string,
+  password: string,
+  username?: string,
+): Promise<{ token: string; user: WebUser }> {
+  const res = await fetch(`${BASE_URL}/api/auth/signup`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email, password, username }),
+  });
+
+  if (res.status === 409) throw new Error('Email already registered');
+  if (res.status === 400) {
+    const body = await res.json().catch(() => ({}));
+    throw new Error(body.error || 'Password must be at least 8 characters');
+  }
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    throw new Error(body.error || `Signup failed (${res.status})`);
+  }
+
+  const data: LoginResponse = await res.json();
+  await AsyncStorage.setItem(TOKEN_KEY, data.token);
+  await AsyncStorage.setItem(EMAIL_KEY, data.user.email);
+  return { token: data.token, user: data.user };
+}
+
 export async function getToken(): Promise<string | null> {
   return AsyncStorage.getItem(TOKEN_KEY);
 }
