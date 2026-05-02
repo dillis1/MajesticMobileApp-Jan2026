@@ -179,12 +179,13 @@ export function parseMicroActionStrategy(plan: DailyPlan): MicroActionStrategy {
 interface TagSignal {
   tags: MicroActionTags;
   section_weight: number; // 1.0 for health_drivers/weekly_plan, conditional for daily_plan
+  driverText?: string;   // present only for health_driver items; undefined for plan items
 }
 
 function gatherTaggedItems(plan: DailyPlan, today_is_fresh: boolean): TagSignal[] {
   const items: TagSignal[] = [];
   for (const d of plan.health_drivers ?? []) {
-    if (hasTags(d.micro_action_tags)) items.push({ tags: d.micro_action_tags!, section_weight: 1.0 });
+    if (hasTags(d.micro_action_tags)) items.push({ tags: d.micro_action_tags!, section_weight: 1.0, driverText: d.driver });
   }
   for (const d of plan.daily_plan ?? []) {
     if (hasTags(d.micro_action_tags)) {
@@ -210,12 +211,20 @@ function buildFromTags(
   const subcat_raw: Record<string, number> = {};
   const freq_targets: Record<string, number> = {};
   const intensity: Record<string, 0 | 1 | 2> = {};
+  const attr: Record<string, string[]> = {};
 
-  for (const { tags, section_weight } of signals) {
+  for (const { tags, section_weight, driverText } of signals) {
     for (const tile of tags.tile_ids ?? []) {
       if (!VALID_TILES.has(tile)) continue;
       // Math.max — prevents triple-counting same tile from multiple items
       tile_weights[tile] = Math.max(tile_weights[tile] ?? 0, section_weight);
+      // Attribution — only from health_driver items (driverText present), cap at 2, deduplicated
+      if (driverText) {
+        const existing = attr[tile] ?? [];
+        if (existing.length < 2 && !existing.includes(driverText)) {
+          attr[tile] = [...existing, driverText];
+        }
+      }
     }
     for (const subcat of tags.subcategory_ids ?? []) {
       subcat_raw[subcat] = (subcat_raw[subcat] ?? 0) + 1.0;
@@ -244,6 +253,7 @@ function buildFromTags(
     subcategory_weights: normalizeSubcatWeights(subcat_raw),
     weekly_frequency_targets: freq_targets,
     starting_intensity: intensity,
+    tile_driver_attribution: attr,
   };
 }
 
@@ -251,6 +261,7 @@ interface KeywordSignal {
   tile_ids: string[];
   subcategory_ids: string[];
   weekly_frequency?: number;
+  driverText?: string; // present for health_driver_fallback signals; undefined for text signals
 }
 
 function extractDriverSignals(drivers: DailyPlan['health_drivers']): KeywordSignal[] {
@@ -263,6 +274,7 @@ function extractDriverSignals(drivers: DailyPlan['health_drivers']): KeywordSign
           tile_ids: entry.tile_ids,
           subcategory_ids: entry.subcategory_ids,
           weekly_frequency: entry.weekly_frequency,
+          driverText: d.driver, // carry original driver text for attribution chips
         });
       }
     }
@@ -291,11 +303,21 @@ function buildFromSignals(
   const tile_weights: Record<string, number> = {};
   const subcat_raw: Record<string, number> = {};
   const freq_targets: Record<string, number> = {};
+  // Attribution only for health_driver_fallback — keyword_fallback has no driver strings
+  const attr: Record<string, string[]> = {};
 
   for (const sig of signals) {
     for (const tile of sig.tile_ids) {
       if (!VALID_TILES.has(tile)) continue;
       tile_weights[tile] = Math.max(tile_weights[tile] ?? 0, 1.0);
+      // Collect attribution: health_driver_fallback signals carry driverText;
+      // keyword_fallback signals have driverText=undefined so this branch is skipped.
+      if (source === 'health_driver_fallback' && sig.driverText) {
+        const existing = attr[tile] ?? [];
+        if (existing.length < 2 && !existing.includes(sig.driverText)) {
+          attr[tile] = [...existing, sig.driverText];
+        }
+      }
     }
     for (const subcat of sig.subcategory_ids) {
       subcat_raw[subcat] = (subcat_raw[subcat] ?? 0) + 1.0;
@@ -317,6 +339,7 @@ function buildFromSignals(
     subcategory_weights: normalizeSubcatWeights(subcat_raw),
     weekly_frequency_targets: freq_targets,
     starting_intensity: {},
+    tile_driver_attribution: attr, // {} for keyword_fallback (no driverText on those signals)
   };
 }
 
@@ -332,6 +355,7 @@ function buildDefault(plan: DailyPlan, today_is_fresh: boolean): MicroActionStra
     subcategory_weights: {},
     weekly_frequency_targets: {},
     starting_intensity: {},
+    tile_driver_attribution: {}, // no driver context in default fallback
   };
 }
 

@@ -82,6 +82,7 @@ const FALLBACK_META: Pick<UIOption, 'actionId' | 'cadence' | 'level' | 'subcateg
 };
 
 interface UITile {
+  sourceDrivers?: string[];  // 1–2 health driver strings → attribution chips in Why drawer
   // Unique per tile so state maps (checked/skipped/opts/why) don't collide.
   // Exercise/nutrition/labtest are reserved; generic tiles use their `type`
   // (sleep, stress, recovery, etc.).
@@ -99,6 +100,7 @@ function exerciseToUI(tile: ExerciseTile): UITile {
     key: 'exercise',
     category: 'Exercise',
     whyIntro: tile.why_intro || '',
+    sourceDrivers: tile.source_drivers,
     options: ex.map(e => {
       // Use levelShown to pick the right level text; fall back to level 0
       const lvl = e.levelShown ?? 0;
@@ -123,6 +125,7 @@ function nutritionToUI(tile: NutritionTile): UITile {
     key: 'nutrition',
     category: 'Nutrition',
     whyIntro: tile.why_intro || '',
+    sourceDrivers: tile.source_drivers,
     options: opts.map(o => ({
       label: o.title,
       rationale: o.short_why || o.health_driver || '',
@@ -141,6 +144,7 @@ function genericToUI(tile: GenericTile): UITile | null {
     key: tile.type, // 'sleep', 'stress', 'recovery', etc.
     category: tile.label || capitalize(tile.type),
     whyIntro: tile.why_intro || '',
+    sourceDrivers: tile.source_drivers,
     options: actions.map(a => ({
       label: a.action_text,
       rationale: a.short_why || '',
@@ -361,6 +365,18 @@ export default function MicroActionsSection({ microActions, onComplete, onSkip }
                     </Text>
                   ))}
                 </View>
+                {(tile.sourceDrivers?.length ?? 0) > 0 && (
+                  <View style={styles.driverChipsRow}>
+                    <Text style={styles.driverChipsLabel}>Based on: </Text>
+                    {tile.sourceDrivers!.map((d, i) => (
+                      <View key={i} style={styles.driverChip}>
+                        <Text style={styles.driverChipText} numberOfLines={1}>
+                          {d.length > 30 ? `${d.slice(0, 28)}…` : d}
+                        </Text>
+                      </View>
+                    ))}
+                  </View>
+                )}
               </View>
             )}
           </View>
@@ -847,6 +863,29 @@ const styles = StyleSheet.create({
   },
   whyBulletTitle: {
     fontWeight: '700',
+    color: C.WHY_BULLET_TITLE,
+  },
+  driverChipsRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    marginTop: 10,
+    gap: 6,
+  },
+  driverChipsLabel: {
+    fontSize: 11,
+    color: C.WHY_BULLET,
+  },
+  driverChip: {
+    backgroundColor: '#1a1a35',
+    borderRadius: 10,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderWidth: 0.5,
+    borderColor: '#2a2a4a',
+  },
+  driverChipText: {
+    fontSize: 11,
     color: C.WHY_BULLET_TITLE,
   },
   banner: {

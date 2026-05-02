@@ -18,6 +18,8 @@ import {
   recordShownBatch,
   recordCompleted,
   recordSkipped,
+  saveDailyBuild,
+  loadDailyBuild,
 } from '../utils/MicroActionStorage';
 import type { BuildResult } from '../types/libraryAction';
 
@@ -28,7 +30,7 @@ interface Props {
 
 export default function DailyPlanScreen({ onBack, tabBarHeight }: Props) {
   const insets = useSafeAreaInsets();
-  const { plan, planRev, loading, generating, error, canGenerate, regenerate } = useDailyPlan();
+  const { plan, loading, generating, error, canGenerate, regenerate } = useDailyPlan();
   const { profile, loading: profileLoading } = useHealthProfile();
 
   // ── Library selection state ────────────────────────────────────────────
@@ -64,40 +66,65 @@ export default function DailyPlanScreen({ onBack, tabBarHeight }: Props) {
     // display of actions contraindicated for the user's conditions.
     if (profileFilterKey === 'unloaded') return;
 
-    const buildKey = `${plan.plan_date}_${planRev}_${profileFilterKey}`;
+    // buildKey is keyed to date + profile state only (not planRev).
+    // Micro-actions are day-locked: regenerating the health plan mid-day
+    // does not shuffle the actions. A meaningful profile change (e.g. adding
+    // a condition) changes profileFilterKey → new buildKey → cache miss → rebuild.
+    const buildKey = `${plan.plan_date}_${profileFilterKey}`;
     if (lastBuildKeyRef.current === buildKey && buildResult) return; // idempotent
     lastBuildKeyRef.current = buildKey;
 
     let cancelled = false;
-    setMicroActionsLoading(true);
 
-    buildMicroActions(plan, profile ?? null)
-      .then(async result => {
-        if (cancelled) return;
+    // Cache-first: check AsyncStorage before running the full selection algorithm.
+    // No spinner on a cache hit — the result loads fast enough to skip it.
+    loadDailyBuild(buildKey).then(async cached => {
+      if (cancelled) return;
 
-        // Record shown BEFORE rendering so recordSkipped / recordCompleted
-        // never read from unwritten ActionRecords.
-        // shownKey includes profileFilterKey: a profile change (e.g. new condition)
-        // causes a new build with different actions that must be recorded.
-        // recordShownCore is idempotent so actions shared between two builds
-        // are not double-written.
-        const shownKey = buildKey;
-        if (shownKeyRef.current !== shownKey) {
-          shownKeyRef.current = shownKey;
-          await recordShownBatch(result.selectedMeta);
-        }
+      if (cached) {
+        // recordShownBatch was already called when this build was first created.
+        setBuildResult(cached as BuildResult);
+        return;
+      }
 
-        if (cancelled) return;
-        setBuildResult(result);
-        setMicroActionsLoading(false);
-      })
-      .catch(e => {
+      // Cache miss → run full build
+      setMicroActionsLoading(true);
+
+      let result: BuildResult;
+      try {
+        result = await buildMicroActions(plan, profile ?? null);
+      } catch (e) {
         if (!cancelled) setMicroActionsLoading(false);
         console.warn('[DailyPlanScreen] buildMicroActions failed:', e);
-      });
+        return;
+      }
+
+      if (cancelled) return;
+
+      // Record shown BEFORE rendering so recordSkipped / recordCompleted
+      // never read from unwritten ActionRecords.
+      // shownKey includes profileFilterKey: a profile change causes a new build
+      // with different actions that must be recorded separately.
+      // recordShownCore is idempotent so shared actions are not double-written.
+      const shownKey = buildKey;
+      if (shownKeyRef.current !== shownKey) {
+        shownKeyRef.current = shownKey;
+        await recordShownBatch(result.selectedMeta);
+      }
+
+      // Persist so re-opens and navigations on the same day are instant.
+      await saveDailyBuild(buildKey, result);
+
+      if (cancelled) return;
+      setBuildResult(result);
+      setMicroActionsLoading(false);
+    }).catch(e => {
+      if (!cancelled) setMicroActionsLoading(false);
+      console.warn('[DailyPlanScreen] build cache/load failed:', e);
+    });
 
     return () => { cancelled = true; };
-  }, [plan?.plan_date, planRev, profileFilterKey]);
+  }, [plan?.plan_date, profileFilterKey]);
 
   const regenDisabled = generating || loading || !canGenerate;
 
@@ -171,7 +198,7 @@ export default function DailyPlanScreen({ onBack, tabBarHeight }: Props) {
 
             {buildResult && (
               <MicroActionsSection
-                key={`${plan.plan_date}_${planRev}`}
+                key={plan.plan_date}
                 microActions={buildResult.microActions}
                 onComplete={(actionId, tile, cadence, level) =>
                   recordCompleted(actionId, tile, cadence, level)

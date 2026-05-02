@@ -57,6 +57,8 @@ import {
   recordShownBatch,
   recordCompleted,
   recordSkipped,
+  saveDailyBuild,
+  loadDailyBuild,
 } from '../MicroActionStorage';
 import type { SelectedActionMeta } from '../../types/libraryAction';
 
@@ -490,5 +492,38 @@ describe('Round-trip: recordShownBatch → loadScoringContext', () => {
 
     const ctx = await loadScoringContext(['sleep_wind_down']);
     expect(getSkipsThisWeek('sleep_wind_down', ctx)).toBe(1);
+  });
+});
+
+// ── saveDailyBuild / loadDailyBuild ─────────────────────────────────────────
+
+describe('saveDailyBuild / loadDailyBuild', () => {
+  it('round-trip: saved value is returned unchanged', async () => {
+    const payload = { microActions: { tiles: [] }, selectedMeta: [{ actionId: 'x' }] };
+    await saveDailyBuild('2024-01-10_null', payload);
+    const loaded = await loadDailyBuild('2024-01-10_null');
+    expect(loaded).toEqual(payload);
+  });
+
+  it('returns null for a buildKey with no stored build', async () => {
+    const loaded = await loadDailyBuild('2024-01-10_nonexistent');
+    expect(loaded).toBeNull();
+  });
+
+  it('different buildKeys are stored independently', async () => {
+    await saveDailyBuild('2024-01-10_profileA', { microActions: { tiles: [{ type: 'sleep' }] }, selectedMeta: [] });
+    await saveDailyBuild('2024-01-10_profileB', { microActions: { tiles: [{ type: 'stress' }] }, selectedMeta: [] });
+
+    const a = await loadDailyBuild('2024-01-10_profileA') as any;
+    const b = await loadDailyBuild('2024-01-10_profileB') as any;
+    expect(a.microActions.tiles[0].type).toBe('sleep');
+    expect(b.microActions.tiles[0].type).toBe('stress');
+  });
+
+  it('overwriting a buildKey replaces the previous value', async () => {
+    await saveDailyBuild('2024-01-10_null', { v: 1 });
+    await saveDailyBuild('2024-01-10_null', { v: 2 });
+    const loaded = await loadDailyBuild('2024-01-10_null') as any;
+    expect(loaded.v).toBe(2);
   });
 });

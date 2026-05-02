@@ -76,6 +76,8 @@ interface MicroActionTileBase {
   why_bullet_why?: string;
   why_bullet_impact?: string;
   health_driver?: string;
+  /** 1–2 health driver strings that led to this tile being selected. */
+  source_drivers?: string[];
 }
 
 export interface ExerciseTile extends MicroActionTileBase {

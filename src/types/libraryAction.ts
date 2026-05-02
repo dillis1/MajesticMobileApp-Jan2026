@@ -49,6 +49,12 @@ export interface MicroActionStrategy {
   subcategory_weights: Record<string, number>;
   weekly_frequency_targets: Record<string, number>;
   starting_intensity: Record<string, 0 | 1 | 2>;
+  /**
+   * Maps tile id → 1–2 health driver strings that caused this tile to be weighted.
+   * Empty object for keyword_fallback and default sources (no driver text available).
+   * Used to render "Based on: …" attribution chips in the Why this matters drawer.
+   */
+  tile_driver_attribution: Record<string, string[]>;
 }
 
 // ---------- Selection result types ----------

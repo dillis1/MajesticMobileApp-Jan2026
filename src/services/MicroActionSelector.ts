@@ -40,6 +40,16 @@ for (const action of LIBRARY) {
 // All valid tile IDs (from library)
 const ALL_TILE_IDS = Object.keys(LIBRARY_BY_TILE);
 
+// Semantic conflict pairs: never show both tiles in the same session.
+// Whichever of the pair scores higher wins; the lower-scoring tile is excluded.
+// sleep↔recovery both address sleep behaviour; breathing↔stress both use breathing techniques.
+const TILE_CONFLICTS: Record<string, string> = {
+  sleep:     'recovery',
+  recovery:  'sleep',
+  breathing: 'stress',
+  stress:    'breathing',
+};
+
 // ---------- Entry point ----------
 
 /**
@@ -57,10 +67,17 @@ export async function buildMicroActions(
   const avoidIfTags = profile ? profileToAvoidIfTags(profile) : new Set<string>();
   const goodIfTags = profile ? profileToGoodIfTags(profile) : new Set<string>();
 
-  // Step 1: Score and pick top-3 tiles
+  // Step 1: Score and pick top-3 tiles, enforcing semantic conflict exclusion
   const tileScores = scoreTiles(strategy, ctx);
   const sortedTiles = [...ALL_TILE_IDS].sort((a, b) => (tileScores[b] ?? 0) - (tileScores[a] ?? 0));
-  const selectedTiles = sortedTiles.slice(0, 3);
+  const selectedTiles: string[] = [];
+  for (const tile of sortedTiles) {
+    if (selectedTiles.length === 3) break;
+    const conflict = TILE_CONFLICTS[tile];
+    if (!conflict || !selectedTiles.includes(conflict)) {
+      selectedTiles.push(tile);
+    }
+  }
 
   // Step 2: For each tile, select 3 distinct actions
   const globallySelectedIds = new Set<string>();
@@ -116,7 +133,8 @@ export async function buildMicroActions(
 
     if (tileActions.length === 0) continue; // shouldn't happen after fallback, but guard it
 
-    builtTiles.push(buildTileObject(tile, strategy, tileActions));
+    const sourceDrivers = (strategy.tile_driver_attribution[tile] ?? []).slice(0, 2);
+    builtTiles.push(buildTileObject(tile, strategy, tileActions, sourceDrivers));
   }
 
   const microActions: MicroActions = { tiles: builtTiles as MicroActions['tiles'] };
@@ -247,6 +265,7 @@ function buildTileObject(
     variantIndex: number;
     slot: 'primary' | 'alt1' | 'alt2';
   }>,
+  sourceDrivers: string[] = [],
 ): GenericTile | NutritionTile | ExerciseTile {
   const label = capitalize(tile);
 
@@ -291,6 +310,7 @@ function buildTileObject(
       why_bullet_why: whyBulletWhy,
       why_bullet_impact: whyBulletImpact,
       health_driver: healthDriver,
+      source_drivers: sourceDrivers,
       exercises,
       breakdown_this_week: { zone1: 0, zones2to3: 0, zones4to5: 0, strength: 0, steps: 0 },
       breakdown_last_week: { zone1: 0, zones2to3: 0, zones4to5: 0, strength: 0, steps: 0 },
@@ -323,6 +343,7 @@ function buildTileObject(
       why_bullet_why: whyBulletWhy,
       why_bullet_impact: whyBulletImpact,
       health_driver: healthDriver,
+      source_drivers: sourceDrivers,
       options,
     } as NutritionTile;
   }
@@ -350,6 +371,7 @@ function buildTileObject(
     why_bullet_why: whyBulletWhy,
     why_bullet_impact: whyBulletImpact,
     health_driver: healthDriver,
+    source_drivers: sourceDrivers,
     actions,
   } as GenericTile;
 }

@@ -46,6 +46,18 @@ jest.mock('../../../content-library/output/micro_actions_library.json', () => [
   { id: 'breathing_action_3', tile: 'breathing', subcategory_id: 'breathing_subcat_2', cadence: 'occasional', cooldown_days: 0, difficulty: 0, contraindications: [], good_if: ['age_60_plus'], avoid_if: [], levels: [{ level: 0, action_text: 'breathing_action_3 easy', body: 'why', fallback: 'fallback' }], why: { short: 'breathing_action_3 short', detail: 'breathing_action_3 detail' }, copy_variants: ['v1', 'v2', 'v3'] },
   { id: 'breathing_action_4', tile: 'breathing', subcategory_id: 'breathing_subcat_0', cadence: 'occasional', cooldown_days: 0, difficulty: 0, contraindications: [], good_if: ['age_60_plus'], avoid_if: [], levels: [{ level: 0, action_text: 'breathing_action_4 easy', body: 'why', fallback: 'fallback' }], why: { short: 'breathing_action_4 short', detail: 'breathing_action_4 detail' }, copy_variants: ['v1', 'v2', 'v3'] },
   { id: 'breathing_action_5', tile: 'breathing', subcategory_id: 'breathing_subcat_1', cadence: 'occasional', cooldown_days: 0, difficulty: 0, contraindications: [], good_if: ['age_60_plus'], avoid_if: [], levels: [{ level: 0, action_text: 'breathing_action_5 easy', body: 'why', fallback: 'fallback' }], why: { short: 'breathing_action_5 short', detail: 'breathing_action_5 detail' }, copy_variants: ['v1', 'v2', 'v3'] },
+  // Recovery actions — needed for sleep↔recovery conflict tests
+  { id: 'recovery_action_1', tile: 'recovery', subcategory_id: 'recovery_subcat_0', cadence: 'daily', cooldown_days: 0, difficulty: 0, contraindications: [], good_if: [], avoid_if: [], levels: [{ level: 0, action_text: 'recovery_action_1 easy', body: 'why', fallback: 'fallback' }], why: { short: 'recovery_action_1 short', detail: 'recovery_action_1 detail' }, copy_variants: ['v1'] },
+  { id: 'recovery_action_2', tile: 'recovery', subcategory_id: 'recovery_subcat_1', cadence: 'daily', cooldown_days: 0, difficulty: 0, contraindications: [], good_if: [], avoid_if: [], levels: [{ level: 0, action_text: 'recovery_action_2 easy', body: 'why', fallback: 'fallback' }], why: { short: 'recovery_action_2 short', detail: 'recovery_action_2 detail' }, copy_variants: ['v1'] },
+  { id: 'recovery_action_3', tile: 'recovery', subcategory_id: 'recovery_subcat_2', cadence: 'daily', cooldown_days: 0, difficulty: 0, contraindications: [], good_if: [], avoid_if: [], levels: [{ level: 0, action_text: 'recovery_action_3 easy', body: 'why', fallback: 'fallback' }], why: { short: 'recovery_action_3 short', detail: 'recovery_action_3 detail' }, copy_variants: ['v1'] },
+  { id: 'recovery_action_4', tile: 'recovery', subcategory_id: 'recovery_subcat_0', cadence: 'daily', cooldown_days: 0, difficulty: 0, contraindications: [], good_if: [], avoid_if: [], levels: [{ level: 0, action_text: 'recovery_action_4 easy', body: 'why', fallback: 'fallback' }], why: { short: 'recovery_action_4 short', detail: 'recovery_action_4 detail' }, copy_variants: ['v1'] },
+  { id: 'recovery_action_5', tile: 'recovery', subcategory_id: 'recovery_subcat_1', cadence: 'daily', cooldown_days: 0, difficulty: 0, contraindications: [], good_if: [], avoid_if: [], levels: [{ level: 0, action_text: 'recovery_action_5 easy', body: 'why', fallback: 'fallback' }], why: { short: 'recovery_action_5 short', detail: 'recovery_action_5 detail' }, copy_variants: ['v1'] },
+  // Nutrition actions — non-conflicting tile; ensures 3 tiles available after conflict exclusion
+  { id: 'nutrition_action_1', tile: 'nutrition', subcategory_id: 'nutrition_subcat_0', cadence: 'daily', cooldown_days: 0, difficulty: 0, contraindications: [], good_if: [], avoid_if: [], levels: [{ level: 0, action_text: 'nutrition_action_1 easy', body: 'why', fallback: 'fallback' }], why: { short: 'nutrition_action_1 short', detail: 'nutrition_action_1 detail' }, copy_variants: ['v1'] },
+  { id: 'nutrition_action_2', tile: 'nutrition', subcategory_id: 'nutrition_subcat_1', cadence: 'daily', cooldown_days: 0, difficulty: 0, contraindications: [], good_if: [], avoid_if: [], levels: [{ level: 0, action_text: 'nutrition_action_2 easy', body: 'why', fallback: 'fallback' }], why: { short: 'nutrition_action_2 short', detail: 'nutrition_action_2 detail' }, copy_variants: ['v1'] },
+  { id: 'nutrition_action_3', tile: 'nutrition', subcategory_id: 'nutrition_subcat_2', cadence: 'daily', cooldown_days: 0, difficulty: 0, contraindications: [], good_if: [], avoid_if: [], levels: [{ level: 0, action_text: 'nutrition_action_3 easy', body: 'why', fallback: 'fallback' }], why: { short: 'nutrition_action_3 short', detail: 'nutrition_action_3 detail' }, copy_variants: ['v1'] },
+  { id: 'nutrition_action_4', tile: 'nutrition', subcategory_id: 'nutrition_subcat_0', cadence: 'daily', cooldown_days: 0, difficulty: 0, contraindications: [], good_if: [], avoid_if: [], levels: [{ level: 0, action_text: 'nutrition_action_4 easy', body: 'why', fallback: 'fallback' }], why: { short: 'nutrition_action_4 short', detail: 'nutrition_action_4 detail' }, copy_variants: ['v1'] },
+  { id: 'nutrition_action_5', tile: 'nutrition', subcategory_id: 'nutrition_subcat_1', cadence: 'daily', cooldown_days: 0, difficulty: 0, contraindications: [], good_if: [], avoid_if: [], levels: [{ level: 0, action_text: 'nutrition_action_5 easy', body: 'why', fallback: 'fallback' }], why: { short: 'nutrition_action_5 short', detail: 'nutrition_action_5 detail' }, copy_variants: ['v1'] },
 ], { virtual: true });
 
 import { buildMicroActions } from '../MicroActionSelector';
@@ -58,10 +70,14 @@ function makePlan(overrides: Partial<DailyPlan> = {}): DailyPlan {
   return {
     plan_date: '2024-01-10',
     micro_actions: { tiles: [] },
+    // Use structured_tags so tile selection is deterministic and conflict-free.
+    // Free-text keywords like "chronic stress" + "breathing exercises" both match
+    // the stress/breathing tiles, triggering the conflict exclusion and leaving
+    // fewer than 3 tiles. Structured tags bypass keyword matching entirely.
     health_drivers: [
-      { rank: 1, driver: 'sleep issues', evidence: [] },
-      { rank: 2, driver: 'chronic stress', evidence: [] },
-      { rank: 3, driver: 'breathing exercises recommended', evidence: [] },
+      { rank: 1, driver: 'Sleep quality', evidence: [], micro_action_tags: { tile_ids: ['sleep'] } },
+      { rank: 2, driver: 'Chronic stress', evidence: [], micro_action_tags: { tile_ids: ['stress'] } },
+      { rank: 3, driver: 'Nutrition optimization', evidence: [], micro_action_tags: { tile_ids: ['nutrition'] } },
     ],
     daily_plan: [],
     weekly_plan: [],
@@ -183,7 +199,7 @@ describe('selectedMeta field integrity', () => {
     const result = await buildMicroActions(makePlan(), null);
     const tileTypes = new Set(result.microActions.tiles.map(t => t.type));
     for (const m of result.selectedMeta) {
-      expect(tileTypes.has(m.tile)).toBe(true);
+      expect([...tileTypes]).toContain(m.tile);
     }
   });
 });
@@ -351,6 +367,81 @@ describe('repeated calls', () => {
     for (let i = 0; i < 3; i++) {
       const result = await buildMicroActions(makePlan(), null);
       expect(result.microActions.tiles).toHaveLength(3);
+    }
+  });
+});
+
+// ── Tile conflict exclusion ──────────────────────────────────────────────────
+
+describe('tile conflict exclusion', () => {
+  it('sleep and recovery never appear together', async () => {
+    // Plan that explicitly tags both sleep and recovery as high-priority
+    const plan = makePlan({
+      health_drivers: [
+        { rank: 1, driver: 'X', evidence: [], micro_action_tags: { tile_ids: ['sleep', 'recovery'] } },
+        { rank: 2, driver: 'Y', evidence: [], micro_action_tags: { tile_ids: ['sleep', 'recovery'] } },
+      ],
+    });
+    const result = await buildMicroActions(plan, null);
+    const tileTypes = result.microActions.tiles.map(t => t.type);
+    const hasSleep = tileTypes.includes('sleep');
+    const hasRecovery = tileTypes.includes('recovery');
+    // At most one of the conflict pair can appear
+    expect(hasSleep && hasRecovery).toBe(false);
+  });
+
+  it('breathing and stress never appear together', async () => {
+    const plan = makePlan({
+      health_drivers: [
+        { rank: 1, driver: 'X', evidence: [], micro_action_tags: { tile_ids: ['breathing', 'stress'] } },
+        { rank: 2, driver: 'Y', evidence: [], micro_action_tags: { tile_ids: ['breathing', 'stress'] } },
+      ],
+    });
+    const result = await buildMicroActions(plan, null);
+    const tileTypes = result.microActions.tiles.map(t => t.type);
+    expect(tileTypes.includes('breathing') && tileTypes.includes('stress')).toBe(false);
+  });
+
+  it('exactly 3 tiles are returned even after conflict exclusion', async () => {
+    // With sleep↔recovery conflict resolved, a third non-conflicting tile fills in
+    const plan = makePlan({
+      health_drivers: [
+        { rank: 1, driver: 'X', evidence: [], micro_action_tags: { tile_ids: ['sleep', 'recovery', 'stress'] } },
+      ],
+    });
+    const result = await buildMicroActions(plan, null);
+    expect(result.microActions.tiles).toHaveLength(3);
+  });
+});
+
+// ── source_drivers attribution ───────────────────────────────────────────────
+
+describe('source_drivers on tile objects', () => {
+  it('tile object has source_drivers when strategy has attribution', async () => {
+    const plan = makePlan({
+      health_drivers: [{
+        rank: 1,
+        driver: 'Poor sleep quality',
+        evidence: [],
+        micro_action_tags: { tile_ids: ['sleep'] },
+      }],
+    });
+    const result = await buildMicroActions(plan, null);
+    const sleepTile = result.microActions.tiles.find(t => t.type === 'sleep') as any;
+    if (sleepTile) {
+      expect(Array.isArray(sleepTile.source_drivers)).toBe(true);
+      expect(sleepTile.source_drivers).toContain('Poor sleep quality');
+    }
+  });
+
+  it('source_drivers is empty array when no attribution (default strategy)', async () => {
+    const result = await buildMicroActions(makePlan({
+      health_drivers: [],
+      daily_plan: [],
+      weekly_plan: [],
+    }), null);
+    for (const tile of result.microActions.tiles) {
+      expect((tile as any).source_drivers ?? []).toHaveLength(0);
     }
   });
 });

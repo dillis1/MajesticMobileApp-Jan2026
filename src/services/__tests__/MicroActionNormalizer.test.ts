@@ -351,4 +351,91 @@ describe('strategy fields — all fallback levels', () => {
     expect(typeof strategy.tile_weights).toBe('object');
     expect(typeof strategy.subcategory_weights).toBe('object');
   });
+
+  it('tile_driver_attribution is always present as a plain object', () => {
+    const strategy = parseMicroActionStrategy(makePlan());
+    expect(typeof strategy.tile_driver_attribution).toBe('object');
+  });
+});
+
+// ── tile_driver_attribution ─────────────────────────────────────────────────
+
+describe('tile_driver_attribution', () => {
+  it('structured_tags: health_driver string appears in attribution for tagged tile', () => {
+    const plan = makePlan({
+      health_drivers: [{
+        rank: 1,
+        driver: 'Sleep quality issues',
+        evidence: [],
+        micro_action_tags: { tile_ids: ['sleep'] },
+      }],
+    });
+    const strategy = parseMicroActionStrategy(plan);
+    expect(strategy.strategy_source).toBe('structured_tags');
+    expect(strategy.tile_driver_attribution['sleep']).toContain('Sleep quality issues');
+  });
+
+  it('structured_tags: daily_plan items do NOT contribute attribution (no driver string)', () => {
+    const plan = makePlan({
+      health_drivers: [],
+      daily_plan: [{
+        category: 'Sleep',
+        priority: 'High',
+        title: 'Sleep hygiene',
+        action: 'Go to bed early',
+        reason: '',
+        micro_action_tags: { tile_ids: ['sleep'] },
+      }],
+    });
+    const strategy = parseMicroActionStrategy(plan);
+    expect(strategy.strategy_source).toBe('structured_tags');
+    // Tile is weighted from daily_plan tag, but attribution is empty (no driver string)
+    expect(strategy.tile_driver_attribution['sleep'] ?? []).toHaveLength(0);
+  });
+
+  it('structured_tags: attribution capped at 2 per tile, deduplicated', () => {
+    const plan = makePlan({
+      health_drivers: [
+        { rank: 1, driver: 'Driver A', evidence: [], micro_action_tags: { tile_ids: ['sleep'] } },
+        { rank: 2, driver: 'Driver A', evidence: [], micro_action_tags: { tile_ids: ['sleep'] } },
+        { rank: 3, driver: 'Driver B', evidence: [], micro_action_tags: { tile_ids: ['sleep'] } },
+        { rank: 4, driver: 'Driver C', evidence: [], micro_action_tags: { tile_ids: ['sleep'] } },
+      ],
+    });
+    const strategy = parseMicroActionStrategy(plan);
+    const attr = strategy.tile_driver_attribution['sleep'] ?? [];
+    // Max 2 entries; "Driver A" deduplicated to 1 occurrence
+    expect(attr.length).toBeLessThanOrEqual(2);
+    expect(attr.filter(s => s === 'Driver A')).toHaveLength(1);
+  });
+
+  it('health_driver_fallback: attribution populated from matched driver text', () => {
+    const plan = makePlan({
+      health_drivers: [{ rank: 1, driver: 'Chronic insomnia affecting quality of life', evidence: [] }],
+    });
+    const strategy = parseMicroActionStrategy(plan);
+    expect(strategy.strategy_source).toBe('health_driver_fallback');
+    expect(strategy.tile_driver_attribution['sleep']).toContain('Chronic insomnia affecting quality of life');
+  });
+
+  it('keyword_fallback: tile_driver_attribution is empty object', () => {
+    const plan = makePlan({
+      daily_plan: [{
+        category: 'Sleep',
+        priority: 'High',
+        title: 'Improve sleep',
+        action: 'Go to bed at consistent bedtime each night',
+        reason: 'Circadian rhythm is disrupted',
+      }],
+    });
+    const strategy = parseMicroActionStrategy(plan);
+    expect(strategy.strategy_source).toBe('keyword_fallback');
+    expect(Object.keys(strategy.tile_driver_attribution)).toHaveLength(0);
+  });
+
+  it('default: tile_driver_attribution is empty object', () => {
+    const strategy = parseMicroActionStrategy(makePlan());
+    expect(strategy.strategy_source).toBe('default');
+    expect(Object.keys(strategy.tile_driver_attribution)).toHaveLength(0);
+  });
 });

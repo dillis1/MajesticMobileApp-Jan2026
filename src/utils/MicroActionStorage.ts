@@ -12,6 +12,9 @@ import type { SelectedActionMeta } from '../types/libraryAction';
 // micro:weekly_skips:{monday-date}:{subcatId}    → number
 // micro:variant:{action_id}                      → number
 // micro:retired                                  → string[]
+// micro:daily_build:{buildKey}                   → serialised BuildResult
+//   buildKey = {plan_date}_{profileFilterKey}
+//   Old entries for prior profile states or days accumulate; cleanup deferred.
 
 // ---------- Types ----------
 
@@ -349,6 +352,41 @@ export async function recordCompleted(
   }
 
   if (cadence === 'one_time') await addToRetired(actionId);
+}
+
+// ---------- Daily build cache ----------
+
+/**
+ * Persist a BuildResult for the current day so re-opens and navigations
+ * on the same day load instantly without re-running selection.
+ *
+ * buildKey must include both plan_date and profileFilterKey so that a profile
+ * change (e.g. adding a condition) produces a miss and triggers a fresh build
+ * rather than returning an old build that may include contraindicated actions.
+ *
+ * Accepts `unknown` to avoid a circular import with libraryAction.ts.
+ * The caller (DailyPlanScreen) casts the loaded value to BuildResult.
+ */
+export async function saveDailyBuild(buildKey: string, result: unknown): Promise<void> {
+  try {
+    await AsyncStorage.setItem(`micro:daily_build:${buildKey}`, JSON.stringify(result));
+  } catch (_) {
+    // Non-fatal — next open will rebuild cleanly
+  }
+}
+
+/**
+ * Load a persisted BuildResult. Returns null on miss or parse error;
+ * a parse error is treated as a cache miss and the caller will rebuild,
+ * overwriting the corrupted entry.
+ */
+export async function loadDailyBuild(buildKey: string): Promise<unknown | null> {
+  try {
+    const raw = await AsyncStorage.getItem(`micro:daily_build:${buildKey}`);
+    return raw ? JSON.parse(raw) : null;
+  } catch (_) {
+    return null;
+  }
 }
 
 /**
