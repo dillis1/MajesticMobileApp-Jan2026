@@ -58,6 +58,7 @@ export default function LoginScreen({
   function switchTo(next: FormState) {
     setFormState(next);
     setError(null);
+    setGoogleSubmitting(false);
     setLoginEmail('');
     setLoginPassword('');
     setSignupEmail('');
@@ -151,7 +152,7 @@ export default function LoginScreen({
                   autoCorrect={false}
                   value={loginEmail}
                   onChangeText={setLoginEmail}
-                  editable={!submitting}
+                  editable={!submitting && !googleSubmitting}
                 />
                 <TextInput
                   style={styles.input}
@@ -160,7 +161,7 @@ export default function LoginScreen({
                   secureTextEntry
                   value={loginPassword}
                   onChangeText={setLoginPassword}
-                  editable={!submitting}
+                  editable={!submitting && !googleSubmitting}
                 />
               </>
             ) : (
@@ -174,7 +175,7 @@ export default function LoginScreen({
                   autoCorrect={false}
                   value={signupEmail}
                   onChangeText={setSignupEmail}
-                  editable={!submitting}
+                  editable={!submitting && !googleSubmitting}
                 />
                 <TextInput
                   style={styles.input}
@@ -185,7 +186,7 @@ export default function LoginScreen({
                   autoCorrect={false}
                   value={signupEmailConfirm}
                   onChangeText={setSignupEmailConfirm}
-                  editable={!submitting}
+                  editable={!submitting && !googleSubmitting}
                 />
                 <TextInput
                   style={styles.input}
@@ -194,7 +195,7 @@ export default function LoginScreen({
                   autoCapitalize="words"
                   value={signupName}
                   onChangeText={setSignupName}
-                  editable={!submitting}
+                  editable={!submitting && !googleSubmitting}
                 />
                 <TextInput
                   style={styles.input}
@@ -203,7 +204,7 @@ export default function LoginScreen({
                   secureTextEntry
                   value={signupPassword}
                   onChangeText={setSignupPassword}
-                  editable={!submitting}
+                  editable={!submitting && !googleSubmitting}
                 />
                 <TextInput
                   style={styles.input}
@@ -212,7 +213,7 @@ export default function LoginScreen({
                   secureTextEntry
                   value={signupPasswordConfirm}
                   onChangeText={setSignupPasswordConfirm}
-                  editable={!submitting}
+                  editable={!submitting && !googleSubmitting}
                 />
               </>
             )}
