@@ -251,6 +251,7 @@ export default function HealthHubScreen({
         onSuccess={handleLoginSuccess}
         login={auth.login}
         signupAndLogin={auth.signupAndLogin}
+        loginWithGoogle={auth.loginWithGoogle}
         submitting={auth.submitting}
         error={auth.error}
         setError={auth.setError}

@@ -10,8 +10,8 @@ import {
   KeyboardAvoidingView,
   Platform,
   ScrollView,
-  Pressable,
 } from 'react-native';
+import { GoogleSignin, statusCodes } from '@react-native-google-signin/google-signin';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Colors, Radii, Spacing } from '../constants/designTokens';
 
@@ -21,6 +21,7 @@ interface Props {
   onSuccess: () => void;
   login: (email: string, password: string) => Promise<boolean>;
   signupAndLogin: (email: string, password: string, username?: string) => Promise<boolean>;
+  loginWithGoogle: (idToken: string) => Promise<boolean>;
   submitting: boolean;
   error: string | null;
   setError: (e: string | null) => void;
@@ -34,12 +35,14 @@ export default function LoginScreen({
   onSuccess,
   login,
   signupAndLogin,
+  loginWithGoogle,
   submitting,
   error,
   setError,
 }: Props) {
   const insets = useSafeAreaInsets();
   const [formState, setFormState] = useState<FormState>('login');
+  const [googleSubmitting, setGoogleSubmitting] = useState(false);
 
   // Login fields
   const [loginEmail, setLoginEmail] = useState('');
@@ -67,6 +70,27 @@ export default function LoginScreen({
   async function handleLogin() {
     const ok = await login(loginEmail.trim(), loginPassword);
     if (ok) onSuccess();
+  }
+
+  async function handleGoogleLogin() {
+    try {
+      setGoogleSubmitting(true);
+      if (Platform.OS === 'android') await GoogleSignin.hasPlayServices();
+      const result = await GoogleSignin.signIn();
+      if (result.type === 'cancelled') return;
+      const idToken = result.data?.idToken;
+      if (!idToken) {
+        setError('No ID token returned from Google');
+        return;
+      }
+      const ok = await loginWithGoogle(idToken);
+      if (ok) onSuccess();
+    } catch (e: any) {
+      if (e?.code === statusCodes.SIGN_IN_CANCELLED) return;
+      setError('Google sign-in failed. Please try again.');
+    } finally {
+      setGoogleSubmitting(false);
+    }
   }
 
   async function handleSignup() {
@@ -216,10 +240,18 @@ export default function LoginScreen({
               <View style={styles.dividerLine} />
             </View>
 
-            <Pressable style={styles.googleBtn} disabled>
-              <Text style={styles.googleBtnText}>Continue with Google</Text>
-              <Text style={styles.googleBtnSub}>Coming soon</Text>
-            </Pressable>
+            <TouchableOpacity
+              style={[styles.googleBtn, (submitting || googleSubmitting) && styles.googleBtnDisabled]}
+              onPress={handleGoogleLogin}
+              disabled={submitting || googleSubmitting}
+              activeOpacity={0.8}
+            >
+              {googleSubmitting ? (
+                <ActivityIndicator color={Colors.TEXT_PRIMARY} />
+              ) : (
+                <Text style={styles.googleBtnText}>Continue with Google</Text>
+              )}
+            </TouchableOpacity>
 
             <TouchableOpacity
               style={styles.switchLink}
@@ -305,11 +337,10 @@ const styles = StyleSheet.create({
     borderRadius: Radii.CARD,
     paddingVertical: 14,
     alignItems: 'center',
-    opacity: 0.4,
     marginBottom: 24,
   },
+  googleBtnDisabled: { opacity: 0.5 },
   googleBtnText: { color: Colors.TEXT_PRIMARY, fontSize: 15, fontWeight: '500' },
-  googleBtnSub: { color: Colors.TEXT_TERTIARY, fontSize: 11, marginTop: 2 },
   switchLink: { alignItems: 'center', paddingVertical: 8 },
   switchLinkText: { color: Colors.BLUE, fontSize: 14 },
 });

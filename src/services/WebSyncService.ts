@@ -81,6 +81,25 @@ export async function login(email: string, password: string): Promise<{ token: s
   return { token: data.token, user: data.user };
 }
 
+export async function loginWithGoogle(idToken: string): Promise<{ token: string; user: WebUser }> {
+  const res = await fetch(`${BASE_URL}/api/auth/google`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ token: idToken }),
+  });
+
+  if (res.status === 409) throw new Error('This email is already linked to another Google account');
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    throw new Error(body.error || `Google sign-in failed (${res.status})`);
+  }
+
+  const data: LoginResponse = await res.json();
+  await AsyncStorage.setItem(TOKEN_KEY, data.token);
+  await AsyncStorage.setItem(EMAIL_KEY, data.user.email);
+  return { token: data.token, user: data.user };
+}
+
 export async function signup(
   email: string,
   password: string,

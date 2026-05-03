@@ -19,6 +19,14 @@ import { useAppBootstrap } from './src/hooks/useAppBootstrap';
 import AnalyticsService from './src/services/AnalyticsService';
 import { subscribeToPlanBackgroundRefresh } from './src/services/PlanRefreshBridge';
 import notifee, { AuthorizationStatus } from '@notifee/react-native';
+import { GoogleSignin } from '@react-native-google-signin/google-signin';
+import { GOOGLE_WEB_CLIENT_ID, GOOGLE_IOS_CLIENT_ID } from './src/constants/googleAuth';
+
+GoogleSignin.configure({
+  webClientId: GOOGLE_WEB_CLIENT_ID,
+  iosClientId: GOOGLE_IOS_CLIENT_ID,
+  offlineAccess: false,
+});
 
 // Dev helpers for testing
 if (__DEV__) {
