@@ -58,18 +58,25 @@ export function PaceSummaryCard({ result }: PaceSummaryCardProps) {
     return `Aging ${paceValue.toFixed(1)} extra years/year`;
   };
 
+  const delta = result.ageNow.deltaYears;
+  const absDelta = Math.abs(delta);
+  const youngerOlderText =
+    absDelta < 0.05
+      ? 'On pace with chronological age'
+      : `${absDelta.toFixed(1)} years ${delta < 0 ? 'younger' : 'older'}`;
+
   return (
     <View style={styles.card}>
-      <Text style={styles.title}>30 Day Aging Trend</Text>
+      <Text style={styles.heroNumber}>{result.ageNow.ageYears.toFixed(1)}</Text>
+      <Text style={styles.heroLabel}>Majestic Age</Text>
+      <Text style={styles.youngerOlder}>{youngerOlderText}</Text>
 
-      <View style={styles.row}>
-        <Text style={[styles.value, { color: '#FFFFFF' }]}>
-          {multiplier.toFixed(2)}×
+      <View style={styles.trendRow}>
+        <Text style={styles.trendLabel}>
+          30 Day Aging Trend: {multiplier.toFixed(2)}×
         </Text>
         <View style={styles.subtitleChip}>
-          <Text style={styles.subtitleChipText}>
-            {getSubtitle()}
-          </Text>
+          <Text style={styles.subtitleChipText}>{getSubtitle()}</Text>
         </View>
       </View>
 
@@ -92,28 +99,36 @@ const styles = StyleSheet.create({
     padding: 16,
     marginBottom: 16,
   },
-  title: {
-    fontSize: 13,
-    fontWeight: '600',
+  heroNumber: {
+    fontSize: 56,
+    fontWeight: '700',
     color: '#FFFFFF',
-    letterSpacing: 0.8,
-    textTransform: 'uppercase',
-    marginBottom: 12,
+    letterSpacing: -1,
+    fontVariant: ['tabular-nums'],
     textAlign: 'center',
   },
-  row: {
-    flexDirection: 'column',
+  heroLabel: {
+    fontSize: 13,
+    fontWeight: '500',
+    color: HealthspanColors.textSecondary,
+    textAlign: 'center',
+    marginTop: 2,
+    marginBottom: 6,
+  },
+  youngerOlder: {
+    fontSize: 15,
+    fontWeight: '500',
+    color: HealthspanColors.textPrimary,
+    textAlign: 'center',
+    marginBottom: 16,
+  },
+  trendRow: {
+    flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
-    marginBottom: 8,
+    gap: 10,
+    marginBottom: 10,
   },
-  value: {
-    fontSize: 34,
-    fontWeight: '600',
-    letterSpacing: -0.6,
-    fontVariant: ['tabular-nums'],
-  },
-  sub: {
+  trendLabel: {
     fontSize: 13,
     color: HealthspanColors.textSecondary,
     flex: 1,
@@ -123,7 +138,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: 16,
-    alignSelf: 'center',
+    flexShrink: 0,
   },
   subtitleChipText: {
     fontSize: 13,
