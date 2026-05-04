@@ -66,7 +66,9 @@ export function PaceSummaryCard({ result }: PaceSummaryCardProps) {
     <View style={styles.card}>
       <Text style={styles.heroNumber}>{result.ageNow.ageYears.toFixed(1)}</Text>
       <Text style={styles.heroLabel}>Majestic Age</Text>
-      <Text style={styles.youngerOlder}>{youngerOlderText}</Text>
+      <View style={styles.youngerOlderChip}>
+        <Text style={styles.youngerOlderChipText}>{youngerOlderText}</Text>
+      </View>
 
       <Text style={styles.trendLabel}>
         30 Day Aging Trend: {getSubtitle()}
@@ -101,12 +103,18 @@ const styles = StyleSheet.create({
     marginTop: 2,
     marginBottom: 6,
   },
-  youngerOlder: {
-    fontSize: 15,
-    fontWeight: '500',
-    color: HealthspanColors.textPrimary,
-    textAlign: 'center',
+  youngerOlderChip: {
+    backgroundColor: '#0A84FF',
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+    borderRadius: 20,
+    alignSelf: 'center',
     marginBottom: 16,
+  },
+  youngerOlderChipText: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#FFFFFF',
   },
   trendLabel: {
     fontSize: 13,
