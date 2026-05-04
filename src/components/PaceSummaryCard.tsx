@@ -72,12 +72,6 @@ export function PaceSummaryCard({ result }: PaceSummaryCardProps) {
         30 Day Aging Trend: {getSubtitle()}
       </Text>
 
-      <Text style={styles.meta}>
-        Δ {result.deltaYearsIn6Months >= 0 ? '+' : ''}
-        {result.deltaYearsIn6Months.toFixed(2)}y projected (6mo) •{' '}
-        Based on {result.basedOnDays.age}d/{result.basedOnDays.pace}d
-        {result.isProvisional ? ' • Provisional' : ''}
-      </Text>
     </View>
   );
 }
@@ -119,12 +113,6 @@ const styles = StyleSheet.create({
     color: HealthspanColors.textSecondary,
     textAlign: 'center',
     marginBottom: 10,
-  },
-  meta: {
-    fontSize: 12,
-    color: HealthspanColors.textTertiary,
-    lineHeight: 16,
-    textAlign: 'center',
   },
 });
 
