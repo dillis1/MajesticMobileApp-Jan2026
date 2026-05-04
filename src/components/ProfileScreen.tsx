@@ -4,6 +4,7 @@ import Button from './ui/Button';
 import { HEALTH_COLORS } from '../constants/healthConstants';
 import AppsScreen from './AppsScreen';
 import SampleDataScreen from './SampleDataScreen';
+import SuggestFeatureScreen from './SuggestFeatureScreen';
 import { PermissionState } from '../hooks/useHealthDataConsolidated';
 import { useUserProfile } from '../hooks/useUserProfile';
 import * as WebSync from '../services/WebSyncService';
@@ -24,6 +25,7 @@ const ProfileScreen: React.FC<ProfileScreenProps> = ({
 }) => {
   const [showApps, setShowApps] = useState(false);
   const [showSampleData, setShowSampleData] = useState(false);
+  const [showSuggestFeature, setShowSuggestFeature] = useState(false);
   const [requestingPermissions, setRequestingPermissions] = useState(false);
   
   const { profile, loading: profileLoading, updateAge, updateSex, chronologicalAge, sex } = useUserProfile();
@@ -262,6 +264,15 @@ const ProfileScreen: React.FC<ProfileScreenProps> = ({
         <View style={styles.settingsSection}>
           <Text style={styles.sectionTitle}>Settings</Text>
 
+          <TouchableOpacity
+            style={styles.settingItem}
+            onPress={() => setShowSuggestFeature(true)}
+            activeOpacity={0.7}
+          >
+            <Text style={styles.settingItemText}>Suggest a Feature</Text>
+            <Text style={styles.settingItemArrow}>›</Text>
+          </TouchableOpacity>
+
           {/* Sync with Majestic Web */}
           <View style={styles.syncCard}>
             <Text style={styles.syncTitle}>Sync with Majestic Web</Text>
@@ -366,11 +377,16 @@ const ProfileScreen: React.FC<ProfileScreenProps> = ({
         animationType="slide"
         presentationStyle="pageSheet"
       >
-        <SampleDataScreen 
-          onClose={() => setShowSampleData(false)} 
+        <SampleDataScreen
+          onClose={() => setShowSampleData(false)}
           onTrainingLoadStateChange={onTrainingLoadStateChange}
         />
       </Modal>
+
+      <SuggestFeatureScreen
+        visible={showSuggestFeature}
+        onClose={() => setShowSuggestFeature(false)}
+      />
     </View>
   );
 };
