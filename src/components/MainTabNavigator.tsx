@@ -1,11 +1,7 @@
-import React, { useState } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
+import React, { useState, useRef, useEffect, useCallback } from 'react';
+import { View, Text, TouchableOpacity, StyleSheet, Animated } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { cacheInvalidate, cacheInvalidatePrefix, CACHE_KEYS } from '../services/AppCache';
-import {
-  resetPendingSuggestionsCache,
-  resetUploadsCache,
-} from '../services/LabResultsService';
+import { useTabPulse } from '../hooks/useTabPulse';
 
 import HealthMetricsComponent from './HealthMetrics';
 import HealthHubScreen from './HealthHubScreen';
@@ -47,6 +43,58 @@ export default function MainTabNavigator({ onUploadPress }: Props) {
   const activeColor = '#3b8af5';
   const inactiveColor = '#555';
 
+  // Pulse animation — glow circle only, icon/label unchanged
+  const pulseAnim = useRef(new Animated.Value(1)).current;
+  const glowAnim  = useRef(new Animated.Value(0)).current;
+  const { shouldPulse, markEngaged } = useTabPulse();
+
+  useEffect(() => {
+    if (!shouldPulse) return;
+
+    const animation = Animated.loop(
+      Animated.parallel([
+        Animated.sequence([
+          Animated.timing(pulseAnim, { toValue: 1.05, duration: 600, useNativeDriver: true }),
+          Animated.timing(pulseAnim, { toValue: 1.0,  duration: 600, useNativeDriver: true }),
+        ]),
+        Animated.sequence([
+          Animated.timing(glowAnim, { toValue: 1, duration: 600, useNativeDriver: true }),
+          Animated.timing(glowAnim, { toValue: 0, duration: 600, useNativeDriver: true }),
+        ]),
+      ]),
+      { iterations: 3 }
+    );
+
+    animation.start();
+    const timeout = setTimeout(() => {
+      animation.stop();
+      pulseAnim.setValue(1);
+      glowAnim.setValue(0);
+    }, 4000);
+
+    return () => {
+      animation.stop();
+      pulseAnim.setValue(1);
+      glowAnim.setValue(0);
+      clearTimeout(timeout);
+    };
+  }, [shouldPulse]);
+
+  const glowOpacity = glowAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0, 0.20],
+  });
+
+  const handleHealthTabPress = useCallback(() => {
+    markEngaged();
+    setActiveTab('health');
+  }, [markEngaged]);
+
+  const handleOpenHealthStack = useCallback((screen: 'topRisks' | 'healthProfile' | 'symptoms' | 'dailyPlan') => {
+    setActiveTab('health');
+    setHealthStack(screen);
+  }, []);
+
   return (
     <View style={styles.root}>
       {/* Home screen */}
@@ -62,6 +110,8 @@ export default function MainTabNavigator({ onUploadPress }: Props) {
         <HealthMetricsComponent
           onUploadPress={onUploadPress}
           bottomTabPadding={tabBarHeight}
+          onSwitchToHealth={() => setActiveTab('health')}
+          onOpenHealthStack={handleOpenHealthStack}
         />
       </View>
 
@@ -137,37 +187,7 @@ export default function MainTabNavigator({ onUploadPress }: Props) {
         {healthStack === 'labUpload' && (
           <LabUploadScreen
             onBack={() => setHealthStack('labResults')}
-            onUploaded={() => {
-              // Invalidate lab-derived caches so body systems, functional health,
-              // and risk screens fetch fresh data on next mount.
-              cacheInvalidate(
-                CACHE_KEYS.DASHBOARD,
-                CACHE_KEYS.HEALTH_AREAS,
-                CACHE_KEYS.PERSONALIZED_RISKS,
-                CACHE_KEYS.NEXT_TESTS,
-                // Phase 2 — Lab Results caches
-                CACHE_KEYS.LAB_UPLOADS,
-                CACHE_KEYS.METRICS,
-                CACHE_KEYS.PENDING_SUGGESTIONS,
-              ).catch(() => {});
-              // Per-id detail caches: clear all so each system / area refetches
-              // its updated insights, context, symptoms, and trends.
-              cacheInvalidatePrefix(CACHE_KEYS.SYSTEM_DETAIL_PREFIX).catch(() => {});
-              cacheInvalidatePrefix(CACHE_KEYS.SYSTEM_SYMPTOMS_PREFIX).catch(() => {});
-              cacheInvalidatePrefix(CACHE_KEYS.SYSTEM_CONTEXT_PREFIX).catch(() => {});
-              cacheInvalidatePrefix(CACHE_KEYS.SYSTEM_TRENDS_PREFIX).catch(() => {});
-              cacheInvalidatePrefix(CACHE_KEYS.HEALTH_AREA_DETAIL_PREFIX).catch(() => {});
-              // Phase 2 — clear in-memory module caches so the next mount of
-              // useLabUploads / usePendingSuggestions doesn't show stale state
-              // before the AsyncStorage refresh lands. Note: lab "upload
-              // complete" here is file-upload-success, not OCR/processing
-              // complete. UploadRow.processing_status surfaces 'processing'
-              // visibly via existing UI in ContributingTestsCard until backend
-              // finishes; this is the documented UX path A.
-              resetUploadsCache();
-              resetPendingSuggestionsCache();
-              setHealthStack('labResults');
-            }}
+            onUploaded={() => setHealthStack('labResults')}
             tabBarHeight={tabBarHeight}
           />
         )}
@@ -180,9 +200,7 @@ export default function MainTabNavigator({ onUploadPress }: Props) {
       </View>
 
       {/* Tab bar */}
-      <View
-        style={[styles.tabBar, { bottom: pillBottom }]}
-      >
+      <View style={[styles.tabBar, { bottom: pillBottom }]}>
         <TouchableOpacity
           style={styles.tabItem}
           activeOpacity={0.7}
@@ -197,9 +215,13 @@ export default function MainTabNavigator({ onUploadPress }: Props) {
         <TouchableOpacity
           style={styles.tabItem}
           activeOpacity={0.7}
-          onPress={() => setActiveTab('health')}
+          onPress={handleHealthTabPress}
         >
-          <Text style={[styles.tabIconText, { color: activeTab === 'health' ? activeColor : inactiveColor }]}>♥</Text>
+          {/* Glow circle — purely additive, does not affect icon or label */}
+          <View style={styles.iconWrapper}>
+            <Animated.View style={[styles.glowCircle, { opacity: glowOpacity, transform: [{ scale: pulseAnim }] }]} />
+            <Text style={[styles.tabIconText, { color: activeTab === 'health' ? activeColor : inactiveColor }]}>♥</Text>
+          </View>
           <Text style={[styles.tabLabel, { color: activeTab === 'health' ? activeColor : inactiveColor }]}>
             Health
           </Text>
@@ -230,6 +252,19 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 3,
+  },
+  iconWrapper: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    width: 36,
+    height: 24,
+  },
+  glowCircle: {
+    position: 'absolute',
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: '#0A84FF',
   },
   tabIconText: {
     fontSize: 20,

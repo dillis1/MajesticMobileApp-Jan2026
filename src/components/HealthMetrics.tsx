@@ -63,6 +63,11 @@ import MajesticAgeDetailsScreenV1_2 from './MajesticAgeDetailsScreenV1_2';
 import PlanTile from './PlanTile';
 import PlanScreen from './PlanScreen';
 import { usePlan } from '../hooks/usePlan';
+import { useDailyPlan } from '../hooks/useDailyPlan';
+import { useHealthHubCompletion } from '../hooks/useHealthHubCompletion';
+import MicroActionsSection from './dailyPlan/MicroActionsSection';
+import FullHealthPlan from './dailyPlan/FullHealthPlan';
+import ProgressiveTile from './health/ProgressiveTile';
 import { StressStatePersistenceService } from '../services/StressStatePersistenceService';
 import HealthKitService, { HealthKitSample } from '../services/HealthKitBridge';
 import { SleepScoreComponents, ReadinessComponents, StabilityBand, HealthMetrics as HealthMetricsType, StabilityNightData } from '../types/health';
@@ -117,6 +122,8 @@ function computeAvgWakingWindow(nights: StabilityNightData[]): {
 interface HealthMetricsComponentProps {
   onUploadPress?: () => void;
   bottomTabPadding?: number;
+  onSwitchToHealth?: () => void;
+  onOpenHealthStack?: (screen: 'topRisks' | 'healthProfile' | 'symptoms' | 'dailyPlan') => void;
 }
 
 let reportedRawTextMessage: string | null = null;
@@ -177,7 +184,7 @@ const BANNER_ORDER_NO_SYMPTOMS: HealthCardId[] = ['plan', 'stress', 'physicalEff
 const DEFAULT_ORDER_WITH_SYMPTOMS: HealthCardId[] = ['symptomRadar', 'sleep', 'readiness', 'plan', 'stress', 'physicalEffort', 'trainingLoad', 'majesticAge', 'fitness'];
 const DEFAULT_ORDER_NO_SYMPTOMS: HealthCardId[] = ['sleep', 'readiness', 'plan', 'stress', 'physicalEffort', 'trainingLoad', 'majesticAge', 'symptomRadar', 'fitness'];
 
-const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploadPress, bottomTabPadding }) => {
+const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploadPress, bottomTabPadding, onSwitchToHealth, onOpenHealthStack }) => {
   console.log('🎯 [PROGRESSIVE LOADING] HealthMetricsComponent mounted');
   
   const { 
@@ -239,6 +246,21 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
   } = useFitnessData();
   
   const { chronologicalAge: profileAge, sex: profileSex, loading: profileLoading } = useUserProfile();
+
+  // Progressive home tile
+  const { topRisksComplete, healthProfileComplete, symptomsSignaled } = useHealthHubCompletion();
+  const { plan: dailyPlan, planRev } = useDailyPlan();
+  type HomeStage = 1 | 2 | 3 | 'final';
+  const homeStage: HomeStage = !topRisksComplete ? 1 : !healthProfileComplete ? 2 : !symptomsSignaled ? 3 : 'final';
+  const showMicroActions = homeStage === 3 || homeStage === 'final';
+  const handleTilePress = useCallback(() => {
+    onSwitchToHealth?.();
+    if (homeStage === 1) onOpenHealthStack?.('topRisks');
+    else if (homeStage === 2) onOpenHealthStack?.('healthProfile');
+    else if (homeStage === 3) onOpenHealthStack?.('symptoms');
+    else onOpenHealthStack?.('dailyPlan');
+  }, [homeStage, onSwitchToHealth, onOpenHealthStack]);
+
   const readinessScore = readinessComponents?.final ?? null;
   const renderIdRef = useRef(0);
   renderIdRef.current += 1;
@@ -1562,9 +1584,26 @@ const HealthMetricsComponent: React.FC<HealthMetricsComponentProps> = ({ onUploa
           
           {/* Nine cards: single list, order from cardOrder; filter before map to avoid empty wrappers */}
           {cardOrder.filter((id) => isCardVisible(id)).map((id) => (
-            <View key={id} style={styles.cardContainer}>
-              {renderCard(id)}
-            </View>
+            <React.Fragment key={id}>
+              <View style={styles.cardContainer}>
+                {renderCard(id)}
+              </View>
+              {id === 'readiness' && (
+                <>
+                  {showMicroActions && dailyPlan && dailyPlan.micro_actions && (
+                    <MicroActionsSection key={planRev} microActions={dailyPlan.micro_actions} />
+                  )}
+                  {homeStage !== 'final' && (
+                    <ProgressiveTile stage={homeStage} onPress={handleTilePress} />
+                  )}
+                  {homeStage === 'final' && dailyPlan && (
+                    <View style={styles.cardContainer}>
+                      <FullHealthPlan plan={dailyPlan} />
+                    </View>
+                  )}
+                </>
+              )}
+            </React.Fragment>
           ))}
           
           {/* Advanced Section Toggle */}
