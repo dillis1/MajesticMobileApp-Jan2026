@@ -35,9 +35,6 @@ interface PaceSummaryCardProps {
 }
 
 export function PaceSummaryCard({ result }: PaceSummaryCardProps) {
-  // Calculate display multiplier (1.0× = normal)
-  const multiplier = result.paceMultiplierClamped ?? (1 + result.pace);
-
   // Determine pace interpretation
   const paceValue = result.paceClamped ?? result.pace;
   const isNormal = Math.abs(paceValue) < 0.01;
@@ -71,14 +68,9 @@ export function PaceSummaryCard({ result }: PaceSummaryCardProps) {
       <Text style={styles.heroLabel}>Majestic Age</Text>
       <Text style={styles.youngerOlder}>{youngerOlderText}</Text>
 
-      <View style={styles.trendRow}>
-        <Text style={styles.trendLabel}>
-          30 Day Aging Trend: {multiplier.toFixed(2)}×
-        </Text>
-        <View style={styles.subtitleChip}>
-          <Text style={styles.subtitleChipText}>{getSubtitle()}</Text>
-        </View>
-      </View>
+      <Text style={styles.trendLabel}>
+        30 Day Aging Trend: {getSubtitle()}
+      </Text>
 
       <Text style={styles.meta}>
         Δ {result.deltaYearsIn6Months >= 0 ? '+' : ''}
@@ -122,28 +114,11 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     marginBottom: 16,
   },
-  trendRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    marginBottom: 10,
-  },
   trendLabel: {
     fontSize: 13,
     color: HealthspanColors.textSecondary,
-    flex: 1,
-  },
-  subtitleChip: {
-    backgroundColor: '#0A84FF',
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 16,
-    flexShrink: 0,
-  },
-  subtitleChipText: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: '#FFFFFF',
+    textAlign: 'center',
+    marginBottom: 10,
   },
   meta: {
     fontSize: 12,
