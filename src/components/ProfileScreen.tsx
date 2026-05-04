@@ -448,7 +448,7 @@ const styles = StyleSheet.create({
   content: {
     flex: 1,
     paddingHorizontal: 24,
-    paddingTop: 40,
+    paddingTop: 8,
   },
   label: {
     fontSize: 24,
@@ -463,7 +463,7 @@ const styles = StyleSheet.create({
     fontWeight: '500',
   },
   settingsSection: {
-    marginTop: 40,
+    marginTop: 16,
   },
   sectionTitle: {
     fontSize: 20,
