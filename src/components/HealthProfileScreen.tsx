@@ -55,6 +55,20 @@ export default function HealthProfileScreen({ onBack, onOpenSymptoms, tabBarHeig
   const [countryPickerOpen, setCountryPickerOpen] = useState(false);
   const [countryName, setCountryName] = useState<string | null>(null);
 
+  // Pre-populate sex from local profile if server profile has none
+  useEffect(() => {
+    if (loading || draft.sex != null) return;
+    (async () => {
+      try {
+        const local = await userProfileService.getProfile();
+        if (!local?.sex) return;
+        const mapped = local.sex === 'male' ? 'Male' : local.sex === 'female' ? 'Female' : null;
+        if (mapped) patch({ sex: mapped });
+      } catch {}
+    })();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loading]);
+
   // Resolve country code → name (cached after first load)
   useEffect(() => {
     const code = draft.countryOfResidence;

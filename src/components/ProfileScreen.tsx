@@ -4,6 +4,8 @@ import Button from './ui/Button';
 import { HEALTH_COLORS } from '../constants/healthConstants';
 import AppsScreen from './AppsScreen';
 import SampleDataScreen from './SampleDataScreen';
+import SuggestFeatureScreen from './SuggestFeatureScreen';
+import HealthProfileScreen from './HealthProfileScreen';
 import { PermissionState } from '../hooks/useHealthDataConsolidated';
 import { useUserProfile } from '../hooks/useUserProfile';
 import * as WebSync from '../services/WebSyncService';
@@ -24,6 +26,8 @@ const ProfileScreen: React.FC<ProfileScreenProps> = ({
 }) => {
   const [showApps, setShowApps] = useState(false);
   const [showSampleData, setShowSampleData] = useState(false);
+  const [showSuggestFeature, setShowSuggestFeature] = useState(false);
+  const [showHealthProfile, setShowHealthProfile] = useState(false);
   const [requestingPermissions, setRequestingPermissions] = useState(false);
   
   const { profile, loading: profileLoading, updateAge, updateSex, chronologicalAge, sex } = useUserProfile();
@@ -174,9 +178,6 @@ const ProfileScreen: React.FC<ProfileScreenProps> = ({
       </View>
       
       <ScrollView style={styles.content} contentContainerStyle={{ paddingBottom: 48 }} showsVerticalScrollIndicator={false}>
-        <Text style={styles.description}>
-          Update your profile information to get accurate health insights and calculations.
-        </Text>
 
         {/* Personal Information */}
         <View style={styles.settingsSection}>
@@ -257,7 +258,25 @@ const ProfileScreen: React.FC<ProfileScreenProps> = ({
             disabled={saving || profileLoading}
             style={styles.saveButton}
           />
+
+          <TouchableOpacity
+            style={styles.healthProfileLink}
+            onPress={() => setShowHealthProfile(true)}
+            activeOpacity={0.7}
+          >
+            <Text style={styles.healthProfileLinkText}>Complete Full Health Profile →</Text>
+          </TouchableOpacity>
         </View>
+
+        {/* Suggest a Feature card */}
+        <TouchableOpacity
+          style={styles.suggestCard}
+          onPress={() => setShowSuggestFeature(true)}
+          activeOpacity={0.75}
+        >
+          <Text style={styles.suggestCardTitle}>💡 Suggest a Feature</Text>
+          <Text style={styles.suggestCardSubtitle}>Help shape Majestic. Share your ideas →</Text>
+        </TouchableOpacity>
 
         <View style={styles.settingsSection}>
           <Text style={styles.sectionTitle}>Settings</Text>
@@ -366,9 +385,26 @@ const ProfileScreen: React.FC<ProfileScreenProps> = ({
         animationType="slide"
         presentationStyle="pageSheet"
       >
-        <SampleDataScreen 
-          onClose={() => setShowSampleData(false)} 
+        <SampleDataScreen
+          onClose={() => setShowSampleData(false)}
           onTrainingLoadStateChange={onTrainingLoadStateChange}
+        />
+      </Modal>
+
+      <SuggestFeatureScreen
+        visible={showSuggestFeature}
+        onClose={() => setShowSuggestFeature(false)}
+      />
+
+      <Modal
+        visible={showHealthProfile}
+        animationType="slide"
+        presentationStyle="pageSheet"
+      >
+        <HealthProfileScreen
+          onBack={() => setShowHealthProfile(false)}
+          onOpenSymptoms={() => setShowHealthProfile(false)}
+          tabBarHeight={0}
         />
       </Modal>
     </View>
@@ -557,6 +593,34 @@ const styles = StyleSheet.create({
   },
   saveButton: {
     marginTop: 8,
+  },
+  healthProfileLink: {
+    marginTop: 14,
+    alignItems: 'center',
+  },
+  healthProfileLinkText: {
+    fontSize: 14,
+    color: HEALTH_COLORS.primary,
+    fontWeight: '500',
+  },
+  suggestCard: {
+    marginTop: 24,
+    paddingVertical: 18,
+    paddingHorizontal: 20,
+    backgroundColor: HEALTH_COLORS.cardBackground,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: HEALTH_COLORS.cardBorder,
+  },
+  suggestCardTitle: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#FFFFFF',
+    marginBottom: 4,
+  },
+  suggestCardSubtitle: {
+    fontSize: 13,
+    color: HEALTH_COLORS.text.secondary,
   },
   syncCard: {
     paddingVertical: 20,
