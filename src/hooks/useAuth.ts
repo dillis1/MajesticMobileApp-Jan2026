@@ -21,25 +21,41 @@ export interface UseAuthResult {
   logout: () => Promise<void>;
 }
 
+// Module-level cache — survives remounts, cleared on sign-out
+let cachedAuthState: { isLoggedIn: boolean; user: WebUser | null } | null = null;
+
 export function useAuth(): UseAuthResult {
-  const [isLoggedIn, setIsLoggedIn] = useState(false);
-  const [user, setUser] = useState<WebUser | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [isLoggedIn, setIsLoggedIn] = useState<boolean>(
+    () => cachedAuthState?.isLoggedIn ?? false,
+  );
+  const [user, setUser] = useState<WebUser | null>(
+    () => cachedAuthState?.user ?? null,
+  );
+  const [loading, setLoading] = useState<boolean>(() => cachedAuthState === null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let mounted = true;
+    const hasCache = cachedAuthState !== null;
+    if (!hasCache) setLoading(true);
+
     (async () => {
       try {
         const u = await validateToken();
-        if (!u) await signOut();
+        if (!u) {
+          await signOut();
+          cachedAuthState = null;
+        } else {
+          cachedAuthState = { isLoggedIn: true, user: u };
+        }
         if (mounted) {
           setIsLoggedIn(!!u);
           setUser(u);
         }
       } catch {
         await signOut();
+        cachedAuthState = null;
         if (mounted) {
           setIsLoggedIn(false);
           setUser(null);
@@ -56,6 +72,7 @@ export function useAuth(): UseAuthResult {
     setSubmitting(true);
     try {
       const { user: u } = await webLogin(email, password);
+      cachedAuthState = { isLoggedIn: true, user: u };
       setIsLoggedIn(true);
       setUser(u);
       return true;
@@ -76,6 +93,7 @@ export function useAuth(): UseAuthResult {
     setSubmitting(true);
     try {
       const { user: u } = await webSignup(email, password, username);
+      cachedAuthState = { isLoggedIn: true, user: u };
       setIsLoggedIn(true);
       setUser(u);
       return true;
@@ -92,6 +110,7 @@ export function useAuth(): UseAuthResult {
     setSubmitting(true);
     try {
       const { user: u } = await webLoginWithGoogle(idToken);
+      cachedAuthState = { isLoggedIn: true, user: u };
       setIsLoggedIn(true);
       setUser(u);
       return true;
@@ -105,6 +124,7 @@ export function useAuth(): UseAuthResult {
 
   const logout = useCallback(async () => {
     await signOut();
+    cachedAuthState = null;
     setIsLoggedIn(false);
     setUser(null);
   }, []);
